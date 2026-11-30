@@ -3,12 +3,17 @@
 package com.alex.hubplay.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -29,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,6 +56,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Business
@@ -77,6 +85,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -119,7 +128,6 @@ import com.alex.hubplay.data.MediaKind
 import com.alex.hubplay.data.Person
 import com.alex.hubplay.ui.catalog.PortraitCatalogCard
 import com.alex.hubplay.ui.metadata.IdentifyState
-import com.alex.hubplay.ui.player.TrackOptions
 import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.BgElevated
@@ -233,11 +241,11 @@ fun HeroDetailScaffold(
 ) {
     val item = config.item
     val trailerHost = LocalTrailerHost.current
-    val trailerRevealed = trailerHost.revealed.value &&
-        trailerHost.current.value?.itemId == item.id
+    val trailerRevealed = trailerHost.revealed.value && trailerHost.current.value?.itemId == item.id
     val scrollState = rememberScrollState()
+    var infoOpen by remember(item.id) { mutableStateOf(false) }
     val preview = rememberPreviewMode(
-        eligible = trailerRevealed && scrollState.value == 0 && !dialogOpen,
+        eligible = trailerRevealed && scrollState.value == 0 && !dialogOpen && !infoOpen,
     )
     // En vista previa también se va el menú lateral de TvShell: el tráiler
     // queda limpio, solo con la carátula. Vuelve con la primera tecla.
@@ -258,11 +266,8 @@ fun HeroDetailScaffold(
         // Al cerrar Identificar el foco vuelve al lápiz que lo abrió. Sin
         // esto la ficha se quedaba sin foco y la primera tecla se perdía.
         val identifyFocus = remember { FocusRequester() }
-        var wasDialogOpen by remember { mutableStateOf(false) }
-        LaunchedEffect(dialogOpen) {
-            if (!dialogOpen && wasDialogOpen) runCatching { identifyFocus.requestFocus() }
-            wasDialogOpen = dialogOpen
-        }
+        val moreFocus = remember { FocusRequester() }
+        ReturnFocusOnClose(open = dialogOpen, focus = identifyFocus)
 
         var railsReady by remember(item.id) { mutableStateOf(false) }
         LaunchedEffect(item.id) {
@@ -303,8 +308,10 @@ fun HeroDetailScaffold(
                 ) {
                     HeroPanel(
                         config          = config,
-                        focus           = HeroFocus(play = playFocus, identify = identifyFocus),
+                        focus           = HeroFocus(play = playFocus, identify = identifyFocus, more = moreFocus),
                         previewProgress = { previewProgress },
+                        expanded        = infoOpen,
+                        onExpand        = { infoOpen = it },
                     )
                 }
                 if (railsReady && !rails.isEmpty) {
@@ -320,6 +327,20 @@ fun HeroDetailScaffold(
                 }
             }
         }
+        ReturnFocusOnClose(open = infoOpen, focus = moreFocus)
+    }
+}
+
+/** Cuando [open] pasa a false, el foco vuelve a [focus] (el botón que abrió el overlay). */
+@Composable
+private fun ReturnFocusOnClose(open: Boolean, focus: FocusRequester) {
+    var wasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        if (!open && wasOpen) {
+            withFrameNanos { }
+            runCatching { focus.requestFocus() }
+        }
+        wasOpen = open
     }
 }
 
@@ -374,7 +395,7 @@ private class PreviewMode(
  * Con [eligible] (tráiler revelado, página arriba, sin diálogo) y
  * [PREVIEW_IDLE_MS] sin pulsar nada, `active` pasa a true. Cualquier tecla
  * reinicia el contador; si estábamos en vista previa, esa primera tecla se
- * consume (solo "despierta" la ficha) salvo Back, que sigue saliendo.
+ * consume (solo "despierta" la ficha), también Atrás: no sale de la ficha.
  */
 @Composable
 private fun rememberPreviewMode(eligible: Boolean): PreviewMode {
@@ -389,11 +410,20 @@ private fun rememberPreviewMode(eligible: Boolean): PreviewMode {
     val active      = idle && eligible
     val activeState = rememberUpdatedState(active)
     val onKey: (KeyEvent) -> Boolean = remember {
+        var swallowBackUp = false
         fun(event: KeyEvent): Boolean {
+            // Atrás también solo despierta la ficha (antes salía de ella):
+            // se traga su KeyDown y su KeyUp, que es el que dispara el back.
+            if (event.type == KeyEventType.KeyUp) {
+                val swallow = swallowBackUp && event.key == Key.Back
+                if (swallow) swallowBackUp = false
+                return swallow
+            }
             if (event.type != KeyEventType.KeyDown) return false
             val wasActive = activeState.value
             inputTick++
-            return wasActive && event.key != Key.Back
+            if (wasActive && event.key == Key.Back) swallowBackUp = true
+            return wasActive
         }
     }
     return PreviewMode(active = active, onKey = onKey)
@@ -488,6 +518,8 @@ private fun HeroBackdrop(item: Content, trailerResumeSec: Long) {
 private class HeroFocus(
     val play:     FocusRequester,
     val identify: FocusRequester,
+    /** "Ver más": el foco vuelve aquí al cerrar el panel de información. */
+    val more:     FocusRequester,
 )
 
 /**
@@ -502,6 +534,8 @@ private fun HeroPanel(
     config:          HeroDetailConfig,
     focus:           HeroFocus,
     previewProgress: () -> Float,
+    expanded:        Boolean,
+    onExpand:        (Boolean) -> Unit,
 ) {
     val item = config.item
     val entrance = remember(item.id) { Animatable(0f) }
@@ -509,43 +543,104 @@ private fun HeroPanel(
         entrance.animateTo(1f, tween(ENTRANCE_MS, easing = LinearEasing))
     }
     val progress: () -> Float = { entrance.value }
+    // "Ver más" desplegado: velo más oscuro sobre el fondo para leer a gusto.
+    val veil by animateFloatAsState(if (expanded) EXPANDED_VEIL_ALPHA else 0f, tween(EXPAND_MS), label = "hero-veil")
+    BackHandler(enabled = expanded) { onExpand(false) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
+    Box(modifier = Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = veil)) }) {
+        AnimatedContent(
+            targetState    = expanded,
+            transitionSpec = {
+                (fadeIn(tween(EXPAND_MS)) + slideInVertically(tween(EXPAND_MS)) { it / EXPAND_SLIDE_DIV }) togetherWith
+                    fadeOut(tween(EXPAND_MS / 2))
+            },
+            modifier       = Modifier
                 .align(Alignment.BottomStart)
-                .fillMaxWidth(HERO_CONTENT_WIDTH_FRACTION)
                 .padding(start = HERO_CONTENT_START, end = 24.dp, bottom = HERO_BOTTOM_INSET),
-        ) {
-            HeroTitle(
-                item     = item,
-                modifier = Modifier
-                    .heroEntrance(progress, step = 0)
-                    .graphicsLayer {
-                        val scale = 1f - (1f - PREVIEW_LOGO_SCALE) * previewProgress()
-                        transformOrigin = TransformOrigin(0f, 1f)
-                        scaleX = scale
-                        scaleY = scale
-                    },
-            )
-            Column(modifier = Modifier.graphicsLayer { alpha = 1f - previewProgress() }) {
-                Spacer(Modifier.height(18.dp))
-                MetaAndBadges(config = config, modifier = Modifier.heroEntrance(progress, step = 1))
-                GenresLine(item = item, modifier = Modifier.heroEntrance(progress, step = 1))
-                val overview = item.overview?.takeIf { it.isNotBlank() }
-                val tagline = item.tagline()?.takeIf { overview == null || !overview.startsWith(it) }
-                if (tagline != null || overview != null) {
-                    Spacer(Modifier.height(14.dp))
-                    Column(modifier = Modifier.heroEntrance(progress, step = 2)) {
-                        tagline?.let { Tagline(it) }
-                        overview?.let { ExpandableOverview(text = it) }
-                    }
-                }
-                CreditsLines(item = item, modifier = Modifier.heroEntrance(progress, step = 3))
-                Spacer(Modifier.height(26.dp))
-                ActionsRow(config = config, focus = focus, modifier = Modifier.heroEntrance(progress, step = 4))
+            label          = "hero-expand",
+        ) { open ->
+            if (open) {
+                ExpandedHero(config = config, onCollapse = { onExpand(false) })
+            } else {
+                CollapsedHero(config, focus, progress, previewProgress, onMore = { onExpand(true) })
             }
         }
+    }
+}
+
+/** El hero de siempre: logo, meta, sinopsis corta, "Ver más" y botones. */
+@Composable
+private fun CollapsedHero(
+    config:          HeroDetailConfig,
+    focus:           HeroFocus,
+    progress:        () -> Float,
+    previewProgress: () -> Float,
+    onMore:          () -> Unit,
+) {
+    val item = config.item
+    Column(modifier = Modifier.fillMaxWidth(HERO_CONTENT_WIDTH_FRACTION)) {
+        HeroTitle(
+            item     = item,
+            modifier = Modifier
+                .heroEntrance(progress, step = 0)
+                .graphicsLayer {
+                    val scale = 1f - (1f - PREVIEW_LOGO_SCALE) * previewProgress()
+                    transformOrigin = TransformOrigin(0f, 1f)
+                    scaleX = scale
+                    scaleY = scale
+                },
+        )
+        Column(modifier = Modifier.graphicsLayer { alpha = 1f - previewProgress() }) {
+            Spacer(Modifier.height(18.dp))
+            MetaAndBadges(config = config, modifier = Modifier.heroEntrance(progress, step = 1))
+            GenresLine(item = item, modifier = Modifier.heroEntrance(progress, step = 1))
+            val overview = item.overview?.takeIf { it.isNotBlank() }
+            val tagline = item.tagline()?.takeIf { overview == null || !overview.startsWith(it) }
+            if (tagline != null || overview != null) {
+                Spacer(Modifier.height(14.dp))
+                Column(modifier = Modifier.heroEntrance(progress, step = 2)) {
+                    tagline?.let { Tagline(it) }
+                    overview?.let { OverviewText(text = it) }
+                }
+            }
+            if (overview != null || item.hasExtraInfo()) {
+                MoreLink(
+                    expanded = false,
+                    onClick  = onMore,
+                    modifier = Modifier.focusRequester(focus.more).heroEntrance(progress, step = 3),
+                )
+            }
+            Spacer(Modifier.height(26.dp))
+            ActionsRow(config = config, focus = focus, modifier = Modifier.heroEntrance(progress, step = 4))
+        }
+    }
+}
+
+/**
+ * "Ver más" desplegado en el sitio: título pequeño y meta arriba, sinopsis
+ * entera y ficha técnica en dos columnas, y "Ver menos" (con el foco) para
+ * plegar. Atrás también pliega.
+ */
+@Composable
+private fun ExpandedHero(config: HeroDetailConfig, onCollapse: () -> Unit) {
+    val item = config.item
+    val lessFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { lessFocus.requestFocus() }
+    }
+    Column(modifier = Modifier.fillMaxWidth().padding(end = 40.dp)) {
+        HeroTitle(item = item, compact = true)
+        Spacer(Modifier.height(12.dp))
+        MetaAndBadges(config = config)
+        GenresLine(item = item)
+        Spacer(Modifier.height(22.dp))
+        ExpandedInfo(item = item)
+        MoreLink(
+            expanded = true,
+            onClick  = onCollapse,
+            modifier = Modifier.padding(top = 18.dp).focusRequester(lessFocus),
+        )
     }
 }
 
@@ -562,7 +657,7 @@ private fun Modifier.heroEntrance(progress: () -> Float, step: Int): Modifier = 
 
 /** Logo del título (alineado a la izquierda) o, sin logo, el título en grande. */
 @Composable
-private fun HeroTitle(item: Content, modifier: Modifier = Modifier) {
+private fun HeroTitle(item: Content, modifier: Modifier = Modifier, compact: Boolean = false) {
     if (!item.logoUrl.isNullOrBlank()) {
         AsyncImage(
             model              = item.logoUrl,
@@ -570,13 +665,13 @@ private fun HeroTitle(item: Content, modifier: Modifier = Modifier) {
             contentScale       = ContentScale.Fit,
             alignment          = Alignment.BottomStart,
             modifier           = modifier
-                .heightIn(max = LOGO_MAX_HEIGHT)
-                .widthIn(max = LOGO_MAX_WIDTH),
+                .heightIn(max = if (compact) LOGO_COMPACT_HEIGHT else LOGO_MAX_HEIGHT)
+                .widthIn(max = if (compact) LOGO_COMPACT_WIDTH else LOGO_MAX_WIDTH),
         )
     } else {
         Text(
             text       = item.title,
-            style      = MaterialTheme.typography.displayMedium,
+            style      = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displayMedium,
             color      = MaterialTheme.colorScheme.onBackground,
             fontWeight = FontWeight.Bold,
             maxLines   = 2,
@@ -632,57 +727,6 @@ private fun GenresLine(item: Content, modifier: Modifier = Modifier) {
 }
 
 /**
- * Créditos y pistas bajo la sinopsis, como la ficha de Jellyfin:
- * "Dirección X   Guion Y", "Reparto A, B, C" y "Audio …   Subtítulos …".
- * Cada línea solo sale si tiene datos.
- */
-@Composable
-private fun CreditsLines(item: Content, modifier: Modifier = Modifier) {
-    val people = (item as? Content.Movie)?.people ?: (item as? Content.Series)?.people.orEmpty()
-    fun names(role: String, max: Int) = people.filter { it.role == role }.map { it.name }.distinct().take(max)
-    val movie = item as? Content.Movie
-    val lines = listOf(
-        listOf(
-            stringResource(R.string.detail_credit_director) to names("director", MAX_DIRECTORS),
-            stringResource(R.string.detail_credit_writer) to names("writer", MAX_WRITERS),
-        ),
-        listOf(stringResource(R.string.detail_credit_cast) to names("actor", MAX_CAST_NAMES)),
-        listOf(
-            stringResource(R.string.detail_credit_audio) to languageNames(movie?.audioLanguages),
-            stringResource(R.string.detail_credit_subtitles) to languageNames(movie?.subtitleLanguages),
-        ),
-    ).map { pairs -> pairs.filter { it.second.isNotEmpty() } }.filter { it.isNotEmpty() }
-    if (lines.isEmpty()) return
-    Column(modifier = modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        lines.forEach { CreditLine(it) }
-    }
-}
-
-private fun languageNames(tags: List<String>?): List<String> =
-    tags.orEmpty().mapNotNull { TrackOptions.languageName(it) }.distinct().take(MAX_LANGUAGES)
-
-/** Una línea con uno o varios pares "Etiqueta  valores", separados por aire. */
-@Composable
-private fun CreditLine(pairs: List<Pair<String, List<String>>>) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val line = buildAnnotatedString {
-        pairs.forEachIndexed { i, (label, names) ->
-            if (i > 0) append(CREDIT_PAIR_GAP)
-            withStyle(SpanStyle(color = muted)) { append(label) }
-            append("   ")
-            append(names.joinToString(", "))
-        }
-    }
-    Text(
-        text     = line,
-        style    = MaterialTheme.typography.bodySmall,
-        color    = MaterialTheme.colorScheme.onBackground,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
-/**
  * Botones en fila, estilo cristal: Reproducir/Reanudar (con barra de lo
  * visto), la acción secundaria (Desde el principio / Episodios) y las
  * acciones redondas, cada una con su nombre debajo al enfocarla.
@@ -733,36 +777,51 @@ private fun Tagline(text: String) {
     )
 }
 
+/** Sinopsis recortada a [OVERVIEW_MAX_LINES]: entera, en el panel de "Ver más". */
+@Composable
+private fun OverviewText(text: String) {
+    Text(
+        text     = text,
+        style    = MaterialTheme.typography.bodyMedium,
+        color    = MaterialTheme.colorScheme.onBackground.copy(alpha = OVERVIEW_ALPHA),
+        maxLines = OVERVIEW_MAX_LINES,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
 /**
- * Sinopsis recortada a [OVERVIEW_MAX_LINES] con un "Ver más" enfocable
- * que la despliega ahí mismo. El enlace solo aparece si el texto se recorta.
+ * "Ver más" / "Ver menos": despliega en el sitio la sinopsis entera y la
+ * ficha técnica, o la pliega. Con foco, píldora blanca como el resto de
+ * botones de la ficha.
  */
 @Composable
-private fun ExpandableOverview(text: String) {
-    var expanded  by remember(text) { mutableStateOf(false) }
-    var truncated by remember(text) { mutableStateOf(false) }
-    var focused   by remember { mutableStateOf(false) }
-    Text(
-        text         = text,
-        style        = MaterialTheme.typography.bodyMedium,
-        color        = MaterialTheme.colorScheme.onBackground.copy(alpha = OVERVIEW_ALPHA),
-        maxLines     = if (expanded) OVERVIEW_MAX_LINES_EXPANDED else OVERVIEW_MAX_LINES,
-        overflow     = TextOverflow.Ellipsis,
-        onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow },
-    )
-    if (truncated || expanded) {
-        Spacer(Modifier.height(4.dp))
+private fun MoreLink(expanded: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        verticalAlignment     = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier              = modifier
+            .padding(top = 6.dp)
+            .offset(x = (-10).dp)
+            .clip(shape)
+            .onFocusChanged { focused = it.isFocused }
+            .background(if (focused) Color.White else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+    ) {
+        val color = if (focused) MORE_FOCUSED_CONTENT else MaterialTheme.colorScheme.onBackground
         Text(
             text       = stringResource(if (expanded) R.string.detail_overview_less else R.string.detail_overview_more),
-            style      = MaterialTheme.typography.bodySmall,
-            color      = if (focused) Accent else MaterialTheme.colorScheme.onBackground,
+            style      = MaterialTheme.typography.labelLarge,
+            color      = color,
             fontWeight = FontWeight.SemiBold,
-            modifier   = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .onFocusChanged { focused = it.isFocused }
-                .then(if (focused) Modifier.border(2.dp, Accent, RoundedCornerShape(6.dp)) else Modifier)
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+        Icon(
+            imageVector        = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+            contentDescription = null,
+            tint               = color,
+            modifier           = Modifier.size(18.dp),
         )
     }
 }
@@ -1465,7 +1524,6 @@ private const val HERO_SCROLL_MS = 220
 
 /** Líneas de sinopsis en el hero; "Ver más" la despliega hasta [OVERVIEW_MAX_LINES_EXPANDED]. */
 private const val OVERVIEW_MAX_LINES = 3
-private const val OVERVIEW_MAX_LINES_EXPANDED = 12
 
 /** El contenido empieza tras el menú lateral colapsado más el margen de Inicio. */
 private val HERO_CONTENT_START = 24.dp
@@ -1516,6 +1574,11 @@ private const val PREVIEW_LOGO_SCALE = 0.75f
 private val HERO_BOTTOM_INSET = 56.dp
 private val LOGO_MAX_HEIGHT = 140.dp
 private val LOGO_MAX_WIDTH = 520.dp
+private val LOGO_COMPACT_HEIGHT = 70.dp
+private val LOGO_COMPACT_WIDTH = 320.dp
+private const val EXPAND_MS = 320
+private const val EXPAND_SLIDE_DIV = 12
+private const val EXPANDED_VEIL_ALPHA = 0.55f
 private val PLAY_MIN_WIDTH = 200.dp
 
 /** Entrada escalonada: duración total, desfase entre bloques, lo que dura cada uno y lo que sube. */
@@ -1527,12 +1590,8 @@ private val ENTRANCE_RISE = 18.dp
 /** Insignias técnicas, géneros, dirección y reparto. */
 private const val BADGE_BORDER_ALPHA = 0.55f
 private const val MAX_GENRES = 3
-private const val MAX_DIRECTORS = 2
-private const val MAX_CAST_NAMES = 4
-private const val MAX_WRITERS = 2
-private const val MAX_LANGUAGES = 4
-private const val CREDIT_PAIR_GAP = "      "
 private const val OVERVIEW_ALPHA = 0.85f
+private val MORE_FOCUSED_CONTENT = Color(0xFF0B0F17)
 
 /** Zoom de llegada del fondo de la ficha. */
 private const val BACKDROP_ENTRY_SCALE = 1.06f

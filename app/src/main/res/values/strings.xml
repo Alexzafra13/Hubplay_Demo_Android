@@ -114,6 +114,9 @@
     <string name="detail_play">Reproducir</string>
     <string name="detail_duration_minutes">%1$d min</string>
     <string name="detail_credit_director">Dirección</string>
+    <string name="detail_info_studio">Estudio</string>
+    <string name="detail_info_technical">Ficha técnica</string>
+    <string name="detail_info_format">Formato</string>
     <string name="detail_credit_cast">Reparto</string>
     <string name="detail_resume_hours_format">Reanudar %1$d:%2$02d:%3$02d</string>
     <string name="detail_credit_writer">Guion</string>
@@ -327,6 +330,9 @@
     <string name="player_live_retry_hint">OK para reintentar · ↑ ↓ para cambiar de canal</string>
     <string name="player_vod_failed">No se pudo reproducir</string>
     <string name="player_retry_hint">OK para reintentar · Atrás para salir</string>
+    <string name="player_sub_size">Tamaño de subtítulos</string>
+    <string name="player_sub_look">Estilo de subtítulos</string>
+    <string name="player_section_audio_subtitles">Audio y subtítulos</string>
     <string name="player_section_quality">Calidad</string>
     <string name="player_quality_auto">Automática</string>
     <string name="player_sub_size_small">Pequeños</string>

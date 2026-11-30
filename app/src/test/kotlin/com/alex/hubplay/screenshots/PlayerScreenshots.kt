@@ -1,6 +1,7 @@
 package com.alex.hubplay.screenshots
 
 import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -146,5 +147,8 @@ class PlayerScreenshots : ScreenshotTest() {
         }
         settle(1500)
         snap("player_03_options")
+        focusText("Velocidad")
+        press(KEYCODE_DPAD_CENTER, settleMs = 600)
+        snap("player_05_options_speed")
     }
 }

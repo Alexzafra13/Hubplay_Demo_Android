@@ -1,5 +1,6 @@
 package com.alex.hubplay.screenshots
 
+import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
@@ -61,6 +62,13 @@ class ScreensScreenshots : ScreenshotTest() {
         snap("detail_10_favorite")
         press(KEYCODE_DPAD_RIGHT, settleMs = 600)
         snap("detail_11_watched")
+        // "Ver más": panel lateral con sinopsis, créditos y ficha técnica.
+        focusText("Ver más")
+        snap("detail_12_more_focus")
+        press(KEYCODE_DPAD_CENTER, settleMs = 800)
+        snap("detail_13_expanded")
+        press(KEYCODE_BACK, settleMs = 800)
+        snap("detail_14_collapsed_back")
     }
 
     /** Vista previa: tráiler sonando y 5 s sin tocar → solo carátula, sin menú. */

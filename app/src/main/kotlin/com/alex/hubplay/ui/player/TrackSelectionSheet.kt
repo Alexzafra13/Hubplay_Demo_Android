@@ -1,39 +1,29 @@
 package com.alex.hubplay.ui.player
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.alex.hubplay.R
+import com.alex.hubplay.ui.components.PanelInfo
+import com.alex.hubplay.ui.components.PanelLevel
+import com.alex.hubplay.ui.components.PanelRow
+import com.alex.hubplay.ui.components.PanelSection
+import com.alex.hubplay.ui.components.SidePanel
 
 /**
- * Bottom sheet that lets the user pick the active audio + subtitle
+ * Panel lateral ([SidePanel]) to pick the active audio + subtitle
  * track. Driven entirely by what the player currently advertises in
  * [ExoPlayer.currentTracks] — HLS variants surface audio renditions and
  * EXT-X-MEDIA subtitle groups here.
@@ -43,12 +33,10 @@ import com.alex.hubplay.R
  * track; the "Disable" option is hidden because muting via track
  * selection mid-stream usually breaks decoding pipelines.
  *
- * Why a Material3 ModalBottomSheet rather than a Dialog? On TV / large
- * screens the sheet feels more cinematic and slides in from the edge
- * without obscuring the centre of the video. Compose handles the
- * focus traversal automatically.
+ * Panel lateral y no ModalBottomSheet: la hoja de Material abría una
+ * ventana nueva (lenta en el TV box) y no casaba con el resto de la app.
  */
-@OptIn(UnstableApi::class, ExperimentalMaterial3Api::class)
+@OptIn(UnstableApi::class)
 @Composable
 fun TrackSelectionSheet(
     player:    ExoPlayer,
@@ -60,25 +48,27 @@ fun TrackSelectionSheet(
     onSelectServerAudio:    (Int) -> Unit = {},
     onSelectServerSubtitle: (Int) -> Unit = {},
 ) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // The Tracks snapshot is captured into Compose state so changing
     // tracks via the sheet re-reads the active selection and re-renders.
     var tracks by remember { mutableStateOf(player.currentTracks) }
 
     val audioGroups    = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
     val subtitleGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+    val selectedFocus  = remember { FocusRequester() }
+    val title = when (section) {
+        TrackSection.Audio     -> R.string.player_section_audio
+        TrackSection.Subtitles -> R.string.player_section_subtitles
+        TrackSection.Both      -> R.string.player_section_audio_subtitles
+    }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState       = state,
-        containerColor   = MaterialTheme.colorScheme.surface,
+    SidePanel(
+        title        = stringResource(title),
+        onDismiss    = onDismiss,
+        level        = PanelLevel(initialFocus = selectedFocus),
     ) {
-        Column(
-            modifier            = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+        CompositionLocalProvider(LocalSelectedTrackFocus provides selectedFocus) {
             if (section != TrackSection.Subtitles) {
-                SectionHeader(stringResource(R.string.player_section_audio))
+                if (section == TrackSection.Both) PanelSection(stringResource(R.string.player_section_audio))
                 if (server.audio.isNotEmpty()) {
                     ServerAudioRows(server.audio, server.selectedAudio) { ordinal ->
                         onSelectServerAudio(ordinal)
@@ -92,8 +82,7 @@ fun TrackSelectionSheet(
             }
 
             if (section != TrackSection.Audio) {
-                if (section == TrackSection.Both) Spacer(Modifier.height(16.dp))
-                SectionHeader(stringResource(R.string.player_section_subtitles))
+                if (section == TrackSection.Both) PanelSection(stringResource(R.string.player_section_subtitles))
                 if (server.subtitles.isNotEmpty()) {
                     ServerSubtitleRows(server.subtitles, server.selectedSubtitle) { ordinal ->
                         onSelectServerSubtitle(ordinal)
@@ -103,10 +92,12 @@ fun TrackSelectionSheet(
                     ExoSubtitleRows(player, subtitleGroups) { tracks = player.currentTracks }
                 }
             }
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
+
+/** La fila elegida recibe el foco al abrir el panel. */
+private val LocalSelectedTrackFocus = staticCompositionLocalOf<FocusRequester?> { null }
 
 /** Qué enseña [TrackSelectionSheet]. */
 enum class TrackSection { Audio, Subtitles, Both }
@@ -278,49 +269,17 @@ private fun languageDisplay(tag: String?): String? {
 }
 
 @Composable
-internal fun SectionHeader(text: String) {
-    Text(
-        text       = text,
-        style      = MaterialTheme.typography.titleSmall,
-        color      = MaterialTheme.colorScheme.onSurface,
-        fontWeight = FontWeight.SemiBold,
-        modifier   = Modifier.padding(vertical = 8.dp),
-    )
-}
-
-@Composable
 private fun EmptyRow(text: String) {
-    Text(
-        text     = text,
-        style    = MaterialTheme.typography.bodyMedium,
-        color    = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 6.dp),
-    )
+    PanelInfo(label = text, value = "")
 }
 
 @Composable
 internal fun TrackRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = {
-            Text(
-                text       = label,
-                style      = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            )
-        },
-        trailingContent = {
-            if (selected) {
-                Icon(
-                    imageVector        = Icons.Outlined.Check,
-                    contentDescription = stringResource(R.string.cd_selected),
-                    tint               = MaterialTheme.colorScheme.primary,
-                )
-            }
-        },
-        colors   = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 2.dp),
+    val focus = LocalSelectedTrackFocus.current
+    PanelRow(
+        label     = label,
+        selected  = selected,
+        onClick   = onClick,
+        modifier  = if (selected && focus != null) Modifier.focusRequester(focus) else Modifier,
     )
 }

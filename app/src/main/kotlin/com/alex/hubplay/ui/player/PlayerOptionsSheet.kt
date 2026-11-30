@@ -1,25 +1,6 @@
 package com.alex.hubplay.ui.player
 
 import androidx.annotation.OptIn
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -27,27 +8,28 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.alex.hubplay.R
-import com.alex.hubplay.ui.theme.Accent
-import com.alex.hubplay.ui.theme.OnAccent
+import com.alex.hubplay.ui.components.PanelInfo
+import com.alex.hubplay.ui.components.PanelLevel
+import com.alex.hubplay.ui.components.PanelRow
+import com.alex.hubplay.ui.components.PanelSection
+import com.alex.hubplay.ui.components.SidePanel
 import java.util.Locale
 
 /**
- * Menú Opciones del reproductor (como el de Jellyfin): velocidad, encuadre
- * de la imagen, capítulos e información de reproducción. Velocidad y
- * capítulos actúan directamente sobre ExoPlayer; el encuadre lo aplica la
- * pantalla en el PlayerView.
+ * Menú Opciones del reproductor (como el de Jellyfin), en el panel lateral:
+ * una lista con el valor actual de cada ajuste (velocidad, calidad,
+ * subtítulos, imagen, capítulos) que abre su submenú, y debajo la
+ * información de reproducción. Velocidad, calidad y capítulos actúan sobre
+ * ExoPlayer; el encuadre y el aspecto de los subtítulos los aplica la
+ * pantalla. Atrás en un submenú vuelve a la lista con el foco en su fila.
  */
 @OptIn(UnstableApi::class)
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerOptionsSheet(
     player:      ExoPlayer,
@@ -56,86 +38,201 @@ fun PlayerOptionsSheet(
     onSubtitles: (SubtitleAppearance) -> Unit,
     onDismiss:   () -> Unit,
 ) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var level by remember { mutableStateOf(OptionsLevel.Main) }
     var speed by remember { mutableFloatStateOf(player.playbackParameters.speed) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState       = sheet,
-        containerColor   = MaterialTheme.colorScheme.surface,
+    val quality = remember(player.currentTracks) { QualityOptions.of(player.currentTracks) }
+    var selectedQuality by remember { mutableStateOf(QualityOptions.selected(player)) }
+    // Una fila por submenú: al volver, el foco cae en la que lo abrió.
+    val rowFocus = remember { OptionsLevel.entries.associateWith { FocusRequester() } }
+    var returnTo by remember { mutableStateOf<OptionsLevel?>(null) }
+    val selectedFocus = remember { FocusRequester() }
+
+    val open: (OptionsLevel) -> Unit = { level = it }
+    val back: () -> Unit = {
+        returnTo = level
+        level = OptionsLevel.Main
+    }
+    val sub = level != OptionsLevel.Main
+    SidePanel(
+        title     = stringResource(level.titleRes),
+        onDismiss = onDismiss,
+        level     = PanelLevel(
+            key          = level,
+            onBack       = back.takeIf { sub },
+            initialFocus = if (sub) selectedFocus else returnTo?.let { rowFocus.getValue(it) },
+        ),
     ) {
-        Column(
-            modifier            = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            SectionHeader(stringResource(R.string.player_section_speed))
-            ChipRow {
-                PlayerExtras.speeds.forEach { value ->
-                    OptionChip(label = speedLabel(value), selected = value == speed) {
-                        player.setPlaybackSpeed(value)
-                        speed = value
-                    }
-                }
-            }
-
-            QualitySection(player)
-
-            if (state.hasSubtitles) SubtitleSection(state.subtitles, onSubtitles)
-
-            Spacer(Modifier.height(12.dp))
-            SectionHeader(stringResource(R.string.player_section_fit))
-            ChipRow {
-                VideoFit.entries.forEach { fit ->
-                    OptionChip(label = stringResource(fit.labelRes), selected = fit == state.fit) { onFit(fit) }
-                }
-            }
-
-            if (state.chapters.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                SectionHeader(stringResource(R.string.player_section_chapters))
-                val current = PlayerExtras.currentChapterIndex(state.chapters, player.currentPosition)
-                state.chapters.forEachIndexed { index, chapter ->
-                    val name = chapter.title ?: stringResource(R.string.player_chapter_number, index + 1)
-                    TrackRow(label = "${formatTime(chapter.startMs)}   $name", selected = index == current) {
-                        player.seekTo(chapter.startMs)
-                        onDismiss()
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-            SectionHeader(stringResource(R.string.player_section_info))
-            PlaybackInfo(player = player, method = state.method)
-            Spacer(Modifier.height(16.dp))
+        if (level == OptionsLevel.Main) {
+            MainLevel(
+                player   = player,
+                state    = state,
+                speed    = speed,
+                quality  = quality.takeIf { it.isNotEmpty() }?.let { options ->
+                    options.firstOrNull { it.trackIndex == selectedQuality }?.let(::qualityLabel)
+                        ?: stringResource(R.string.player_quality_auto)
+                },
+                rowFocus = rowFocus,
+                onOpen   = open,
+            )
+        } else {
+            SubLevel(
+                level   = level,
+                player  = player,
+                state   = state,
+                current = SubLevelCurrent(speed = speed, quality = selectedQuality, qualities = quality),
+                focus   = selectedFocus,
+                actions = SubLevelActions(
+                    onSpeed       = { speed = it },
+                    onQuality     = { selectedQuality = it },
+                    onFit         = onFit,
+                    onSubtitles   = onSubtitles,
+                    back          = back,
+                    dismiss       = onDismiss,
+                ),
+            )
         }
     }
 }
 
-/**
- * Calidad del HLS con variantes (Automática + 1080p/720p/…). En direct play
- * o con una sola variante no hay nada que elegir y no sale.
- */
+private class SubLevelCurrent(val speed: Float, val quality: Int?, val qualities: List<QualityOption>)
+
+private class SubLevelActions(
+    val onSpeed:     (Float) -> Unit,
+    val onQuality:   (Int?) -> Unit,
+    val onFit:       (VideoFit) -> Unit,
+    val onSubtitles: (SubtitleAppearance) -> Unit,
+    val back:        () -> Unit,
+    val dismiss:     () -> Unit,
+)
+
+/** Opciones de un submenú; elegir aplica y vuelve a la lista (capítulos: salta y cierra). */
+@OptIn(UnstableApi::class)
 @Composable
-private fun QualitySection(player: ExoPlayer) {
-    val options = remember(player.currentTracks) { QualityOptions.of(player.currentTracks) }
-    if (options.isEmpty()) return
-    var selected by remember { mutableStateOf(QualityOptions.selected(player)) }
-    Spacer(Modifier.height(12.dp))
-    SectionHeader(stringResource(R.string.player_section_quality))
-    ChipRow {
-        OptionChip(label = stringResource(R.string.player_quality_auto), selected = selected == null) {
-            QualityOptions.select(player, null)
-            selected = null
+private fun SubLevel(
+    level:   OptionsLevel,
+    player:  ExoPlayer,
+    state:   PlayerOptionsState,
+    current: SubLevelCurrent,
+    focus:   FocusRequester,
+    actions: SubLevelActions,
+) {
+    val back = actions.back
+    when (level) {
+        OptionsLevel.Main -> Unit
+        OptionsLevel.Speed -> PlayerExtras.speeds.forEach { value ->
+            Choice(speedLabel(value), value == current.speed, focus) {
+                player.setPlaybackSpeed(value)
+                actions.onSpeed(value)
+                back()
+            }
         }
-        options.forEach { option ->
-            OptionChip(label = qualityLabel(option), selected = selected == option.trackIndex) {
-                QualityOptions.select(player, option)
-                selected = option.trackIndex
+        OptionsLevel.Quality -> {
+            Choice(stringResource(R.string.player_quality_auto), current.quality == null, focus) {
+                QualityOptions.select(player, null)
+                actions.onQuality(null)
+                back()
+            }
+            current.qualities.forEach { option ->
+                Choice(qualityLabel(option), current.quality == option.trackIndex, focus) {
+                    QualityOptions.select(player, option)
+                    actions.onQuality(option.trackIndex)
+                    back()
+                }
+            }
+        }
+        OptionsLevel.SubSize -> SubtitleSize.entries.forEach { size ->
+            Choice(stringResource(size.labelRes), size == state.subtitles.size, focus) {
+                actions.onSubtitles(state.subtitles.copy(size = size))
+                back()
+            }
+        }
+        OptionsLevel.SubLook -> SubtitleLook.entries.forEach { look ->
+            Choice(stringResource(look.labelRes), look == state.subtitles.look, focus) {
+                actions.onSubtitles(state.subtitles.copy(look = look))
+                back()
+            }
+        }
+        OptionsLevel.Fit -> VideoFit.entries.forEach { fit ->
+            Choice(stringResource(fit.labelRes), fit == state.fit, focus) {
+                actions.onFit(fit)
+                back()
+            }
+        }
+        OptionsLevel.Chapters -> {
+            val playing = PlayerExtras.currentChapterIndex(state.chapters, player.currentPosition)
+            state.chapters.forEachIndexed { index, chapter ->
+                val name = chapter.title ?: stringResource(R.string.player_chapter_number, index + 1)
+                Choice(name, index == playing, focus, value = formatTime(chapter.startMs)) {
+                    player.seekTo(chapter.startMs)
+                    actions.dismiss()
+                }
             }
         }
     }
+}
+
+private enum class OptionsLevel(val titleRes: Int) {
+    Main(R.string.player_options),
+    Speed(R.string.player_section_speed),
+    Quality(R.string.player_section_quality),
+    SubSize(R.string.player_sub_size),
+    SubLook(R.string.player_sub_look),
+    Fit(R.string.player_section_fit),
+    Chapters(R.string.player_section_chapters),
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun MainLevel(
+    player:   ExoPlayer,
+    state:    PlayerOptionsState,
+    speed:    Float,
+    quality:  String?,
+    rowFocus: Map<OptionsLevel, FocusRequester>,
+    onOpen:   (OptionsLevel) -> Unit,
+) {
+    @Composable
+    fun Entry(level: OptionsLevel, value: String?) = PanelRow(
+        label    = stringResource(level.titleRes),
+        value    = value,
+        chevron  = true,
+        onClick  = { onOpen(level) },
+        modifier = Modifier.focusRequester(rowFocus.getValue(level)),
+    )
+    Entry(OptionsLevel.Speed, speedLabel(speed))
+    quality?.let { Entry(OptionsLevel.Quality, it) }
+    if (state.hasSubtitles) {
+        Entry(OptionsLevel.SubSize, stringResource(state.subtitles.size.labelRes))
+        Entry(OptionsLevel.SubLook, stringResource(state.subtitles.look.labelRes))
+    }
+    Entry(OptionsLevel.Fit, stringResource(state.fit.labelRes))
+    if (state.chapters.isNotEmpty()) {
+        val current = PlayerExtras.currentChapterIndex(state.chapters, player.currentPosition)
+        val name = state.chapters.getOrNull(current)?.let {
+            it.title ?: stringResource(R.string.player_chapter_number, current + 1)
+        }
+        Entry(OptionsLevel.Chapters, name)
+    }
+    PanelSection(stringResource(R.string.player_section_info))
+    PlaybackInfo(player = player, method = state.method)
+}
+
+/** Opción de un submenú: check si es la elegida; la elegida recibe el foco al entrar. */
+@Composable
+private fun Choice(
+    label:    String,
+    selected: Boolean,
+    focus:    FocusRequester,
+    value:    String? = null,
+    onClick:  () -> Unit,
+) {
+    PanelRow(
+        label     = label,
+        value     = value,
+        selected  = selected,
+        onClick   = onClick,
+        modifier  = if (selected) Modifier.focusRequester(focus) else Modifier,
+    )
 }
 
 private fun qualityLabel(option: QualityOption): String = when {
@@ -145,58 +242,6 @@ private fun qualityLabel(option: QualityOption): String = when {
 }
 
 private const val BITS_PER_KBIT = 1000
-
-/** Tamaño y estilo de los subtítulos de texto (se guardan en el aparato). */
-@Composable
-private fun SubtitleSection(appearance: SubtitleAppearance, onChange: (SubtitleAppearance) -> Unit) {
-    Spacer(Modifier.height(12.dp))
-    SectionHeader(stringResource(R.string.player_section_subtitles))
-    ChipRow {
-        SubtitleSize.entries.forEach { size ->
-            OptionChip(label = stringResource(size.labelRes), selected = size == appearance.size) {
-                onChange(appearance.copy(size = size))
-            }
-        }
-    }
-    ChipRow {
-        SubtitleLook.entries.forEach { look ->
-            OptionChip(label = stringResource(look.labelRes), selected = look == appearance.look) {
-                onChange(appearance.copy(look = look))
-            }
-        }
-    }
-}
-
-/** Fila de opciones exclusivas (velocidad, encuadre): caben todas a la vista. */
-@Composable
-private fun ChipRow(content: @Composable () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-        content()
-    }
-}
-
-/** Opción de la fila: rellena con el acento si está elegida, borde blanco con foco. */
-@Composable
-private fun OptionChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(CHIP_RADIUS)
-    Text(
-        text       = label,
-        style      = MaterialTheme.typography.bodyMedium,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        color      = if (selected) OnAccent else MaterialTheme.colorScheme.onSurface,
-        modifier   = Modifier
-            .clip(shape)
-            .background(if (selected) Accent else MaterialTheme.colorScheme.surfaceVariant)
-            .border(CHIP_BORDER, if (focused) Color.White else Color.Transparent, shape)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    )
-}
-
-private val CHIP_RADIUS = 20.dp
-private val CHIP_BORDER = 2.dp
 
 @Composable
 private fun speedLabel(value: Float): String =
@@ -218,14 +263,14 @@ private fun PlaybackInfo(player: ExoPlayer, method: String?) {
         "transcode"     -> R.string.player_method_transcode
         else            -> null
     }
-    methodRes?.let { InfoLine(stringResource(R.string.player_info_method), stringResource(it)) }
+    methodRes?.let { PanelInfo(stringResource(R.string.player_info_method), stringResource(it)) }
     player.videoFormat?.let { f ->
         val parts = listOfNotNull(
             f.takeIf { it.width > 0 && it.height > 0 }?.let { "${it.width}×${it.height}" },
             codecName(f.sampleMimeType ?: f.codecs),
             f.frameRate.takeIf { it > 0 }?.let { String.format(Locale.getDefault(), "%.0f fps", it) },
         )
-        if (parts.isNotEmpty()) InfoLine(stringResource(R.string.player_info_video), parts.joinToString(" · "))
+        if (parts.isNotEmpty()) PanelInfo(stringResource(R.string.player_info_video), parts.joinToString(" · "))
     }
     player.audioFormat?.let { f ->
         val parts = listOfNotNull(
@@ -233,24 +278,10 @@ private fun PlaybackInfo(player: ExoPlayer, method: String?) {
             f.channelCount.takeIf { it > 0 }?.let(::channelsLabel),
             f.language?.let { TrackOptions.languageName(it) ?: it },
         )
-        if (parts.isNotEmpty()) InfoLine(stringResource(R.string.player_info_audio), parts.joinToString(" · "))
+        if (parts.isNotEmpty()) PanelInfo(stringResource(R.string.player_info_audio), parts.joinToString(" · "))
     }
 }
 
-@Composable
-private fun InfoLine(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(
-            text     = label,
-            style    = MaterialTheme.typography.bodyMedium,
-            color    = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(INFO_LABEL_WIDTH),
-        )
-        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-private val INFO_LABEL_WIDTH = 120.dp
 private const val SURROUND_51 = 6
 private const val SURROUND_71 = 8
 

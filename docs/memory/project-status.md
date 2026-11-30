@@ -325,6 +325,16 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
      `HeroComponents.kt`: blanco sólido con foco, nombre bajo el icono) y el
      estudio pasa a ser una acción redonda más. Contador "N películas" en
      las carátulas de Colecciones (y del rail de Inicio).
+   - 2026-11-30: dirección/guion/reparto/idiomas fuera del hero; "Ver más"
+     los despliega EN EL SITIO (`ExpandedHero` + `HeroExpandedInfo.kt`:
+     sinopsis entera a la izquierda, ficha técnica en rejilla a la derecha,
+     velo más oscuro; Atrás o "Ver menos" pliegan y el foco vuelve). El
+     usuario NO quiere panel lateral para esto. En vista previa del tráiler
+     Atrás solo despierta la ficha (se tragan KeyDown y KeyUp). Menús del
+     reproductor (Opciones, Audio, Subtítulos) en panel lateral propio
+     (`SidePanel.kt`, overlay sin `ModalBottomSheet`): lista con el valor
+     actual → submenú con check; Atrás vuelve un nivel. Sin probar en la
+     tele: el servidor daba 404 en todos los streams ese día.
    - Pendiente de backend: clasificación por edades y HDR en la ficha
      (la API no los da), `sort_title` con títulos fuera de sitio.
    - Ideas de Jellyfin que faltan: fila de escenas/capítulos (la API da
