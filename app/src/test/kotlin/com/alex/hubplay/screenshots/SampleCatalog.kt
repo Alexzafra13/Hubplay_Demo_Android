@@ -40,6 +40,12 @@ object SampleCatalog {
         )
     }
 
+    private val crew = listOf(
+        Triple("d0", "Irene Montes", "director"),
+        Triple("w0", "Pablo Ibarra", "writer"),
+        Triple("w1", "Irene Montes", "writer"),
+    ).map { (id, name, role) -> com.alex.hubplay.data.Person(id = id, name = name, role = role) }
+
     private fun movie(i: Int, title: String, year: Int, genres: List<String>, rating: Float, progress: Float = 0f) =
         Content.Movie(
             id = "m$i",
@@ -55,9 +61,13 @@ object SampleCatalog {
             resumePosSec = (progress * 6300).toLong(),
             durationSec = 6300,
             trailerKey = null,
-            people = cast,
+            people = crew + cast,
             studioName = "Estudios Brisa",
             studioSlug = "estudios-brisa",
+            subtitle = "Algunos mapas llevan a sitios que aún no existen.",
+            mediaBadges = listOf("4K", "5.1", "Dolby", "CC"),
+            audioLanguages = listOf("spa", "eng"),
+            subtitleLanguages = listOf("spa", "eng", "fre"),
         )
 
     private fun series(i: Int, title: String, year: Int, genres: List<String>, rating: Float) =
@@ -82,7 +92,7 @@ object SampleCatalog {
         movie(5, "Ecos del Norte", 2021, listOf("Drama"), 7.5f),
         movie(6, "Marea Alta", 2024, listOf("Acción"), 6.4f),
         movie(7, "Los Relojeros", 2020, listOf("Comedia"), 7.0f),
-        movie(8, "Vértigo Azul", 2023, listOf("Thriller", "Crimen"), 7.9f),
+        movie(8, "Vértigo Azul", 2023, listOf("Thriller", "Crimen"), 7.9f, progress = 0.62f),
         movie(9, "Jardín de Invierno", 2019, listOf("Romance"), 6.8f),
         movie(10, "Órbita Cero", 2025, listOf("Ciencia ficción"), 8.4f),
     )

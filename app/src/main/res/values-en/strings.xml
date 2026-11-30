@@ -86,13 +86,14 @@
     <string name="settings_home_help">Choose which rails appear on Home and in what order. Saved on the server for this profile.</string>
     <string name="settings_action_home_layout">Set up Home</string>
     <string name="home_layout_title">Home rails</string>
-    <string name="home_layout_help">OK shows or hides the rail · arrows change the order</string>
+    <string name="home_layout_help">OK shows or hides the rail · Home order is fixed</string>
     <string name="home_layout_shown">Shown</string>
     <string name="home_layout_hidden">Hidden</string>
     <string name="home_layout_show">Show</string>
     <string name="home_layout_hide">Hide</string>
-    <string name="home_layout_move_up">Move up</string>
-    <string name="home_layout_move_down">Move down</string>
+    <string name="home_layout_group_main">Main</string>
+    <string name="home_layout_group_optional">Optional</string>
+    <string name="home_layout_group_optional_help">Off by default · saved on this TV for your profile</string>
     <string name="settings_section_personalization">Personalization</string>
     <string name="settings_personalization_help">Reorder and hide Live TV channels. Changes apply on this device only.</string>
     <string name="settings_action_reorder_channels">Reorder channels</string>
@@ -112,6 +113,14 @@
     <string name="detail_resume_format">Resume %1$d:%2$02d</string>
     <string name="detail_play">Play</string>
     <string name="detail_duration_minutes">%1$d min</string>
+    <string name="detail_credit_director">Director</string>
+    <string name="detail_credit_cast">Cast</string>
+    <string name="detail_resume_hours_format">Resume %1$d:%2$02d:%3$02d</string>
+    <string name="detail_credit_writer">Writers</string>
+    <string name="detail_ends_at">Ends at %1$s</string>
+    <string name="detail_credit_audio">Audio</string>
+    <string name="detail_credit_subtitles">Subtitles</string>
+    <string name="detail_duration_hours">%1$dh %2$dm</string>
     <string name="detail_action_mark_watched">Mark as watched</string>
     <string name="detail_action_mark_unwatched">Mark as unwatched</string>
     <string name="detail_action_info">Information</string>
@@ -337,4 +346,8 @@
     <string name="devices_last_active">Active: %1$s</string>
     <string name="devices_action_revoke">Sign out</string>
     <string name="settings_action_devices">Connected devices</string>
+    <plurals name="collection_movie_count">
+        <item quantity="one">%d movie</item>
+        <item quantity="other">%d movies</item>
+    </plurals>
 </resources>

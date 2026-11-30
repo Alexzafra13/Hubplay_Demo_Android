@@ -49,7 +49,12 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:configChanges="keyboard|keyboardHidden|navigation"
             android:theme="@style/Theme.HubPlay.Splash">
+            <!-- Conectar o quitar un teclado/mando (Bluetooth, USB) cambia la
+                 configuración: sin esto Android recreaba la Activity y la
+                 pantalla perdía el foco (iba al menú lateral). Compose no
+                 necesita recrearse para estos cambios. -->
             <!-- Phone / tablet launcher entry. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.alex.hubplay.data.CollectionSummary
 import com.alex.hubplay.data.HomeRepository
+import com.alex.hubplay.ui.catalog.alphabeticalSortKey
 import com.alex.hubplay.ui.friendlyError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +35,12 @@ class CollectionsViewModel(
         viewModelScope.launch {
             runCatching { repository.fetchCollections() }
                 .onSuccess { entries ->
-                    _ui.value = CollectionsUi(isLoading = false, entries = entries)
+                    // De la A a la Z (sin artículo): mismo orden y mismo paso
+                    // rápido por letras que Películas y Series.
+                    _ui.value = CollectionsUi(
+                        isLoading = false,
+                        entries   = entries.sortedBy { alphabeticalSortKey(it.name) },
+                    )
                 }
                 .onFailure { err ->
                     Log.w(TAG, "load collections failed", err)

@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -110,8 +111,8 @@ fun NextEpisodeOverlay(
                 label          = stringResource(R.string.player_next_episode_play_now),
                 icon           = Icons.Filled.PlayArrow,
                 primary        = true,
-                focusRequester = playFocus,
                 onClick        = onPlayNow,
+                modifier       = Modifier.focusRequester(playFocus),
             )
             HeroCtaButton(
                 label   = stringResource(R.string.player_next_episode_cancel),

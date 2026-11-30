@@ -245,22 +245,19 @@ private fun SeriesHero(
 
 /**
  * Inline metadata strip. Shows `year · {N temporadas | N episodios} ·
- * ★ rating · genres`. Picks "temporadas" when the series has more than
+ * ★ rating`. Picks "temporadas" when the series has more than
  * one season (then a generic episode count would be ambiguous — which
  * season?) and "episodios" when it's a one-season series (where the
  * count IS meaningful).
  *
- * @param compact when true the row drops `genres` — used in the
- *   episodes panel's narrow 360dp left rail where long genre strings
- *   ("Action & Adventure") wouldn't fit and Compose would render the
- *   text vertically, one character per line.
+ * Sin géneros: en la ficha van en su propia línea y en el panel estrecho de
+ * episodios no caben.
  */
 @Composable
 private fun MetaRow(
     item:         Content.Series?,
     seasonsCount: Int,
     episodeCount: Int,
-    compact:      Boolean = false,
 ) {
     if (item == null) return
     val countLabel: String? = when {
@@ -274,12 +271,10 @@ private fun MetaRow(
         item.year?.let { add(HeroMeta(it.toString())) }
         countLabel?.let { add(HeroMeta(it)) }
         item.rating?.let { add(HeroMeta("★ ${"%.1f".format(it)}", accent = true)) }
-        if (!compact) item.genres.take(MAX_META_GENRES).forEach { add(HeroMeta(it)) }
     }
     HeroMetaRow(parts)
 }
 
-private const val MAX_META_GENRES = 2
 
 // ─── Episodes panel (split view) ────────────────────────────────────────────
 
@@ -429,7 +424,6 @@ private fun SeasonsRail(data: SeriesData, onSelectSeason: (String) -> Unit, focu
             item         = series,
             seasonsCount = data.seasons.size,
             episodeCount = data.episodesBySeasonId.values.sumOf { it.size },
-            compact      = true,  // narrow 360dp panel — drop genres
         )
 
         Spacer(Modifier.height(28.dp))

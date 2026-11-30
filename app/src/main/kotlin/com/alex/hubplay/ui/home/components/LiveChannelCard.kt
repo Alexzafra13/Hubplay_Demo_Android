@@ -161,4 +161,5 @@ private fun parseHex(s: String?): Color? {
 }
 
 /** 320 × 180: misma altura que el resto de cards de Inicio (ver HomeScreen). */
-private val LIVE_CARD_WIDTH = 320.dp
+/** Mismo tamaño que las tarjetas apaisadas de los demás rails (16:9 a [RAIL_CARD_HEIGHT]). */
+private val LIVE_CARD_WIDTH = railCardWidth(CardStyle.Landscape)

@@ -1,5 +1,6 @@
 package com.alex.hubplay.ui.detail
 
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,6 +45,8 @@ import com.alex.hubplay.ui.components.HeroNav
 import com.alex.hubplay.ui.components.HeroRails
 import com.alex.hubplay.ui.components.HeroToggles
 import com.alex.hubplay.ui.components.IdentifyOverlay
+import com.alex.hubplay.ui.components.resumeLabel
+import java.util.Date
 
 /**
  * Ficha de película. La UI vive en [HeroDetailScaffold] (compartida con
@@ -81,11 +85,12 @@ fun DetailScreen(
             ui.error != null -> ErrorBanner(message = ui.error!!, onRetry = viewModel::load)
             item != null     -> {
                 val resumePosSec = (item as? Content.Resumable)?.resumePosSec ?: 0L
-                val playLabel = if (resumePosSec > 0) {
-                    stringResource(R.string.detail_resume_format, resumePosSec / 60, resumePosSec % 60)
-                } else {
-                    stringResource(R.string.detail_play)
-                }
+                val playLabel = if (resumePosSec > 0) resumeLabel(resumePosSec) else stringResource(R.string.detail_play)
+                val fromStart = HeroCta(
+                    label   = stringResource(R.string.shared_play_from_start),
+                    icon    = Icons.Default.Replay,
+                    onClick = { onPlay(item.id, 0L) },
+                )
                 val nav = remember(onOpenCollection, onOpenStudio, onOpenPerson, onOpenItem) {
                     HeroNav(
                         onOpenCollection = onOpenCollection,
@@ -103,6 +108,7 @@ fun DetailScreen(
                             icon    = Icons.Default.PlayArrow,
                             onClick = { onPlay(item.id, resumePosSec) },
                         ),
+                        secondary = fromStart.takeIf { resumePosSec > 0 },
                     ),
                     toggles = HeroToggles(showWatched = true, canEditMetadata = tools.canEditMetadata),
                     actions = HeroActions(
@@ -140,20 +146,43 @@ fun DetailScreen(
     }
 }
 
-/** `★ nota · año · duración · géneros` de una película, en un solo Text ([HeroMetaRow]). */
+/**
+ * `★ nota · año · 1 h 55 min` de una película, en un solo Text
+ * ([HeroMetaRow]). Los géneros van en su propia línea de la ficha.
+ */
 @Composable
 private fun MovieMetaRow(item: Content) {
-    val durationSec = (item as? Content.Resumable)?.durationSec ?: 0L
+    val durationMin = ((item as? Content.Resumable)?.durationSec ?: 0L) / SECONDS_PER_MINUTE
+    val duration = when {
+        durationMin <= 0 -> null
+        durationMin < MINUTES_PER_HOUR -> stringResource(R.string.detail_duration_minutes, durationMin)
+        else -> stringResource(R.string.detail_duration_hours, durationMin / MINUTES_PER_HOUR, durationMin % MINUTES_PER_HOUR)
+    }
     val parts = buildList {
         item.rating?.let { add(HeroMeta("★ ${"%.1f".format(it)}", accent = true)) }
         item.year?.let { add(HeroMeta(it.toString())) }
-        if (durationSec > 0) add(HeroMeta(stringResource(R.string.detail_duration_minutes, durationSec / 60)))
-        item.genres.take(MAX_GENRES).forEach { add(HeroMeta(it)) }
+        duration?.let { add(HeroMeta(it)) }
+        endsAt(item)?.let { add(HeroMeta(stringResource(R.string.detail_ends_at, it))) }
     }
     HeroMetaRow(parts)
 }
 
-private const val MAX_GENRES = 3
+/** Hora a la que acabaría si se le da a Reproducir ahora (descontando lo ya visto). */
+@Composable
+private fun endsAt(item: Content): String? {
+    val resumable = item as? Content.Resumable ?: return null
+    val remaining = resumable.durationSec - resumable.resumePosSec
+    if (resumable.durationSec <= 0 || remaining <= 0) return null
+    val context = LocalContext.current
+    val format = remember(context) { DateFormat.getTimeFormat(context) }
+    return remember(item.id, remaining) {
+        format.format(Date(System.currentTimeMillis() + remaining * MILLIS_PER_SECOND))
+    }
+}
+
+private const val MILLIS_PER_SECOND = 1000L
+private const val SECONDS_PER_MINUTE = 60L
+private const val MINUTES_PER_HOUR = 60L
 
 @Composable
 private fun CenteredSpinner() {

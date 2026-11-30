@@ -15,11 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,10 +51,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.HomeRailType
-import com.alex.hubplay.data.api.dto.HomeSectionDto
 import com.alex.hubplay.data.homeRailTitle
 import com.alex.hubplay.ui.components.BackPill
 import com.alex.hubplay.ui.components.HeroIconButton
+import com.alex.hubplay.ui.home.OPTIONAL_HOME_RAILS
 import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.BgCard
@@ -63,10 +62,11 @@ import com.alex.hubplay.ui.theme.TextPrimary
 import com.alex.hubplay.ui.theme.TextSecondary
 
 /**
- * Ajustes → Inicio: lista de rails con su orden y si se muestran. OK
- * sobre la fila alterna mostrar/ocultar; las flechas de la derecha
- * cambian el orden. Los tipos que esta versión de la app no sabe pintar
- * se listan igualmente para no perderlos al guardar, pero sin título.
+ * Ajustes → Inicio: qué rails salen. OK sobre una fila alterna mostrar u
+ * ocultar. Arriba los principales (se guardan en el servidor); debajo los
+ * opcionales, apagados por defecto (se guardan en esta tele, por perfil).
+ * El orden de Inicio es fijo. Los tipos que esta versión de la app no sabe
+ * pintar se listan igualmente con su nombre técnico.
  */
 @Composable
 fun HomeLayoutScreen(
@@ -75,8 +75,8 @@ fun HomeLayoutScreen(
 ) {
     val ui by viewModel.ui.collectAsState()
     val firstRowFocus = remember { FocusRequester() }
-    LaunchedEffect(ui.sections.isNotEmpty()) {
-        if (ui.sections.isNotEmpty()) runCatching { firstRowFocus.requestFocus() }
+    LaunchedEffect(ui.mainSections.isNotEmpty()) {
+        if (ui.mainSections.isNotEmpty()) runCatching { firstRowFocus.requestFocus() }
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = BgBase) {
@@ -119,18 +119,27 @@ fun HomeLayoutScreen(
                     contentPadding      = PaddingValues(bottom = 24.dp),
                     modifier            = Modifier.widthIn(max = ROW_MAX_WIDTH),
                 ) {
-                    itemsIndexed(ui.sections, key = { _, s -> s.id }) { index, section ->
-                        SectionRow(
-                            index    = index,
-                            section  = section,
-                            isFirst  = index == 0,
-                            isLast   = index == ui.sections.lastIndex,
-                            actions  = SectionRowActions(
-                                onToggle = { viewModel.toggleVisible(section.id) },
-                                onUp     = { viewModel.moveUp(section.id) },
-                                onDown   = { viewModel.moveDown(section.id) },
-                            ),
+                    item(key = "header-main") { GroupHeader(stringResource(R.string.home_layout_group_main)) }
+                    itemsIndexed(ui.mainSections, key = { _, s -> s.id }) { index, section ->
+                        RailRow(
+                            title    = HomeRailType.from(section.type)
+                                ?.let { homeRailTitle(it, section.libraryName) } ?: section.type,
+                            visible  = section.visible,
+                            onToggle = { viewModel.toggleVisible(section.id) },
                             modifier = if (index == 0) Modifier.focusRequester(firstRowFocus) else Modifier,
+                        )
+                    }
+                    item(key = "header-optional") {
+                        GroupHeader(
+                            title    = stringResource(R.string.home_layout_group_optional),
+                            subtitle = stringResource(R.string.home_layout_group_optional_help),
+                        )
+                    }
+                    items(OPTIONAL_HOME_RAILS, key = { it.name }) { type ->
+                        RailRow(
+                            title    = homeRailTitle(type, null),
+                            visible  = type in ui.optionalEnabled,
+                            onToggle = { viewModel.toggleOptional(type) },
                         )
                     }
                 }
@@ -139,27 +148,22 @@ fun HomeLayoutScreen(
     }
 }
 
-/** Acciones de una fila: mostrar/ocultar, subir y bajar. */
-private class SectionRowActions(
-    val onToggle: () -> Unit,
-    val onUp:     () -> Unit,
-    val onDown:   () -> Unit,
-)
+@Composable
+private fun GroupHeader(title: String, subtitle: String? = null) {
+    Column(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+        Text(text = title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        subtitle?.let { Text(text = it, color = TextSecondary, fontSize = 12.sp) }
+    }
+}
 
 @Composable
-private fun SectionRow(
-    index:    Int,
-    section:  HomeSectionDto,
-    isFirst:  Boolean,
-    isLast:   Boolean,
-    actions:  SectionRowActions,
+private fun RailRow(
+    title:    String,
+    visible:  Boolean,
+    onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val onToggle = actions.onToggle
-    val onUp     = actions.onUp
-    val onDown   = actions.onDown
     var focused by remember { mutableStateOf(false) }
-    val title = HomeRailType.from(section.type)?.let { homeRailTitle(it, section.libraryName) } ?: section.type
     val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = modifier
@@ -180,48 +184,25 @@ private fun SectionRow(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text       = "${index + 1}",
-            color      = if (focused) Accent else TextSecondary,
-            fontSize   = 13.sp,
-            fontWeight = FontWeight.Bold,
-            modifier   = Modifier.width(36.dp),
-        )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text       = title,
-                color      = if (section.visible) TextPrimary else TextSecondary,
+                color      = if (visible) TextPrimary else TextSecondary,
                 fontSize   = 16.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines   = 1,
                 overflow   = TextOverflow.Ellipsis,
             )
             Text(
-                text     = stringResource(if (section.visible) R.string.home_layout_shown else R.string.home_layout_hidden),
-                color    = if (section.visible) Accent else TextSecondary,
+                text     = stringResource(if (visible) R.string.home_layout_shown else R.string.home_layout_hidden),
+                color    = if (visible) Accent else TextSecondary,
                 fontSize = 12.sp,
             )
         }
         HeroIconButton(
-            icon               = if (section.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
-            contentDescription = stringResource(if (section.visible) R.string.home_layout_hide else R.string.home_layout_show),
+            icon               = if (visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+            contentDescription = stringResource(if (visible) R.string.home_layout_hide else R.string.home_layout_show),
             onClick            = onToggle,
-            size               = ACTION_SIZE,
-        )
-        Spacer(Modifier.width(8.dp))
-        HeroIconButton(
-            icon               = Icons.Filled.ArrowUpward,
-            contentDescription = stringResource(R.string.home_layout_move_up),
-            onClick            = onUp,
-            enabled            = !isFirst,
-            size               = ACTION_SIZE,
-        )
-        Spacer(Modifier.width(8.dp))
-        HeroIconButton(
-            icon               = Icons.Filled.ArrowDownward,
-            contentDescription = stringResource(R.string.home_layout_move_down),
-            onClick            = onDown,
-            enabled            = !isLast,
             size               = ACTION_SIZE,
         )
     }

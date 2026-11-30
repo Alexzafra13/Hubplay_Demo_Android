@@ -3,7 +3,10 @@
 package com.alex.hubplay.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -18,13 +21,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -45,6 +46,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -53,7 +55,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -81,7 +82,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -94,13 +94,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -108,7 +107,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
@@ -121,6 +119,7 @@ import com.alex.hubplay.data.MediaKind
 import com.alex.hubplay.data.Person
 import com.alex.hubplay.ui.catalog.PortraitCatalogCard
 import com.alex.hubplay.ui.metadata.IdentifyState
+import com.alex.hubplay.ui.player.TrackOptions
 import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.BgElevated
@@ -400,48 +399,6 @@ private fun rememberPreviewMode(eligible: Boolean): PreviewMode {
     return PreviewMode(active = active, onKey = onKey)
 }
 
-/**
- * Geometría para la animación de la carátula hacia la esquina, en
- * coordenadas de raíz. Se escribe desde `onGloballyPositioned` y se lee
- * dentro de `graphicsLayer`: la animación no recompone nada.
- */
-private class PreviewGeometry {
-    var heroOrigin   by mutableStateOf(Offset.Zero)
-    var heroSize     by mutableStateOf(IntSize.Zero)
-    var posterOrigin by mutableStateOf(Offset.Zero)
-    var posterSize   by mutableStateOf(IntSize.Zero)
-}
-
-/** Geometría + progreso de la vista previa, para mover la carátula. */
-private class PreviewMotion(
-    val geometry: PreviewGeometry,
-    val progress: () -> Float,
-)
-
-/**
- * Carátula: en vista previa se encoge a [PREVIEW_POSTER_SCALE] y viaja a la
- * esquina inferior izquierda del hero. Una sola capa con escala y
- * desplazamiento (origen arriba-izquierda); el layout no cambia.
- */
-private fun Modifier.previewPosterMotion(preview: PreviewMotion): Modifier = this
-    .onGloballyPositioned {
-        preview.geometry.posterOrigin = it.positionInRoot()
-        preview.geometry.posterSize   = it.size
-    }
-    .graphicsLayer {
-        val p = preview.progress()
-        val geo = preview.geometry
-        val scale = 1f - (1f - PREVIEW_POSTER_SCALE) * p
-        transformOrigin = TransformOrigin(0f, 0f)
-        scaleX = scale
-        scaleY = scale
-        val margin  = PREVIEW_MARGIN.toPx()
-        val targetX = geo.heroOrigin.x + margin
-        val targetY = geo.heroOrigin.y + geo.heroSize.height - margin - geo.posterSize.height * PREVIEW_POSTER_SCALE
-        translationX = (targetX - geo.posterOrigin.x) * p
-        translationY = (targetY - geo.posterOrigin.y) * p
-    }
-
 // ─── Backdrop ───────────────────────────────────────────────────────────────
 
 /**
@@ -481,6 +438,13 @@ private fun HeroBackdrop(item: Content, trailerResumeSec: Long) {
         label         = "backdrop-fade",
     )
 
+    // Al entrar, el fondo se asienta con un zoom suave (de 1,06 a 1): da
+    // sensación de llegada sin mover nada más. Una capa, sin recomponer.
+    val settle = remember(item.id) { Animatable(BACKDROP_ENTRY_SCALE) }
+    LaunchedEffect(item.id) {
+        settle.animateTo(1f, tween(BACKDROP_SETTLE_MS, easing = FastOutSlowInEasing))
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         AsyncImage(
             model              = item.backdropUrl ?: item.posterUrl,
@@ -488,6 +452,10 @@ private fun HeroBackdrop(item: Content, trailerResumeSec: Long) {
             contentScale       = ContentScale.Crop,
             modifier           = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = settle.value
+                    scaleY = settle.value
+                }
                 .alpha(backdropAlpha),
         )
         Box(
@@ -516,174 +484,253 @@ private fun HeroBackdrop(item: Content, trailerResumeSec: Long) {
 
 // ─── Hero ───────────────────────────────────────────────────────────────────
 
-/**
- * Hero de un viewport de alto: fila de volver + marca (+ etiqueta de
- * sección) arriba a la izquierda y, centrado, el bloque de dos columnas
- * (póster + Reproducir + iconos | info).
- */
 /** Requesters del hero: Reproducir (foco inicial) y el lápiz de Identificar. */
 private class HeroFocus(
     val play:     FocusRequester,
     val identify: FocusRequester,
 )
 
+/**
+ * Hero "de cine" (2026-11-29): sin carátula, todo en una columna abajo a la
+ * izquierda sobre el fondo a pantalla completa — logo, datos e insignias,
+ * géneros, sinopsis, dirección y reparto, y los botones en fila. Al entrar,
+ * los bloques aparecen escalonados de abajo arriba ([heroEntrance]). En la
+ * vista previa del tráiler se desvanece todo menos el logo, que se encoge.
+ */
 @Composable
 private fun HeroPanel(
     config:          HeroDetailConfig,
     focus:           HeroFocus,
     previewProgress: () -> Float,
 ) {
-    val geometry = remember { PreviewGeometry() }
-    // Todo lo que no es la carátula se desvanece con la vista previa. El
-    // alpha se lee en la fase de dibujo: los 600 ms no recomponen.
-    val fadeOut = Modifier.graphicsLayer { alpha = 1f - previewProgress() }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .onGloballyPositioned {
-                geometry.heroOrigin = it.positionInRoot()
-                geometry.heroSize   = it.size
-            },
-    ) {
-        // Sin cabecera propia (volver + marca): la ficha vive dentro de
-        // TvShell como el resto de pantallas y el menú lateral ya da la
-        // marca y la navegación; volver es la tecla Atrás del mando.
-        Row(
-            modifier              = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxWidth(HERO_CONTENT_WIDTH_FRACTION)
-                .padding(start = HERO_CONTENT_START, end = 24.dp, top = HERO_TOP_INSET),
-            verticalAlignment     = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(32.dp),
-        ) {
-            PosterColumn(
-                config  = config,
-                focus   = focus,
-                preview = PreviewMotion(geometry, previewProgress),
-            )
-            Box(modifier = fadeOut) {
-                InfoColumn(config = config)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PosterColumn(
-    config:  HeroDetailConfig,
-    focus:   HeroFocus,
-    preview: PreviewMotion,
-) {
     val item = config.item
-    // Con acción secundaria (Episodios) la columna no cabe en el hero con
-    // el póster grande: se usa el compacto para que los iconos no se corten.
-    val posterWidth = if (config.ctas.secondary != null) POSTER_WIDTH_COMPACT else POSTER_WIDTH
-    Column(
-        horizontalAlignment = Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        if (item.posterUrl != null) {
-            Box(
-                modifier = Modifier
-                    .width(posterWidth)
-                    .aspectRatio(POSTER_ASPECT_RATIO)
-                    .previewPosterMotion(preview)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                AsyncImage(
-                    model              = item.posterUrl,
-                    contentDescription = item.title,
-                    contentScale       = ContentScale.Crop,
-                    modifier           = Modifier.fillMaxSize(),
-                )
-            }
-        }
-        // Reproducir (ancho del póster), la acción secundaria si la hay y
-        // los iconos rápidos. Todo se desvanece en la vista previa.
-        // Ancho intrínseco: los botones miden como el póster salvo que la
-        // etiqueta no quepa ("Seguir T2·E10" se cortaba en "Seguir S2·…");
-        // entonces crecen los dos a la vez y siguen alineados.
+    val entrance = remember(item.id) { Animatable(0f) }
+    LaunchedEffect(item.id) {
+        entrance.animateTo(1f, tween(ENTRANCE_MS, easing = LinearEasing))
+    }
+    val progress: () -> Float = { entrance.value }
+
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
-            modifier            = Modifier
-                .width(IntrinsicSize.Max)
-                .graphicsLayer { alpha = 1f - preview.progress() },
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth(HERO_CONTENT_WIDTH_FRACTION)
+                .padding(start = HERO_CONTENT_START, end = 24.dp, bottom = HERO_BOTTOM_INSET),
         ) {
-            val play = config.ctas.play
-            HeroCtaButton(
-                label          = play.label,
-                icon           = play.icon,
-                primary        = true,
-                enabled        = play.enabled,
-                focusRequester = focus.play,
-                onClick        = play.onClick,
-                modifier       = Modifier.widthIn(min = posterWidth).fillMaxWidth(),
+            HeroTitle(
+                item     = item,
+                modifier = Modifier
+                    .heroEntrance(progress, step = 0)
+                    .graphicsLayer {
+                        val scale = 1f - (1f - PREVIEW_LOGO_SCALE) * previewProgress()
+                        transformOrigin = TransformOrigin(0f, 1f)
+                        scaleX = scale
+                        scaleY = scale
+                    },
             )
-            config.ctas.secondary?.let { cta ->
-                HeroCtaButton(
-                    label    = cta.label,
-                    icon     = cta.icon,
-                    primary  = false,
-                    enabled  = cta.enabled,
-                    onClick  = cta.onClick,
-                    modifier = Modifier.widthIn(min = posterWidth).fillMaxWidth(),
-                )
+            Column(modifier = Modifier.graphicsLayer { alpha = 1f - previewProgress() }) {
+                Spacer(Modifier.height(18.dp))
+                MetaAndBadges(config = config, modifier = Modifier.heroEntrance(progress, step = 1))
+                GenresLine(item = item, modifier = Modifier.heroEntrance(progress, step = 1))
+                val overview = item.overview?.takeIf { it.isNotBlank() }
+                val tagline = item.tagline()?.takeIf { overview == null || !overview.startsWith(it) }
+                if (tagline != null || overview != null) {
+                    Spacer(Modifier.height(14.dp))
+                    Column(modifier = Modifier.heroEntrance(progress, step = 2)) {
+                        tagline?.let { Tagline(it) }
+                        overview?.let { ExpandableOverview(text = it) }
+                    }
+                }
+                CreditsLines(item = item, modifier = Modifier.heroEntrance(progress, step = 3))
+                Spacer(Modifier.height(26.dp))
+                ActionsRow(config = config, focus = focus, modifier = Modifier.heroEntrance(progress, step = 4))
             }
-            QuickActions(config = config, width = posterWidth, identifyFocus = focus.identify)
         }
     }
 }
 
+/**
+ * Entrada escalonada: cada bloque ([step] 0..4) sube unos dp y aparece, un
+ * poco después del anterior. Se lee en la fase de dibujo: no recompone.
+ */
+private fun Modifier.heroEntrance(progress: () -> Float, step: Int): Modifier = graphicsLayer {
+    val local = ((progress() - step * ENTRANCE_STAGGER) / ENTRANCE_BLOCK).coerceIn(0f, 1f)
+    val eased = FastOutSlowInEasing.transform(local)
+    alpha = eased
+    translationY = (1f - eased) * ENTRANCE_RISE.toPx()
+}
+
+/** Logo del título (alineado a la izquierda) o, sin logo, el título en grande. */
 @Composable
-private fun InfoColumn(config: HeroDetailConfig) {
-    val item = config.item
-    Column(
-        modifier            = Modifier.fillMaxHeight(),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        if (!item.logoUrl.isNullOrBlank()) {
-            AsyncImage(
-                model              = item.logoUrl,
-                contentDescription = item.title,
-                contentScale       = ContentScale.Fit,
-                modifier           = Modifier
-                    .heightIn(min = 64.dp, max = 120.dp)
-                    .widthIn(max = 480.dp),
-            )
-        } else {
-            Text(
-                text       = item.title,
-                style      = MaterialTheme.typography.displayMedium,
-                color      = MaterialTheme.colorScheme.onBackground,
-                fontWeight = FontWeight.Bold,
-                maxLines   = 2,
-                overflow   = TextOverflow.Ellipsis,
-            )
-        }
-
-        item.subtitle?.takeIf { it.isNotBlank() }?.let { sub ->
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text     = sub,
-                style    = MaterialTheme.typography.titleMedium,
-                color    = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-        config.header.meta()
-
-        item.overview?.takeIf { it.isNotBlank() }?.let { ov ->
-            Spacer(Modifier.height(14.dp))
-            ExpandableOverview(text = ov)
-        }
-
-        StudioChipRow(item = item, onOpenStudio = config.nav.onOpenStudio)
+private fun HeroTitle(item: Content, modifier: Modifier = Modifier) {
+    if (!item.logoUrl.isNullOrBlank()) {
+        AsyncImage(
+            model              = item.logoUrl,
+            contentDescription = item.title,
+            contentScale       = ContentScale.Fit,
+            alignment          = Alignment.BottomStart,
+            modifier           = modifier
+                .heightIn(max = LOGO_MAX_HEIGHT)
+                .widthIn(max = LOGO_MAX_WIDTH),
+        )
+    } else {
+        Text(
+            text       = item.title,
+            style      = MaterialTheme.typography.displayMedium,
+            color      = MaterialTheme.colorScheme.onBackground,
+            fontWeight = FontWeight.Bold,
+            maxLines   = 2,
+            overflow   = TextOverflow.Ellipsis,
+            modifier   = modifier,
+        )
     }
+}
+
+/** Nota · año · duración (de la pantalla) y, a continuación, las insignias técnicas. */
+@Composable
+private fun MetaAndBadges(config: HeroDetailConfig, modifier: Modifier = Modifier) {
+    val badges = (config.item as? Content.Movie)?.mediaBadges.orEmpty()
+    // Sin tope a la derecha: con "Termina a las…" y cuatro insignias no cabe
+    // en el ancho del texto y la última se partía; a la derecha hay aire.
+    Row(
+        modifier              = modifier.wrapContentWidth(Alignment.Start, unbounded = true),
+        verticalAlignment     = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        config.header.meta()
+        badges.forEach { MediaBadge(it) }
+    }
+}
+
+@Composable
+private fun MediaBadge(text: String) {
+    Text(
+        text       = text,
+        style      = MaterialTheme.typography.labelSmall,
+        color      = MaterialTheme.colorScheme.onBackground,
+        fontWeight = FontWeight.SemiBold,
+        maxLines   = 1,
+        softWrap   = false,
+        modifier   = Modifier
+            .border(1.dp, Color.White.copy(alpha = BADGE_BORDER_ALPHA), RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun GenresLine(item: Content, modifier: Modifier = Modifier) {
+    val genres = item.genres.take(MAX_GENRES)
+    if (genres.isEmpty()) return
+    Text(
+        text     = genres.joinToString(META_SEPARATOR),
+        style    = MaterialTheme.typography.bodyMedium,
+        color    = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.padding(top = 8.dp),
+    )
+}
+
+/**
+ * Créditos y pistas bajo la sinopsis, como la ficha de Jellyfin:
+ * "Dirección X   Guion Y", "Reparto A, B, C" y "Audio …   Subtítulos …".
+ * Cada línea solo sale si tiene datos.
+ */
+@Composable
+private fun CreditsLines(item: Content, modifier: Modifier = Modifier) {
+    val people = (item as? Content.Movie)?.people ?: (item as? Content.Series)?.people.orEmpty()
+    fun names(role: String, max: Int) = people.filter { it.role == role }.map { it.name }.distinct().take(max)
+    val movie = item as? Content.Movie
+    val lines = listOf(
+        listOf(
+            stringResource(R.string.detail_credit_director) to names("director", MAX_DIRECTORS),
+            stringResource(R.string.detail_credit_writer) to names("writer", MAX_WRITERS),
+        ),
+        listOf(stringResource(R.string.detail_credit_cast) to names("actor", MAX_CAST_NAMES)),
+        listOf(
+            stringResource(R.string.detail_credit_audio) to languageNames(movie?.audioLanguages),
+            stringResource(R.string.detail_credit_subtitles) to languageNames(movie?.subtitleLanguages),
+        ),
+    ).map { pairs -> pairs.filter { it.second.isNotEmpty() } }.filter { it.isNotEmpty() }
+    if (lines.isEmpty()) return
+    Column(modifier = modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        lines.forEach { CreditLine(it) }
+    }
+}
+
+private fun languageNames(tags: List<String>?): List<String> =
+    tags.orEmpty().mapNotNull { TrackOptions.languageName(it) }.distinct().take(MAX_LANGUAGES)
+
+/** Una línea con uno o varios pares "Etiqueta  valores", separados por aire. */
+@Composable
+private fun CreditLine(pairs: List<Pair<String, List<String>>>) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val line = buildAnnotatedString {
+        pairs.forEachIndexed { i, (label, names) ->
+            if (i > 0) append(CREDIT_PAIR_GAP)
+            withStyle(SpanStyle(color = muted)) { append(label) }
+            append("   ")
+            append(names.joinToString(", "))
+        }
+    }
+    Text(
+        text     = line,
+        style    = MaterialTheme.typography.bodySmall,
+        color    = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/**
+ * Botones en fila, estilo cristal: Reproducir/Reanudar (con barra de lo
+ * visto), la acción secundaria (Desde el principio / Episodios) y las
+ * acciones redondas, cada una con su nombre debajo al enfocarla.
+ */
+@Composable
+private fun ActionsRow(config: HeroDetailConfig, focus: HeroFocus, modifier: Modifier = Modifier) {
+    val progress = (config.item as? Content.Resumable)?.progressPct?.takeIf { it > 0f && it < 1f }
+    // La fila puede pasar del ancho del texto (con "Episodios" no cabía y
+    // el último icono se cortaba): a la derecha hay sitio de sobra.
+    Row(
+        modifier              = modifier.wrapContentWidth(Alignment.Start, unbounded = true),
+        verticalAlignment     = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        val play = config.ctas.play
+        HeroGlassButton(
+            label    = play.label,
+            icon     = play.icon,
+            enabled  = play.enabled,
+            onClick  = play.onClick,
+            progress = progress,
+            modifier = Modifier.focusRequester(focus.play).widthIn(min = PLAY_MIN_WIDTH),
+        )
+        config.ctas.secondary?.let { cta ->
+            HeroGlassButton(label = cta.label, icon = cta.icon, enabled = cta.enabled, onClick = cta.onClick)
+        }
+        QuickActions(config = config, identifyFocus = focus.identify)
+    }
+}
+
+/** Eslogan de la película/serie (lo que el servidor llama `tagline`). */
+private fun Content.tagline(): String? = when (this) {
+    is Content.Movie, is Content.Series -> subtitle?.trim()?.takeIf { it.isNotEmpty() }
+    else -> null
+}
+
+@Composable
+private fun Tagline(text: String) {
+    Text(
+        text       = text,
+        style      = MaterialTheme.typography.bodyMedium,
+        color      = MaterialTheme.colorScheme.onBackground,
+        fontStyle  = FontStyle.Italic,
+        fontWeight = FontWeight.Medium,
+        maxLines   = 1,
+        overflow   = TextOverflow.Ellipsis,
+        modifier   = Modifier.padding(bottom = 6.dp),
+    )
 }
 
 /**
@@ -698,7 +745,7 @@ private fun ExpandableOverview(text: String) {
     Text(
         text         = text,
         style        = MaterialTheme.typography.bodyMedium,
-        color        = MaterialTheme.colorScheme.onSurfaceVariant,
+        color        = MaterialTheme.colorScheme.onBackground.copy(alpha = OVERVIEW_ALPHA),
         maxLines     = if (expanded) OVERVIEW_MAX_LINES_EXPANDED else OVERVIEW_MAX_LINES,
         overflow     = TextOverflow.Ellipsis,
         onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow },
@@ -707,7 +754,7 @@ private fun ExpandableOverview(text: String) {
         Spacer(Modifier.height(4.dp))
         Text(
             text       = stringResource(if (expanded) R.string.detail_overview_less else R.string.detail_overview_more),
-            style      = MaterialTheme.typography.bodyMedium,
+            style      = MaterialTheme.typography.bodySmall,
             color      = if (focused) Accent else MaterialTheme.colorScheme.onBackground,
             fontWeight = FontWeight.SemiBold,
             modifier   = Modifier
@@ -721,12 +768,12 @@ private fun ExpandableOverview(text: String) {
 }
 
 /**
- * Iconos bajo Reproducir: favorito, visto (si procede) y — con permiso de
- * metadatos en películas/series — el lápiz que abre Identificar. Sin
- * etiquetas fijas: una línea pequeña dice qué hace el que tiene el foco.
+ * Acciones redondas: favorito, visto (si procede), el estudio (abre su
+ * página) y — con permiso de metadatos en películas/series — el lápiz que
+ * abre Identificar.
  */
 @Composable
-private fun QuickActions(config: HeroDetailConfig, width: Dp, identifyFocus: FocusRequester) {
+private fun QuickActions(config: HeroDetailConfig, identifyFocus: FocusRequester) {
     val item = config.item
     val isFavorite = item.favoriteFlag()
     val watched = item.watchedFlag()
@@ -734,49 +781,42 @@ private fun QuickActions(config: HeroDetailConfig, width: Dp, identifyFocus: Foc
         ?.takeIf { config.toggles.showWatched && watched != null }
     val canIdentify = item is Content.Movie || item is Content.Series
     val showIdentify = config.toggles.canEditMetadata && canIdentify
-    if (!config.toggles.showFavorite && onToggleWatched == null && !showIdentify) return
 
-    // Se guarda QUÉ icono tiene el foco, no su texto: así la línea cambia
-    // sola al alternar favorito/visto.
-    val focus = remember { QuickActionFocus() }
-    val favoriteLabel = if (isFavorite) R.string.detail_action_favorite_remove else R.string.detail_action_favorite_add
-    val watchedLabel  = if (watched == true) R.string.detail_action_mark_unwatched else R.string.detail_action_mark_watched
-    val focusedLabel = focus.label(favoriteLabel = favoriteLabel, watchedLabel = watchedLabel)
-
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (config.toggles.showFavorite) {
-                QuickActionIcon(
-                    icon    = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    label   = favoriteLabel,
-                    onClick = config.actions.onToggleFavorite,
-                    onFocus = focus.handler(QuickAction.Favorite),
-                )
-            }
-            if (onToggleWatched != null) {
-                QuickActionIcon(
-                    icon    = if (watched == true) Icons.Default.Check else Icons.Outlined.VisibilityOff,
-                    label   = watchedLabel,
-                    onClick = onToggleWatched,
-                    onFocus = focus.handler(QuickAction.Watched),
-                )
-            }
-            if (showIdentify) {
-                QuickActionIcon(
-                    icon     = Icons.Outlined.Edit,
-                    label    = R.string.detail_action_metadata,
-                    onClick  = config.actions.onIdentify,
-                    onFocus  = focus.handler(QuickAction.Metadata),
-                    modifier = Modifier.focusRequester(identifyFocus),
-                )
-            }
-        }
-        Text(
-            text     = focusedLabel?.let { stringResource(it) }.orEmpty(),
-            style    = MaterialTheme.typography.bodySmall,
-            color    = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            modifier = Modifier.width(width).height(QUICK_ACTION_CAPTION_HEIGHT),
+    if (config.toggles.showFavorite) {
+        HeroRoundAction(
+            icon    = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+            label   = stringResource(
+                if (isFavorite) R.string.detail_action_favorite_remove else R.string.detail_action_favorite_add,
+            ),
+            onClick = config.actions.onToggleFavorite,
+            active  = isFavorite,
+        )
+    }
+    if (onToggleWatched != null) {
+        HeroRoundAction(
+            icon    = if (watched == true) Icons.Default.CheckCircle else Icons.Default.Check,
+            label   = stringResource(
+                if (watched == true) R.string.detail_action_mark_unwatched else R.string.detail_action_mark_watched,
+            ),
+            onClick = onToggleWatched,
+            active  = watched == true,
+        )
+    }
+    val studioName = (item as? Content.Movie)?.studioName ?: (item as? Content.Series)?.studioName
+    val studioSlug = (item as? Content.Movie)?.studioSlug ?: (item as? Content.Series)?.studioSlug
+    if (!studioSlug.isNullOrBlank() && !studioName.isNullOrBlank()) {
+        HeroRoundAction(
+            icon    = Icons.Outlined.Business,
+            label   = stringResource(R.string.detail_studio_chip, studioName),
+            onClick = { config.nav.onOpenStudio(studioSlug) },
+        )
+    }
+    if (showIdentify) {
+        HeroRoundAction(
+            icon     = Icons.Outlined.Edit,
+            label    = stringResource(R.string.detail_action_metadata),
+            onClick  = config.actions.onIdentify,
+            modifier = Modifier.focusRequester(identifyFocus),
         )
     }
 }
@@ -795,40 +835,6 @@ private fun Content.watchedFlag(): Boolean? = when (this) {
     is Content.Series  -> watched
     is Content.Episode -> watched
     else               -> null
-}
-
-private enum class QuickAction { Favorite, Watched, Metadata }
-
-/** Qué icono rápido tiene el foco y qué texto le corresponde ahora mismo. */
-private class QuickActionFocus {
-    var focused by mutableStateOf<QuickAction?>(null)
-
-    fun handler(action: QuickAction): (Boolean) -> Unit = { hasFocus ->
-        focused = if (hasFocus) action else focused.takeUnless { it == action }
-    }
-
-    fun label(favoriteLabel: Int, watchedLabel: Int): Int? = when (focused) {
-        QuickAction.Favorite -> favoriteLabel
-        QuickAction.Watched  -> watchedLabel
-        QuickAction.Metadata -> R.string.detail_action_metadata
-        null                 -> null
-    }
-}
-
-@Composable
-private fun QuickActionIcon(
-    icon:     ImageVector,
-    label:    Int,
-    onClick:  () -> Unit,
-    onFocus:  (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    HeroIconButton(
-        icon               = icon,
-        contentDescription = stringResource(label),
-        onClick            = onClick,
-        modifier           = modifier.onFocusChanged { onFocus(it.isFocused) },
-    )
 }
 
 /**
@@ -858,46 +864,6 @@ fun HeroMetaRow(parts: List<HeroMeta>, modifier: Modifier = Modifier) {
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
     )
-}
-
-/** "Estudio: X" bajo la sinopsis; se oculta sin datos. */
-@Composable
-private fun ColumnScope.StudioChipRow(item: Content, onOpenStudio: (String) -> Unit) {
-    val studioName = (item as? Content.Movie)?.studioName ?: (item as? Content.Series)?.studioName
-    val studioSlug = (item as? Content.Movie)?.studioSlug ?: (item as? Content.Series)?.studioSlug
-    if (!studioSlug.isNullOrBlank() && !studioName.isNullOrBlank()) {
-        Spacer(Modifier.height(10.dp))
-        StudioChip(name = studioName, onClick = { onOpenStudio(studioSlug) })
-    }
-}
-
-@Composable
-private fun StudioChip(name: String, onClick: () -> Unit) {
-    Surface(
-        color          = MaterialTheme.colorScheme.surface,
-        shape          = RoundedCornerShape(999.dp),
-        tonalElevation = 2.dp,
-        modifier       = Modifier.clickable(onClick = onClick),
-    ) {
-        Row(
-            verticalAlignment     = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier              = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-        ) {
-            Icon(
-                imageVector        = Icons.Outlined.Business,
-                contentDescription = null,
-                tint               = Accent,
-                modifier           = Modifier.size(16.dp),
-            )
-            Text(
-                text       = stringResource(R.string.detail_studio_chip, name),
-                style      = MaterialTheme.typography.labelLarge,
-                color      = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-    }
 }
 
 // ─── Rails ──────────────────────────────────────────────────────────────────
@@ -1312,8 +1278,8 @@ private fun IdentifySearchRow(
             label          = stringResource(R.string.identify_search),
             icon           = Icons.Default.Search,
             primary        = true,
-            focusRequester = searchFocus,
             onClick        = search,
+            modifier       = Modifier.focusRequester(searchFocus),
         )
     }
 }
@@ -1472,15 +1438,15 @@ private fun CandidateRow(
 private const val CAST_FOCUS_SCALE = 1.08f
 
 /** Degradado izquierdo de legibilidad y fundido inferior del backdrop. */
-private const val LEFT_FADE_START_ALPHA = 0.92f
-private const val LEFT_FADE_MID_STOP = 0.55f
-private const val LEFT_FADE_MID_ALPHA = 0.40f
-private const val BOTTOM_FADE_ALPHA = 0.55f
+private const val LEFT_FADE_START_ALPHA = 0.96f
+private const val LEFT_FADE_MID_STOP = 0.6f
+private const val LEFT_FADE_MID_ALPHA = 0.72f
+private const val BOTTOM_FADE_ALPHA = 0.85f
 
 /** Fila de volver + marca por encima del contenido del hero. */
 
 /** El bloque póster | info ocupa este ancho del hero. */
-private const val HERO_CONTENT_WIDTH_FRACTION = 0.8f
+private const val HERO_CONTENT_WIDTH_FRACTION = 0.58f
 
 /** Relación de aspecto de póster (2:3). */
 private const val POSTER_ASPECT_RATIO = 2f / 3f
@@ -1498,25 +1464,14 @@ private val RAILS_FADE_HEIGHT = 96.dp
 private const val HERO_SCROLL_MS = 220
 
 /** Líneas de sinopsis en el hero; "Ver más" la despliega hasta [OVERVIEW_MAX_LINES_EXPANDED]. */
-private const val OVERVIEW_MAX_LINES = 4
+private const val OVERVIEW_MAX_LINES = 3
 private const val OVERVIEW_MAX_LINES_EXPANDED = 12
-
-/** Alto reservado arriba del hero para la píldora de volver y la marca. */
-/** Aire arriba del bloque póster | info (antes reservaba la cabecera de 72 dp). */
-private val HERO_TOP_INSET = 16.dp
 
 /** El contenido empieza tras el menú lateral colapsado más el margen de Inicio. */
 private val HERO_CONTENT_START = 24.dp
 
 /** Ancho de la tarjeta "Ver colección" (igual que un póster del catálogo). */
 private val OPEN_COLLECTION_CARD_WIDTH = 120.dp
-
-/** Ancho del póster y de la columna de Reproducir + iconos; compacto con acción secundaria. */
-private val POSTER_WIDTH = 190.dp
-private val POSTER_WIDTH_COMPACT = 170.dp
-
-/** Línea reservada bajo los iconos para el nombre de la acción enfocada. */
-private val QUICK_ACTION_CAPTION_HEIGHT = 18.dp
 
 /** Alto máximo de la lista de candidatos del panel Identificar. */
 private val IDENTIFY_LIST_MAX_HEIGHT = 330.dp
@@ -1553,5 +1508,32 @@ private const val RAILS_SCRIM_ALPHA = 0.72f
 /** Vista previa: espera sin tocar el mando, duración de la animación, tamaño y margen de la carátula. */
 private const val PREVIEW_IDLE_MS = 5_000L
 private const val PREVIEW_ANIM_MS = 600
-private const val PREVIEW_POSTER_SCALE = 0.55f
-private val PREVIEW_MARGIN = 28.dp
+
+/** Vista previa: el logo se queda y se encoge a esta escala. */
+private const val PREVIEW_LOGO_SCALE = 0.75f
+
+/** Hero de cine: aire bajo el bloque, tamaño del logo y del botón principal. */
+private val HERO_BOTTOM_INSET = 56.dp
+private val LOGO_MAX_HEIGHT = 140.dp
+private val LOGO_MAX_WIDTH = 520.dp
+private val PLAY_MIN_WIDTH = 200.dp
+
+/** Entrada escalonada: duración total, desfase entre bloques, lo que dura cada uno y lo que sube. */
+private const val ENTRANCE_MS = 900
+private const val ENTRANCE_STAGGER = 0.1f
+private const val ENTRANCE_BLOCK = 0.55f
+private val ENTRANCE_RISE = 18.dp
+
+/** Insignias técnicas, géneros, dirección y reparto. */
+private const val BADGE_BORDER_ALPHA = 0.55f
+private const val MAX_GENRES = 3
+private const val MAX_DIRECTORS = 2
+private const val MAX_CAST_NAMES = 4
+private const val MAX_WRITERS = 2
+private const val MAX_LANGUAGES = 4
+private const val CREDIT_PAIR_GAP = "      "
+private const val OVERVIEW_ALPHA = 0.85f
+
+/** Zoom de llegada del fondo de la ficha. */
+private const val BACKDROP_ENTRY_SCALE = 1.06f
+private const val BACKDROP_SETTLE_MS = 1_400

@@ -1,15 +1,15 @@
 package com.alex.hubplay.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,13 +43,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -80,6 +83,8 @@ private val SidebarBrandHeight = 30.dp
 
 private const val LABEL_FADE_IN_MS  = 180
 private const val LABEL_FADE_OUT_MS = 120
+private const val BG_EXPAND_MS      = 180
+private const val BG_COLLAPSE_MS    = 140
 
 /** Fondo del menú: opaco casi hasta el borde derecho y ahí se funde con
  *  el contenido (el "glass" sin blur). Con menos opacidad, los botones
@@ -121,6 +126,7 @@ fun NavSidebar(
     // siempre baja a false al salir hacia el contenido y el menú se
     // quedaba "pegado" abierto.
     val rowsFocused = remember { mutableStateMapOf<Int, Boolean>() }
+    val chrome = LocalShellChrome.current
     val expanded by remember { derivedStateOf { rowsFocused.values.any { it } } }
     LaunchedEffect(expanded) { onExpandedChange(expanded) }
 
@@ -129,13 +135,15 @@ fun NavSidebar(
     // el hero de Inicio se llegaba a "Películas" y desorientaba.
     val activeRequester = remember { FocusRequester() }
 
-    val animatedWidth by animateDpAsState(
-        targetValue   = if (expanded) SidebarExpandedWidth else SIDEBAR_WIDTH,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness    = Spring.StiffnessMediumLow,
-        ),
-        label         = "sidebar-width",
+    // El ancho del layout cambia de golpe (un solo relayout) y lo que se
+    // anima es solo el DIBUJO del fondo, que se despliega leyendo el valor en
+    // la fase de dibujo. Antes se animaba el ancho del layout: cada frame
+    // volvía a medir todas las filas y la apertura se notaba lenta en la tele.
+    val layoutWidth = if (expanded) SidebarExpandedWidth else SIDEBAR_WIDTH
+    val bgWidth = animateDpAsState(
+        targetValue   = layoutWidth,
+        animationSpec = tween(if (expanded) BG_EXPAND_MS else BG_COLLAPSE_MS, easing = FastOutSlowInEasing),
+        label         = "sidebar-bg-width",
     )
     val sidebarBrush = remember {
         Brush.horizontalGradient(
@@ -147,15 +155,31 @@ fun NavSidebar(
 
     Box(
         modifier = modifier
-            .width(animatedWidth)
-            .fillMaxHeight(),
+            .width(layoutWidth)
+            .fillMaxHeight()
+            .drawBehind {
+                drawRect(
+                    brush = sidebarBrush,
+                    size  = Size(bgWidth.value.toPx().coerceAtMost(size.width), size.height),
+                )
+            },
     ) {
         Column(
             modifier = Modifier
-                .width(animatedWidth)
+                .width(layoutWidth)
                 .fillMaxHeight()
-                .background(sidebarBrush)
-                .focusProperties { enter = { activeRequester } }
+                .focusProperties {
+                    enter = { activeRequester }
+                    // → desde el menú: vuelve a donde estabas en la pantalla
+                    // (si la pantalla lo dice), no a lo que quede más cerca.
+                    exit = { direction ->
+                        if (direction == FocusDirection.Right) {
+                            chrome?.contentEntry?.invoke() ?: FocusRequester.Default
+                        } else {
+                            FocusRequester.Default
+                        }
+                    }
+                }
                 .focusGroup(),
         ) {
             SidebarBrand(expanded = expanded)
@@ -251,7 +275,8 @@ private fun SidebarRow(
     modifier:        Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
+    // Leída solo en graphicsLayer: el realce de la fila no la recompone.
+    val scale = animateFloatAsState(
         targetValue   = if (focused) ROW_FOCUS_SCALE else 1.0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -281,7 +306,10 @@ private fun SidebarRow(
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .height(SidebarRowHeight)
-            .scale(scale)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
             .onFocusChanged {
                 focused = it.isFocused
                 onFocusedChange(it.isFocused)
@@ -322,28 +350,28 @@ private fun SidebarRow(
     }
 }
 
-/** Etiqueta de fila: entra/sale con la expansión del menú. */
+/**
+ * Etiqueta de fila: aparece al desplegar el menú con un fundido leído en la
+ * fase de dibujo (sin `AnimatedVisibility`, que recomponía cada frame). Al
+ * plegar se quita de golpe: el menú ya vuelve a su ancho de iconos.
+ */
 @Composable
 private fun SidebarLabel(label: String, color: Color, bold: Boolean, visible: Boolean) {
-    AnimatedVisibility(
-        visible = visible,
-        enter   = expandHorizontally(
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        ) + fadeIn(animationSpec = tween(LABEL_FADE_IN_MS)),
-        exit    = shrinkHorizontally(
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        ) + fadeOut(animationSpec = tween(LABEL_FADE_OUT_MS)),
+    if (!visible) return
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { alpha.animateTo(1f, tween(LABEL_FADE_IN_MS)) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier          = Modifier.graphicsLayer { this.alpha = alpha.value },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(14.dp))
-            Text(
-                text       = label,
-                color      = color,
-                style      = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines   = 1,
-                overflow   = TextOverflow.Ellipsis,
-            )
-        }
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text       = label,
+            color      = color,
+            style      = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines   = 1,
+            overflow   = TextOverflow.Ellipsis,
+        )
     }
 }

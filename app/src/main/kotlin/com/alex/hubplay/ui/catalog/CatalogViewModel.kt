@@ -18,8 +18,8 @@ import kotlinx.coroutines.launch
  *
  * The initial load fetches [PAGE_SIZE] items; scrolling near the bottom
  * of the grid triggers [loadMore] which appends the next page. The grid
- * grows until the backend returns fewer items than PAGE_SIZE (end of
- * catalogue) or an error occurs.
+ * grows until the backend returns an empty page (end of catalogue) or an
+ * error occurs.
  */
 class CatalogViewModel(
     private val repository: HomeRepository,
@@ -47,10 +47,18 @@ class CatalogViewModel(
         _ui.value = CatalogUiState(isLoading = true)
         viewModelScope.launch {
             runCatching {
-                repository.fetchCatalogue(type = type, limit = PAGE_SIZE, offset = 0)
+                repository.fetchCatalogue(
+                    type      = type,
+                    limit     = PAGE_SIZE,
+                    offset    = 0,
+                    sortBy    = SORT_BY,
+                    sortOrder = SORT_ORDER,
+                )
             }.onSuccess { items ->
                 currentOffset = items.size
-                hasMore = items.size >= PAGE_SIZE
+                // Solo una página vacía marca el final: el servidor puede
+                // devolver menos de lo pedido (tope de `limit`) sin ser la última.
+                hasMore = items.isNotEmpty()
                 _ui.value = CatalogUiState(isLoading = false, items = items, canLoadMore = hasMore)
             }.onFailure { err ->
                 Log.w(TAG, "load($source) failed", err)
@@ -67,10 +75,16 @@ class CatalogViewModel(
         _ui.update { it.copy(isLoadingMore = true) }
         viewModelScope.launch {
             runCatching {
-                repository.fetchCatalogue(type = type, limit = PAGE_SIZE, offset = currentOffset)
+                repository.fetchCatalogue(
+                    type      = type,
+                    limit     = PAGE_SIZE,
+                    offset    = currentOffset,
+                    sortBy    = SORT_BY,
+                    sortOrder = SORT_ORDER,
+                )
             }.onSuccess { newItems ->
                 currentOffset += newItems.size
-                hasMore = newItems.size >= PAGE_SIZE
+                hasMore = newItems.isNotEmpty()
                 _ui.update {
                     it.copy(
                         // La rejilla usa `id` como key: un duplicado entre
@@ -90,7 +104,14 @@ class CatalogViewModel(
 
     companion object {
         private const val TAG = "CatalogViewModel"
-        private const val PAGE_SIZE = 60
+        private const val PAGE_SIZE = 120
+
+        // Orden alfabético: el paso rápido (mantener ↑/↓) enseña la letra
+        // por la que vas, y eso solo tiene sentido si la rejilla va de la A
+        // a la Z. Antes era "añadido recientemente", que ya tiene su rail en
+        // Inicio.
+        private const val SORT_BY    = "sort_title"
+        private const val SORT_ORDER = "asc"
 
         fun factory(repository: HomeRepository, source: Source) =
             object : ViewModelProvider.Factory {

@@ -1,10 +1,9 @@
 package com.alex.hubplay.ui.home.components
 
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -31,10 +30,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -70,17 +74,25 @@ enum class CardStyle(val aspect: Float, val defaultWidth: Dp) {
 /** Escala del artwork enfocado — el "pop" que hace viva la rejilla en
  *  D-pad. 1.07 realza sin invadir a las vecinas. */
 private const val FOCUSED_SCALE = 1.07f
+private const val FOCUS_IN_MS   = 200
+private const val FOCUS_OUT_MS  = 160
+private val CARD_CORNER  = 8.dp
+private val FOCUS_BORDER = 3.dp
 
 /** Alto reservado bajo el artwork para el título (2 líneas) + aire.
  *  Constante pública para que los rails de Home dimensionen sus filas. */
 val CARD_CAPTION_HEIGHT = 40.dp
 
-/** Alto del artwork de TODAS las cards de los rails de Inicio: carátulas
- *  2:3 y fotogramas 16:9 comparten línea base y solo cambia el ancho. */
-val RAIL_CARD_HEIGHT = 180.dp
+/** Alto del artwork de las carátulas 2:3 de los rails de Inicio (era 180 dp). */
+val RAIL_CARD_HEIGHT = 150.dp
+
+/** Alto de las cards 16:9 de Inicio (Continuar viendo, canales): a 150 dp
+ *  salían de 267 dp de ancho y dominaban la pantalla frente a las carátulas. */
+val LANDSCAPE_RAIL_CARD_HEIGHT = 110.dp
 
 /** Ancho de una card de rail de Inicio para el [style] dado. */
-fun railCardWidth(style: CardStyle): androidx.compose.ui.unit.Dp = RAIL_CARD_HEIGHT * style.aspect
+fun railCardWidth(style: CardStyle): androidx.compose.ui.unit.Dp =
+    (if (style.isPortrait) RAIL_CARD_HEIGHT else LANDSCAPE_RAIL_CARD_HEIGHT) * style.aspect
 
 /**
  * Tarjeta de contenido (rails de Home, rejillas de catálogo, sagas).
@@ -117,22 +129,22 @@ fun MediaCard(
     }
 
     val interactionSource = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(CARD_CORNER)
 
-    // Spring sin rebote: realce inmediato y limpio (el rebote en TV se
-    // siente barato). La card crece y proyecta sombra para separarse.
-    val scale by animateFloatAsState(
-        targetValue   = if (focused) FOCUSED_SCALE else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness    = Spring.StiffnessMedium,
+    // Un único progreso de foco 0→1 mueve a la vez la escala y el borde (que
+    // antes aparecía de golpe mientras la tarjeta aún crecía). Curva de
+    // salida rápida y frenada suave, como Google TV; se lee solo en la fase
+    // de dibujo, así enfocar no recompone la tarjeta en cada frame.
+    // Sin sombra animada: `shadow(elevation)` re-rasteriza en cada frame y en
+    // GPUs de TV box (Mali) se notaba como tirones al mover el foco.
+    val focusProgress = animateFloatAsState(
+        targetValue   = if (focused) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (focused) FOCUS_IN_MS else FOCUS_OUT_MS,
+            easing         = FastOutSlowInEasing,
         ),
-        label = "card-scale",
+        label = "card-focus",
     )
-    // Sin sombra animada: `shadow(elevation)` re-rasteriza la sombra en
-    // cada frame del scale y en GPUs de TV box (Mali) se notaba como
-    // tirones al mover el foco por el rail. El borde blanco + scale ya
-    // separan la tarjeta enfocada de sus vecinas.
 
     Column(
         modifier = modifier
@@ -151,17 +163,16 @@ fun MediaCard(
     ) {
         Box(
             modifier = Modifier
-                .scale(scale)
+                // Escala leída en la fase de dibujo: animarla no recompone.
+                .graphicsLayer {
+                    val scale = 1f + (FOCUSED_SCALE - 1f) * focusProgress.value
+                    scaleX = scale
+                    scaleY = scale
+                }
                 .fillMaxWidth()
                 .height(cardHeight)
                 .clip(shape)
-                .then(
-                    if (focused) Modifier.border(
-                        width = 3.dp,
-                        color = Color.White,
-                        shape = shape,
-                    ) else Modifier,
-                ),
+                .focusBorder { focusProgress.value },
         ) {
             // El placeholder solo mientras no hay imagen: con 8-10 cards
             // por rail, pintar degradado + inicial DEBAJO de cada imagen
@@ -178,6 +189,7 @@ fun MediaCard(
                 )
             }
             if (progressPct > 0f) ProgressStripe(progressPct = progressPct)
+            (item as? Content.Collection)?.subtitle?.let { CountBadge(text = it) }
             if (LocalSharedBadge.current) {
                 (item as? Content.Shared)?.peerName?.takeIf { it.isNotBlank() }?.let { SharedBadge(peerName = it) }
             }
@@ -190,6 +202,22 @@ fun MediaCard(
                 focused = focused,
             )
         }
+    }
+}
+
+/** Borde blanco de foco que entra con la escala (alpha = progreso 0..1). */
+private fun Modifier.focusBorder(progress: () -> Float): Modifier = drawWithContent {
+    drawContent()
+    val p = progress()
+    if (p > 0f) {
+        val stroke = FOCUS_BORDER.toPx()
+        drawRoundRect(
+            color        = Color.White.copy(alpha = p),
+            topLeft      = Offset(stroke / 2, stroke / 2),
+            size         = Size(size.width - stroke, size.height - stroke),
+            cornerRadius = CornerRadius(CARD_CORNER.toPx() - stroke / 2),
+            style        = Stroke(width = stroke),
+        )
     }
 }
 
@@ -269,6 +297,23 @@ private fun BoxScope.ProgressStripe(progressPct: Float) {
             trackColor = Color.Transparent,
         )
     }
+}
+
+/** Píldora "5 películas" abajo a la derecha en las carátulas de colección. */
+@Composable
+private fun BoxScope.CountBadge(text: String) {
+    Text(
+        text     = text,
+        color    = Color.White,
+        style    = MaterialTheme.typography.labelSmall,
+        maxLines = 1,
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(6.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = SHARED_BADGE_ALPHA))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    )
 }
 
 /**

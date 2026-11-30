@@ -36,6 +36,7 @@ import com.alex.hubplay.ui.components.HeroMetaRow
 import com.alex.hubplay.ui.components.HeroNav
 import com.alex.hubplay.ui.components.HeroRails
 import com.alex.hubplay.ui.components.HeroToggles
+import com.alex.hubplay.ui.components.resumeLabel
 import com.alex.hubplay.ui.series.SeriesEpisodesPanel
 
 /**
@@ -85,11 +86,7 @@ private fun SharedMovieHero(
     onPlay:    (Content.Shared, Long) -> Unit,
     onBack:    () -> Unit,
 ) {
-    val playLabel = if (resumeSec > 0) {
-        stringResource(R.string.detail_resume_format, resumeSec / SECONDS_PER_MINUTE, resumeSec % SECONDS_PER_MINUTE)
-    } else {
-        stringResource(R.string.detail_play)
-    }
+    val playLabel = if (resumeSec > 0) resumeLabel(resumeSec) else stringResource(R.string.detail_play)
     val fromStart = HeroCta(
         label   = stringResource(R.string.shared_play_from_start),
         icon    = Icons.Default.Replay,
@@ -205,5 +202,3 @@ private val NoNav = HeroNav(
     onOpenPerson     = {},
     onOpenItem       = { _, _ -> },
 )
-
-private const val SECONDS_PER_MINUTE = 60L

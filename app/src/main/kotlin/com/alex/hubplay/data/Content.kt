@@ -70,6 +70,11 @@ sealed interface Content {
         val studioName:            String?      = null,
         val studioSlug:            String?      = null,
         val people:                List<Person> = emptyList(),
+        /** Insignias técnicas del fichero ("4K", "5.1", "Dolby", "CC"), ver [mediaBadges]. */
+        val mediaBadges:           List<String> = emptyList(),
+        /** Idiomas de las pistas de audio y de subtítulos (tags tal cual: "spa", "en"…), sin repetir. */
+        val audioLanguages:        List<String> = emptyList(),
+        val subtitleLanguages:     List<String> = emptyList(),
     ) : Resumable {
         override val kind: MediaKind get() = MediaKind.Movie
     }

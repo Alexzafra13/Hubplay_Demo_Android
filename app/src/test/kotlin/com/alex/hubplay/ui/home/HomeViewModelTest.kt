@@ -103,7 +103,7 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `first onCardFocused is consumed by the gate`() = runTest {
+    fun `focused card drives the hero`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val vm = viewModel(FakeHomeRepository(trending = listOf(movie("t1"))))
         advanceUntilIdle()
@@ -111,22 +111,7 @@ class HomeViewModelTest {
         vm.onCardFocused(movie("t1"))
         advanceUntilIdle()
 
-        assertThat(vm.focusedItemForUi.value).isNull()
-    }
-
-    @Test
-    fun `resetFirstFocusGate re-arms the gate`() = runTest {
-        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val vm = viewModel(FakeHomeRepository(trending = listOf(movie("t1"))))
-        advanceUntilIdle()
-
-        vm.onCardFocused(movie("gate"))
-        advanceUntilIdle()
-        vm.resetFirstFocusGate()
-        vm.onCardFocused(movie("after-reset"))
-        advanceUntilIdle()
-
-        assertThat(vm.focusedItemForUi.value).isNull()
+        assertThat(vm.focusedItemForUi.value?.id).isEqualTo("t1")
     }
 
     @Test
@@ -196,7 +181,7 @@ class HomeViewModelTest {
         val data = vm.ui.value.data
         // "Seguir viendo de tus amigos" está vacío: no sale ese rail.
         assertThat(data.rails.map { it.type })
-            .containsExactly(HomeRailType.ContinueWatching, HomeRailType.SharedRecent).inOrder()
+            .containsExactly(HomeRailType.ContinueWatching, HomeRailType.Trending, HomeRailType.SharedRecent).inOrder()
         assertThat(data.sharedRecent.single().peerName).isEqualTo("Pedro")
     }
 
@@ -284,11 +269,12 @@ class HomeViewModelTest {
         // Sin canales favoritos: ese rail no sale.
         assertThat(data.rails.map { it.type }).containsExactly(
             HomeRailType.ContinueWatching,
+            HomeRailType.Trending,
             HomeRailType.BecauseYouWatched,
             HomeRailType.Recommended,
             HomeRailType.Collections,
         ).inOrder()
-        assertThat(data.rails[1].title).isEqualTo("Porque viste Dune")
+        assertThat(data.rails[2].title).isEqualTo("Porque viste Dune")
         assertThat(data.becauseYouWatched.map { it.id }).containsExactly("b1", "b2").inOrder()
         assertThat(data.collections.single().kind).isEqualTo(MediaKind.Collection)
     }
@@ -307,7 +293,7 @@ class HomeViewModelTest {
         val ui = vm.ui.value
         assertThat(ui.error).isNull()
         assertThat(ui.data.trending).hasSize(1)
-        assertThat(ui.data.rails.map { it.type }).containsExactly(HomeRailType.FavoriteChannels)
+        assertThat(ui.data.rails.map { it.type }).containsExactly(HomeRailType.Trending, HomeRailType.FavoriteChannels)
     }
 
     // ─── Helpers ────────────────────────────────────────────────────────

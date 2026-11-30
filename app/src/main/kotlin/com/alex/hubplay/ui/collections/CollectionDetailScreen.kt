@@ -14,18 +14,23 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -96,6 +101,14 @@ private fun Hero(
             )
         }
 
+        // Al entrar, el foco va a la primera película (como en Películas):
+        // sin esto se quedaba en el menú lateral y había que pulsar →.
+        val firstCardRequester = remember { FocusRequester() }
+        LaunchedEffect(detail.id) {
+            withFrameNanos { }
+            runCatching { firstCardRequester.requestFocus() }
+        }
+
         // ── Content: header + member grid in a single scrollable column.
         LazyVerticalGrid(
             columns               = GridCells.Adaptive(minSize = 160.dp),
@@ -108,12 +121,13 @@ private fun Hero(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Header(detail = detail)
             }
-            items(detail.items, key = { it.id }) { item ->
+            itemsIndexed(detail.items, key = { _, member -> member.id }) { index, item ->
                 MediaCard(
                     item      = item,
                     style     = CardStyle.Portrait,
                     onFocused = { /* no focus preview on collection grid */ },
                     onClick   = { onOpenItem(it.id, it.kind) },
+                    modifier  = if (index == 0) Modifier.focusRequester(firstCardRequester) else Modifier,
                 )
             }
         }

@@ -5,12 +5,17 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +47,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -70,7 +75,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -436,25 +444,113 @@ private fun LoadingBackdrop(info: VodChromeInfo) {
                     ),
                 ),
         )
-        TopTitle(info = info)
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = CHROME_PADDING, bottom = CHROME_BOTTOM, end = CHROME_PADDING),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                LinearProgressIndicator(
-                    color      = Accent,
-                    trackColor = Color.White.copy(alpha = TRACK_ALPHA),
-                    modifier   = Modifier.width(LOADING_BAR_WIDTH).height(3.dp).clip(CircleShape),
-                )
-                Text(
-                    text     = stringResource(R.string.player_loading),
-                    color    = TextSecondary,
-                    fontSize = 14.sp,
-                )
-            }
+        LoadingCenter(info = info, modifier = Modifier.align(Alignment.Center))
+    }
+}
+
+/**
+ * Centro de la pantalla de carga: logo del item (o su título), un anillo
+ * fino girando y "Cargando…" discreto. Aparece con un fundido suave para
+ * no dar un golpe si el vídeo arranca enseguida. Antes era una barrita con
+ * texto abajo a la izquierda.
+ */
+@Composable
+private fun LoadingCenter(info: VodChromeInfo, modifier: Modifier = Modifier) {
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(LOADING_FADE_MS)) }
+    // El logo "respira" (brillo suave) mientras carga; se lee en graphicsLayer.
+    val breath by rememberInfiniteTransition(label = "loading-breath").animateFloat(
+        initialValue  = 1f,
+        targetValue   = LOGO_BREATH_MIN,
+        animationSpec = infiniteRepeatable(
+            animation  = tween(LOGO_BREATH_MS, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label         = "loading-breath-alpha",
+    )
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier            = modifier
+            .padding(horizontal = CHROME_PADDING)
+            .graphicsLayer { alpha = appear.value },
+    ) {
+        val breathing = Modifier.graphicsLayer { alpha = breath }
+        if (!info.logoUrl.isNullOrBlank()) {
+            AsyncImage(
+                model              = info.logoUrl,
+                contentDescription = info.title,
+                contentScale       = ContentScale.Fit,
+                modifier           = breathing
+                    .height(LOADING_LOGO_HEIGHT)
+                    .widthIn(max = LOADING_LOGO_MAX_WIDTH),
+            )
+        } else {
+            Text(
+                text       = info.title.orEmpty(),
+                color      = TextPrimary,
+                style      = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign  = TextAlign.Center,
+                maxLines   = 2,
+                overflow   = TextOverflow.Ellipsis,
+                modifier   = breathing,
+            )
         }
+        info.subtitle?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text      = it,
+                color     = TextSecondary,
+                fontSize  = 16.sp,
+                textAlign = TextAlign.Center,
+                maxLines  = 1,
+                overflow  = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(40.dp))
+        val loadingLabel = stringResource(R.string.player_loading)
+        LoadingShimmerLine(
+            modifier = Modifier
+                .width(LOADING_LINE_WIDTH)
+                .height(LOADING_LINE_HEIGHT)
+                .semantics { contentDescription = loadingLabel },
+        )
+    }
+}
+
+/**
+ * Línea fina bajo el logo con un destello que la recorre de izquierda a
+ * derecha, fundido en los extremos. Todo se dibuja en el Canvas leyendo la
+ * animación en la fase de dibujo: no recompone nada mientras carga.
+ */
+@Composable
+private fun LoadingShimmerLine(modifier: Modifier = Modifier) {
+    val sweep by rememberInfiniteTransition(label = "loading-sweep").animateFloat(
+        initialValue  = 0f,
+        targetValue   = 1f,
+        animationSpec = infiniteRepeatable(tween(SHIMMER_MS, easing = FastOutSlowInEasing)),
+        label         = "loading-sweep-x",
+    )
+    Canvas(modifier = modifier) {
+        val track = Brush.horizontalGradient(
+            0f to Color.Transparent,
+            SHIMMER_MID to Color.White.copy(alpha = TRACK_ALPHA),
+            1f to Color.Transparent,
+        )
+        drawRoundRect(brush = track, cornerRadius = CornerRadius(size.height / 2))
+        // El destello mide un tercio y entra/sale por fuera de la línea.
+        val glow  = size.width * SHIMMER_GLOW_FRACTION
+        val start = -glow + (size.width + glow) * sweep
+        drawRoundRect(
+            brush = Brush.horizontalGradient(
+                0f to Color.Transparent,
+                SHIMMER_MID to Color.White,
+                1f to Color.Transparent,
+                startX = start,
+                endX   = start + glow,
+            ),
+            cornerRadius = CornerRadius(size.height / 2),
+        )
     }
 }
 
@@ -870,7 +966,16 @@ private val CONTROL_BUTTON = 40.dp
 private val SKIP_PILL_BOTTOM = 40.dp
 private const val SKIP_POLL_MS = 500L
 private const val OK_HINT_ALPHA = 0.55f
-private val LOADING_BAR_WIDTH = 220.dp
+private val LOADING_LINE_WIDTH = 220.dp
+private val LOADING_LINE_HEIGHT = 2.dp
+private const val SHIMMER_MS = 1400
+private const val SHIMMER_MID = 0.5f
+private const val SHIMMER_GLOW_FRACTION = 0.33f
+private const val LOGO_BREATH_MS = 1800
+private const val LOGO_BREATH_MIN = 0.72f
+private val LOADING_LOGO_HEIGHT = 120.dp
+private val LOADING_LOGO_MAX_WIDTH = 520.dp
+private const val LOADING_FADE_MS = 400
 private val LOGO_HEIGHT = 56.dp
 private val LOGO_MAX_WIDTH = 320.dp
 private val SEEK_BAR_HEIGHT = 3.dp

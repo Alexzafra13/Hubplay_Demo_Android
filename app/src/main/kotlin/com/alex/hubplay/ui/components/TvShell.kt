@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,27 +58,7 @@ fun TvShell(
     settingsSelected: Boolean = false,
     content:          @Composable BoxScope.() -> Unit,
 ) {
-    val visibleTabs = LocalVisibleTabs.current
-    var expanded by remember { mutableStateOf(false) }
     val chrome = remember { ShellChrome() }
-    // Con el menú desplegado (el foco está en él) nunca se oculta.
-    val sidebarAlpha by animateFloatAsState(
-        targetValue   = if (chrome.hideSidebar && !expanded) 0f else 1f,
-        animationSpec = tween(SIDEBAR_HIDE_MS),
-        label         = "sidebar-hide",
-    )
-    val scrimAlpha by animateFloatAsState(
-        targetValue   = if (expanded) 1f else 0f,
-        animationSpec = tween(if (expanded) SCRIM_IN_MS else SCRIM_OUT_MS),
-        label         = "sidebar-scrim",
-    )
-    val scrimBrush = remember {
-        Brush.horizontalGradient(
-            0f             to BgBase.copy(alpha = SCRIM_ALPHA_LEFT),
-            SCRIM_MID_STOP to BgBase.copy(alpha = SCRIM_ALPHA_MID),
-            1f             to BgBase.copy(alpha = SCRIM_ALPHA_RIGHT),
-        )
-    }
 
     // Fondo opaco SOLO cuando el contenido va con padding (catálogo, TV,
     // buscar…). Inicio pasa padContent=false y necesita el armazón
@@ -96,16 +77,64 @@ fun TvShell(
             CompositionLocalProvider(LocalShellChrome provides chrome) { content() }
         }
 
-        if (scrimAlpha > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(SIDEBAR_Z_INDEX - 1f)
-                    .graphicsLayer { alpha = scrimAlpha }
-                    .background(scrimBrush),
-            )
-        }
+        ShellSidebarLayer(
+            chrome           = chrome,
+            selectedTab      = selectedTab,
+            onNavigateToTab  = onNavigateToTab,
+            onOpenSettings   = onOpenSettings,
+            settingsSelected = settingsSelected,
+        )
+    }
+}
 
+/**
+ * Scrim + menú lateral. Va en su propio composable porque es el dueño del
+ * estado "menú desplegado": si viviera en [TvShell], abrir o cerrar el menú
+ * recomponía el contenido de la pantalla entero (en Inicio: hero, rails y
+ * tarjetas) y el menú se notaba lento en la tele.
+ */
+@Composable
+private fun BoxScope.ShellSidebarLayer(
+    chrome:           ShellChrome,
+    selectedTab:      Tab?,
+    onNavigateToTab:  (Tab) -> Unit,
+    onOpenSettings:   () -> Unit,
+    settingsSelected: Boolean,
+) {
+    val visibleTabs = LocalVisibleTabs.current
+    var expanded by remember { mutableStateOf(false) }
+    // Con el menú desplegado (el foco está en él) nunca se oculta. Las
+    // animaciones se leen solo en graphicsLayer (fase de dibujo).
+    val sidebarAlpha = animateFloatAsState(
+        targetValue   = if (chrome.hideSidebar && !expanded) 0f else 1f,
+        animationSpec = tween(SIDEBAR_HIDE_MS),
+        label         = "sidebar-hide",
+    )
+    val scrimAlpha = animateFloatAsState(
+        targetValue   = if (expanded) 1f else 0f,
+        animationSpec = tween(if (expanded) SCRIM_IN_MS else SCRIM_OUT_MS),
+        label         = "sidebar-scrim",
+    )
+    val scrimVisible by remember { derivedStateOf { scrimAlpha.value > 0f } }
+    val scrimBrush = remember {
+        Brush.horizontalGradient(
+            0f             to BgBase.copy(alpha = SCRIM_ALPHA_LEFT),
+            SCRIM_MID_STOP to BgBase.copy(alpha = SCRIM_ALPHA_MID),
+            1f             to BgBase.copy(alpha = SCRIM_ALPHA_RIGHT),
+        )
+    }
+
+    if (scrimVisible) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(SIDEBAR_Z_INDEX - 1f)
+                .graphicsLayer { alpha = scrimAlpha.value }
+                .background(scrimBrush),
+        )
+    }
+
+    CompositionLocalProvider(LocalShellChrome provides chrome) {
         NavSidebar(
             selectedTab      = selectedTab,
             onNavigateToTab  = onNavigateToTab,
@@ -116,7 +145,7 @@ fun TvShell(
             modifier         = Modifier
                 .align(Alignment.CenterStart)
                 .zIndex(SIDEBAR_Z_INDEX)
-                .graphicsLayer { alpha = sidebarAlpha },
+                .graphicsLayer { alpha = sidebarAlpha.value },
         )
     }
 }

@@ -1,29 +1,26 @@
 package com.alex.hubplay.ui.home
 
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,9 +33,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -46,14 +45,16 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -71,6 +72,7 @@ import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.data.LocalTrailerHost
 import com.alex.hubplay.data.MediaKind
 import com.alex.hubplay.ui.components.SIDEBAR_WIDTH
+import com.alex.hubplay.ui.components.ShellContentEntry
 import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.components.trailerBackdropAlphaSpec
 import com.alex.hubplay.ui.home.components.CARD_CAPTION_HEIGHT
@@ -78,6 +80,7 @@ import com.alex.hubplay.ui.home.components.CardStyle
 import com.alex.hubplay.ui.home.components.HeroInfo
 import com.alex.hubplay.ui.home.components.HomeBackdrop
 import com.alex.hubplay.ui.home.components.HomeRail
+import com.alex.hubplay.ui.home.components.LANDSCAPE_RAIL_CARD_HEIGHT
 import com.alex.hubplay.ui.home.components.LiveChannelHeroFallback
 import com.alex.hubplay.ui.home.components.LiveNowRail
 import com.alex.hubplay.ui.home.components.RAIL_CARD_HEIGHT
@@ -86,7 +89,8 @@ import com.alex.hubplay.ui.home.components.Tab
 import com.alex.hubplay.ui.home.components.onLongSelect
 import com.alex.hubplay.ui.livetv.ChannelPreviewPlayer
 import com.alex.hubplay.ui.theme.BgBase
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.roundToInt
 
 /**
  * Intervalo de auto-rotación del carousel del hero. Coincide con el
@@ -117,6 +121,12 @@ private const val HERO_AUTOROTATE_MS = 8000L
  */
 private val RailHeight: Dp = 46.dp + RAIL_CARD_HEIGHT + CARD_CAPTION_HEIGHT + 7.dp
 
+/** Rails de tarjetas apaisadas (Continuar viendo, canales): más bajos. */
+private val LandscapeRailHeight: Dp = 46.dp + LANDSCAPE_RAIL_CARD_HEIGHT + CARD_CAPTION_HEIGHT + 7.dp
+
+private fun railSlotHeight(config: HomeRailConfig): Dp =
+    if (config.isLandscape) LandscapeRailHeight else RailHeight
+
 /**
  * Lo que asoma del rail SIGUIENTE bajo el rail con foco (estilo Netflix /
  * Prime): su encabezado entero (12 + 28 + 10 dp) y el borde de arriba de
@@ -128,6 +138,37 @@ private val NEXT_RAIL_PEEK = 74.dp
 
 /** Fundido sobre el borde inferior: tapa las tarjetas que asoman, no el encabezado. */
 private val RAILS_BOTTOM_FADE = 26.dp
+
+/** Aire bajo el último rail: queda abajo del todo, sin hueco negro debajo. */
+private val LAST_RAIL_BOTTOM_PAD = 16.dp
+
+/**
+ * Funde con el fondo el trozo de rail que queda cortado arriba del hueco de
+ * rails (p. ej. el anterior al último, que asoma por encima): en vez de un
+ * corte seco en las carátulas, se desvanece hacia el hero. Si un rail empieza
+ * justo arriba (lo normal) no hay trozo cortado y no se funde nada, así el
+ * título del rail con foco nunca se apaga. Se lee el scroll en la fase de
+ * dibujo: no recompone.
+ */
+private fun Modifier.fadeCutRailOnTop(scroll: ScrollState, railTops: () -> List<Float>): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val offset = scroll.value.toFloat()
+            val nextTop = railTops().firstOrNull { it >= offset - 1f } ?: return@drawWithContent
+            val cut = nextTop - offset
+            if (cut < 1f) return@drawWithContent
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    1f to Color.Black,
+                    startY = 0f,
+                    endY   = cut,
+                ),
+                size      = Size(size.width, cut),
+                blendMode = BlendMode.DstIn,
+            )
+        }
 
 @OptIn(ExperimentalFoundationApi::class)
 private val SuppressVerticalBringIntoView = object : BringIntoViewSpec {
@@ -160,42 +201,6 @@ fun HomeScreen(
     val focusedItem by viewModel.focusedItemForUi.collectAsState()
     val trailerInfo by viewModel.trailerInfo.collectAsState()
     val heroSlideIndex by viewModel.heroSlideIndex.collectAsState()
-
-    // `heroButtonsFocused` lo reportan los botones Play / Detalles de
-    // HeroInfo. `isLanding` (= "estamos en el modo hero pantalla
-    // completa") es true tanto en arranque (sin focused card) como
-    // cuando el usuario sube otra vez a los botones del hero — sin
-    // esto, volver con ↑ desde un rail no haría re-expandirse el hero.
-    var heroButtonsFocused by remember { mutableStateOf(false) }
-    val isLanding by remember {
-        derivedStateOf { focusedItem == null || heroButtonsFocused }
-    }
-
-    // Hoist del playFocusRequester desde HeroInfo. Lo necesitamos en
-    // HomeScreen para hacer `focusProperties.up = { playFocusRequester }`
-    // sobre el primer rail — así pulsar ↑ desde la primera card vuelve
-    // al botón Reproducir en lugar de quedarse atascado (focus engine
-    // por defecto no encuentra el camino cuando el hero está reducido).
-    val playFocusRequester = remember { FocusRequester() }
-
-    // ↑ desde el primer rail: los botones del hero NO existen mientras el
-    // foco está en los rails (`showControls = isLanding`), así que el
-    // `focusProperties { up }` no tenía adónde ir y el usuario "no podía
-    // volver". Se fuerza el modo hero, se espera a que los botones se
-    // compongan y se pide el foco a Reproducir.
-    var wantHeroFocus by remember { mutableStateOf(false) }
-    // Con el foco en Reproducir/Detalles, el hero vuelve a ser el carrusel
-    // propio (puntos, rotación): antes se quedaba clavado en la última
-    // card enfocada y "no se podía volver".
-    LaunchedEffect(heroButtonsFocused) {
-        if (heroButtonsFocused) viewModel.onHeroFocused()
-    }
-    LaunchedEffect(wantHeroFocus, isLanding) {
-        if (!wantHeroFocus || !isLanding) return@LaunchedEffect
-        withFrameNanos { }
-        runCatching { playFocusRequester.requestFocus() }
-        wantHeroFocus = false
-    }
 
     // El hero rinde un item del carousel propio (data.hero, los 5 trending)
     // SALVO que el usuario haya movido el foco a un rail de abajo — en ese
@@ -284,20 +289,27 @@ fun HomeScreen(
                 onRetry = viewModel::refresh,
             )
             else -> {
-                val rails = ui.data.rails
+                val optionalRails by viewModel.optionalRails.collectAsState()
+                // Orden fijo y solo rails con algo (Continuar viendo aparece si
+                // hay algo pendiente); los opcionales, si el perfil los activó.
+                val rails = remember(ui.data, optionalRails) { homeRailsToShow(ui.data, optionalRails) }
                 val scrollSnapshot by viewModel.scrollSnapshot.collectAsState()
-
-                // Inicializamos el LazyListState con la posición vertical
-                // guardada por el VM en la sesión anterior. rememberSaveable
-                // con el Saver oficial de LazyListState mantiene el scroll
-                // dentro de la misma sesión de NavHost; el VM lo cubre
-                // contra disposición/recreación de la pantalla entera.
-                val listState = rememberSaveable(saver = LazyListState.Saver) {
-                    LazyListState(
-                        firstVisibleItemIndex       = scrollSnapshot.railIndex,
-                        firstVisibleItemScrollOffset = 0,
-                    )
+                // Posición de cada rail en la columna: suma de los de encima
+                // (los apaisados miden menos que los de carátulas).
+                val density = LocalDensity.current
+                val railTops = remember(rails, density) {
+                    rails.runningFold(0f) { top, config -> top + with(density) { railSlotHeight(config).toPx() } }
                 }
+                val currentRailTops by rememberUpdatedState(railTops)
+
+                // Columna con scroll (no perezosa): Inicio tiene pocos rails y
+                // así todos existen siempre en su sitio. Subir/bajar no compone
+                // nada y el foco siempre encuentra el rail de al lado. La
+                // posición se guarda (rememberSaveable) y arranca en el rail
+                // que tenía el foco al volver de una ficha.
+                val railsScroll = rememberScrollState(
+                    initial = (railTops.getOrNull(scrollSnapshot.railIndex) ?: 0f).roundToInt(),
+                )
                 var activeRailIndex by remember { mutableIntStateOf(scrollSnapshot.railIndex) }
 
                 val perRailFocused = remember { mutableMapOf<String, String>() }
@@ -314,31 +326,14 @@ fun HomeScreen(
                     runCatching { railFocusRequesters[railId]?.requestFocus() }
                     refocusRail = null
                 }
-                val railHeightPx = with(LocalDensity.current) { RailHeight.toPx() }
 
                 DisposableEffect(Unit) {
-                    // La "puerta del primer foco" solo debe tragarse el
-                    // auto-focus que el sistema asigna en un aterrizaje
-                    // fresco (para no pisar el carousel del hero). Cuando
-                    // volvemos de Detail con un foco guardado, ese foco
-                    // restaurado es intencional y DEBE conducir el
-                    // backdrop/hero — así que NO armamos la puerta, o el
-                    // backdrop no reflejaría la card restaurada hasta que el
-                    // usuario moviera el D-pad una vez.
-                    if (scrollSnapshot.focusedItemIdByRail.isEmpty()) {
-                        viewModel.resetFirstFocusGate()
-                    }
                     perRailFocused.putAll(scrollSnapshot.focusedItemIdByRail)
                     onDispose {
                         // Usamos `activeRailIndex` (que se setea síncronamente
-                        // en `onCardFocused`) en vez de
-                        // `listState.firstVisibleItemIndex` — éste último
-                        // depende de que `LaunchedEffect(activeRailIndex) {
-                        // scrollToItem(...) }` se haya ejecutado, lo cual NO
-                        // ocurre si el usuario hace foco-en-rail + click muy
-                        // rápido (la coroutine se cancela al disponer antes
-                        // de completar el scroll). Resultado anterior: railIndex
-                        // guardado = 0 (stale), restore a otra rail al volver.
+                        // en `onCardFocused`) y no la posición del scroll: si el
+                        // usuario enfoca un rail y pulsa OK muy rápido, la
+                        // animación aún no ha llegado y se guardaba otro rail.
                         viewModel.saveScrollSnapshot(
                             railIndex           = activeRailIndex,
                             focusedItemIdByRail = perRailFocused.toMap(),
@@ -346,54 +341,41 @@ fun HomeScreen(
                     }
                 }
 
-                // Restauración del foco al re-entrar tras back. Esperamos al
-                // primer frame en el que el rail-target esté en la lista de
-                // items visibles del LazyColumn — más fiable que un
-                // `delay(N)` arbitrario en TVs lentas, y sin race con el
-                // initial focus pass del sistema. El sidebar iría por
-                // defecto a la lupa (primer focusable del Row) sin esto.
+                // Aterrizaje: el foco va directo al primer rail (no hay botones
+                // en el hero). Una sola vez: si luego aparece Continuar viendo
+                // arriba, no se le roba el foco al usuario.
+                var landed by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(rails.isNotEmpty()) {
+                    if (landed || rails.isEmpty() || scrollSnapshot.focusedItemIdByRail.isNotEmpty()) {
+                        return@LaunchedEffect
+                    }
+                    withFrameNanos { }
+                    railFocusRequesters[rails.first().id]?.let { runCatching { it.requestFocus() } }
+                    landed = true
+                }
+
+                // Restauración del foco al re-entrar tras back: todos los rails
+                // están compuestos, basta un frame para que estén colocados.
+                // El sidebar iría por defecto a la lupa (primer focusable del
+                // Row) sin esto.
                 LaunchedEffect(rails, scrollSnapshot) {
-                    val targetIdx = scrollSnapshot.railIndex
-                    val rail = rails.getOrNull(targetIdx) ?: return@LaunchedEffect
+                    val rail = rails.getOrNull(scrollSnapshot.railIndex) ?: return@LaunchedEffect
                     if (!scrollSnapshot.focusedItemIdByRail.containsKey(rail.id)) return@LaunchedEffect
-                    snapshotFlow {
-                        listState.layoutInfo.visibleItemsInfo.any { it.index == targetIdx }
-                    }.first { it }
+                    withFrameNanos { }
                     railFocusRequesters[rail.id]?.let { runCatching { it.requestFocus() } }
                 }
 
-                LaunchedEffect(activeRailIndex) {
-                    // El spring por defecto de `animateScrollToItem`
-                    // (StiffnessLow) tarda ~500ms en asentar el rail —
-                    // demasiado lento para D-pad TV: el usuario pulsa ↓
-                    // y siente lag antes de ver el siguiente rail.
-                    //
-                    // Calculamos el offset al rail objetivo y animamos con
-                    // un spring StiffnessMedium NoBouncy (~250-300ms). Si
-                    // el rail no está en la ventana visible (jump grande
-                    // tras back-restore), saltamos sin animar — la
-                    // animación de cientos de pixels sería ruido visual.
-                    val target = listState.layoutInfo.visibleItemsInfo
-                        .firstOrNull { it.index == activeRailIndex }
-                    val first = listState.firstVisibleItemIndex
-                    if (target == null && activeRailIndex < first) {
-                        // Subiendo a un rail que quedó por encima de la
-                        // ventana: como todos miden lo mismo, su distancia es
-                        // exacta y se anima igual que al bajar (antes era un
-                        // salto seco, "al subir no se anima").
-                        val distance = listState.firstVisibleItemScrollOffset + (first - activeRailIndex) * railHeightPx
-                        listState.animateScrollBy(
-                            value         = -distance,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness    = Spring.StiffnessMedium,
-                            ),
-                        )
-                    } else if (target == null) {
-                        listState.scrollToItem(activeRailIndex)
-                    } else if (target.offset != 0) {
-                        listState.animateScrollBy(
-                            value         = target.offset.toFloat(),
+                // El índice se observa con snapshotFlow y NO como clave de un
+                // LaunchedEffect: leerlo en composición hacía que cada cambio
+                // de rail recompusiera Inicio entero (hero incluido, ~95 ms
+                // en la Mi TV) justo en el frame de la pulsación.
+                LaunchedEffect(railsScroll) {
+                    snapshotFlow { activeRailIndex }.collectLatest { railIndex ->
+                        // El rail con foco queda arriba del hueco de rails. Spring StiffnessMedium sin
+                        // rebote (~250-300 ms): el por defecto tardaba ~500 ms y
+                        // en D-pad se sentía lag.
+                        railsScroll.animateScrollTo(
+                            value         = (currentRailTops.getOrNull(railIndex) ?: 0f).roundToInt(),
                             animationSpec = spring(
                                 dampingRatio = Spring.DampingRatioNoBouncy,
                                 stiffness    = Spring.StiffnessMedium,
@@ -408,6 +390,17 @@ fun HomeScreen(
                     onOpenSettings  = onOpenSettings,
                     padContent      = false,
                 ) {
+                    // → desde el menú lateral: vuelve al rail en el que
+                    // estabas (su focusRestorer elige la tarjeta), sin
+                    // mover el scroll. Sin esto iba al primer rail.
+                    val currentRails by rememberUpdatedState(rails)
+                    val railEntry = remember {
+                        {
+                            currentRails.getOrNull(activeRailIndex)
+                                ?.let { railFocusRequesters[it.id] }
+                        }
+                    }
+                    ShellContentEntry(railEntry)
 
                     // ── Layer 0: Full-screen backdrop ──────────────────
                     // Un canal en vivo NO usa su logo como backdrop: a
@@ -496,54 +489,36 @@ fun HomeScreen(
                         // (alto total menos un rail = un rail asoma siempre
                         // como peek), y rails con altura fija evita
                         // cards aplastados durante la animación.
-                        val available        = maxHeight
-                        val heroFullHeight    = available - RailHeight
-                        val heroReducedHeight = available - RailHeight - NEXT_RAIL_PEEK
-                        // El último rail también debe poder subir hasta el
-                        // borde del hero: sin este padding inferior el
-                        // LazyColumn se queda sin recorrido y el rail
-                        // anterior asomaba (sus captions "en medio").
-                        val railsViewport  = available - heroReducedHeight
-                        val lastRailHeight = RailHeight
-                        val railsBottomPad = (railsViewport - lastRailHeight).coerceAtLeast(0.dp)
-                        val heroHeight by animateDpAsState(
-                            targetValue = if (isLanding) heroFullHeight else heroReducedHeight,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness    = Spring.StiffnessMediumLow,
-                            ),
-                            label = "hero-height",
-                        )
+                        val available  = maxHeight
+                        // Sin modo "hero a pantalla completa": el foco vive
+                        // siempre en los rails y el hero mide siempre esto.
+                        val heroHeight = available - RailHeight - NEXT_RAIL_PEEK
+                        // El último rail NO sube hasta el borde del hero
+                        // (quedaba en medio con negro debajo): el scroll se
+                        // topa con el final de la columna, así que se queda
+                        // pegado abajo y asoma por encima el rail anterior.
+                        // Solo un poco de aire para que el fundido inferior
+                        // no tape los títulos de sus tarjetas.
+                        val railsBottomPad = LAST_RAIL_BOTTOM_PAD
 
                         Column(modifier = Modifier.fillMaxSize()) {
-                            // ── Hero info — altura animada ────────────
+                            // ── Hero info: el item enfocado ───────────
                             HeroInfo(
                                 item = heroItem,
                                 onPlay = { it?.let(actions::play) },
                                 onDetails = { it?.let(actions::open) },
-                                showControls = isLanding,
-                                // Si volvemos de Detail con un rail con foco
-                                // guardado, dejamos que ese rail gane la
-                                // carrera del foco inicial; si no, HeroInfo
-                                // pide foco al Play como antes.
-                                requestInitialFocus = scrollSnapshot.focusedItemIdByRail.isEmpty(),
-                                // Dots + ←/→ navigation solo cuando el hero
-                                // está en modo carousel propio (no estamos
-                                // viendo el card focused de un rail). Si el
-                                // usuario está en un rail de abajo, hero
-                                // muestra ese card y los dots ocultos.
-                                carouselSize  = if (focusedItem == null) ui.data.hero.size else 0,
-                                carouselIndex = heroSlideIndex,
-                                onShiftSlide  = { delta -> viewModel.shiftHeroSlide(delta) },
-                                onHeroFocusedChange = { f -> heroButtonsFocused = f },
-                                playFocusRequester = playFocusRequester,
+                                // Sin botones: Inicio arranca con el foco en el
+                                // primer rail (Continuar viendo o, si no hay
+                                // nada pendiente, Lo último en Pelis).
+                                showControls = false,
+                                requestInitialFocus = false,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(heroHeight),
                             )
 
-                            // ── Rails — LazyColumn ocupa lo restante,
-                            // pero cada item del LazyColumn tiene altura
+                            // ── Rails — la columna ocupa lo restante,
+                            // pero cada rail tiene altura
                             // FIJA (RailHeight). No usamos fraction del
                             // padre porque durante la animación del hero
                             // los items se redimensionaban y se veían
@@ -557,31 +532,23 @@ fun HomeScreen(
                             CompositionLocalProvider(
                                 LocalBringIntoViewSpec provides SuppressVerticalBringIntoView,
                             ) {
-                                LazyColumn(
-                                    state = listState,
-                                    contentPadding = PaddingValues(bottom = railsBottomPad),
-                                    modifier = Modifier.fillMaxSize(),
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .fadeCutRailOnTop(railsScroll) { currentRailTops }
+                                        .verticalScroll(railsScroll),
                                 ) {
-                                    itemsIndexed(
-                                        items = rails,
-                                        key = { _, config -> config.id },
-                                    ) { index, config ->
+                                    rails.forEachIndexed { index, config ->
+                                    key(config.id) {
                                         val railRequester = railFocusRequesters
                                             .getOrPut(config.id) { FocusRequester() }
                                         Box(
                                             modifier = Modifier
-                                                .height(RailHeight)
+                                                .height(railSlotHeight(config))
                                                 .fillMaxWidth()
-                                                .onPreviewKeyEvent { event ->
-                                                    val up = index == 0 &&
-                                                        event.type == KeyEventType.KeyDown &&
-                                                        event.key == Key.DirectionUp
-                                                    if (up) {
-                                                        heroButtonsFocused = true
-                                                        wantHeroFocus = true
-                                                    }
-                                                    up
-                                                }
+                                                // Capa propia: al desplazar la columna el
+                                                // rail solo se mueve, no se vuelve a dibujar.
+                                                .graphicsLayer()
                                                 .focusGroup()
                                                 // Quitamos `focusRestorer()` exterior: tener dos
                                                 // capas de focusRestorer (Box + LazyRow dentro)
@@ -593,12 +560,11 @@ fun HomeScreen(
                                                 // declarativa (síncrono al layout, sin race).
                                                 .focusProperties {
                                                     enter = { railRequester }
-                                                    // Sólo el PRIMER rail rutea ↑ al
-                                                    // botón Play del hero. Los demás
-                                                    // dejan que el focus engine baje al
-                                                    // rail anterior naturalmente.
+                                                    // Encima del primer rail no hay nada
+                                                    // (el hero no tiene botones): ↑ no
+                                                    // debe escaparse al menú lateral.
                                                     if (index == 0) {
-                                                        up = playFocusRequester
+                                                        up = FocusRequester.Cancel
                                                     }
                                                 },
                                             contentAlignment = Alignment.TopStart,
@@ -619,6 +585,9 @@ fun HomeScreen(
                                             )
                                         }
                                     }
+                                    }
+                                    // Aire bajo el último rail (ver railsBottomPad).
+                                    Spacer(Modifier.height(railsBottomPad))
                                 }
                             }
                             Box(

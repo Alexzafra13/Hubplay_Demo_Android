@@ -2,9 +2,10 @@
 
 > Entrypoint de cada sesión. Corto a propósito. El detalle de cada
 > sesión (medidas, por qué de cada decisión) está en `archive/`; los
-> últimos volcados son `archive/project-status-detalle-2026-11-26.md` y
-> `archive/project-status-detalle-2026-11-28.md`.
-> Última actualización: **2026-11-28** (todo mergeado a `main`).
+> últimos volcados son `archive/project-status-detalle-2026-11-28.md` y
+> `archive/project-status-detalle-2026-11-29.md`.
+> Última actualización: **2026-11-29**. Lo de ese día está probado en la
+> Mi TV pero **SIN COMMITEAR** en `main` (working tree): primero commit.
 >
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
@@ -91,6 +92,14 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   subtítulos y calidad; dispositivos conectados; rails Porque viste X,
   Recomendados, Colecciones y Canales favoritos; guía completa en rejilla;
   panel de episodios arreglado; baseline profile. Detalle en los archivos.
+- **Probado en la Mi TV y sin commitear** (2026-11-29): Inicio sin botones
+  en el hero, rails en orden fijo y opcionales por perfil, último rail
+  abajo con fundido del de arriba, rails que deslizan y tarjetas con foco
+  suave; menú lateral más fluido y → vuelve al rail donde estabas; carga
+  del reproductor estilo "Cine"; catálogo en orden alfabético con paso
+  rápido por letras (mantener ↑/↓); Colecciones con la misma pantalla que
+  Películas; ficha nueva estilo "Cine" con insignias 4K/5.1/Dolby/CC,
+  dirección y reparto. Detalle en `archive/project-status-detalle-2026-11-29.md`.
 - Sin probar: móvil/tablet, release firmada real.
 
 ## 2. Cómo se prueba
@@ -110,6 +119,15 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   perfil de métodos). Tras `adb install` compilar el dex
   (`cmd package compile -m speed -f com.alex.hubplay.debug`) o el arranque
   mide 3-4 s de más.
+- **Mantener pulsada una tecla** (paso rápido): `input keyevent` no repite
+  y `sendevent` lo bloquea SELinux. Usar el comando `hid` (teclado USB
+  virtual por uhid; en Android 11 el `register` lleva `"bus":"usb"`). JSON
+  de ejemplo en el archivo del 2026-11-29. Al conectarse/quitarse el
+  teclado cambia la configuración (por eso el `configChanges` del manifest).
+- **Git Bash y rutas del aparato**: `MSYS_NO_PATHCONV=1` para `/data/...`
+  (`am profile start`, `ls /dev/input`…); sin él la ruta se reescribe y el
+  comando falla en silencio. Si la tele entra en salvapantallas,
+  `input keyevent KEYCODE_WAKEUP` antes de `launch`.
 - Emparejar, servidores, descubrimiento LAN, trampas del box: ver el
   archivo del 2026-09-11.
 - **Capturas sin TV ni emulador** (2026-11-26): Robolectric pinta las
@@ -139,30 +157,54 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   WebView, se crea al primer tráiler o a los 5 s), NavHost sin crossfade,
   salvapantallas, `BrandIntro`. `TvShell + NavSidebar` arman las pantallas
   de primer nivel; las filas del menú van `fillMaxWidth` (si no, "derecha"
-  no salía del menú).
-- **Inicio** (`ui/home`): hero carrusel + `LazyColumn` de rails de alto
-  fijo (`RailHeight`, cards de 180 dp de alto, `RAIL_CARD_HEIGHT`). ↑ desde
-  el primer rail fuerza el modo hero y pide foco a Reproducir; con el foco
-  en el hero se limpia la card (`onHeroFocused`) y vuelve el carrusel.
-  Subir entre rails se anima calculando la distancia (todos miden igual).
-  Layout de rails: `GET/PUT /me/home/layout` por usuario (= por perfil);
-  `HomeRepository.layoutVersion` hace recargar Inicio al guardar desde
-  Ajustes → Inicio. Tipos hoy: continue_watching, next_up, trending,
-  live_now, latest_in_library; otros necesitan backend.
+  no salía del menú). **Menú (2026-11-29)**: el estado "desplegado", el
+  scrim y el menú viven en `ShellSidebarLayer` (si viven en `TvShell`,
+  abrir el menú recompone la pantalla entera); el ancho del layout cambia
+  de golpe y solo se anima el dibujo del fondo. → desde el menú va a
+  `ShellChrome.contentEntry` si la pantalla lo registra
+  (`ShellContentEntry`; Inicio: el rail activo).
+- **Inicio** (`ui/home`): hero sin botones (muestra la tarjeta enfocada)
+  y debajo una columna con `verticalScroll` (no perezosa): todos los rails
+  existen siempre en su sitio, subir/bajar no compone nada y el foco
+  siempre encuentra el de al lado. Al entrar, el foco va al primer rail;
+  ↑ desde él no hace nada. Orden fijo (`homeRailsToShow`): Continuar
+  viendo (solo si hay algo) → Lo último en Pelis → en Series → otras
+  bibliotecas → En directo → opcionales → amigos. Un rail sin items no se
+  pinta. Opcionales (A continuación, Tendencias, Porque viste,
+  Recomendados, Colecciones, Canales favoritos) apagados por defecto; se
+  activan en Ajustes → Inicio y se guardan en la tele por servidor+perfil
+  (`HomeRailsStore`). Carátulas a 150 dp de alto y tarjetas 16:9
+  (Continuar viendo, canales) a 110 dp: cada rail mide según su tipo
+  (`railSlotHeight`) y el scroll suma alturas. El último rail queda abajo
+  del todo (`LAST_RAIL_BOTTOM_PAD`) y el rail cortado arriba se funde
+  (`fadeCutRailOnTop`, capa offscreen + `DstIn`, solo si hay trozo
+  cortado). Rails: `animateScrollBy` con `LinearOutSlowIn` (la tarjeta
+  enfocada anclada a la izquierda); tarjeta con un solo `focusProgress`
+  para escala y borde. Layout de rails: `GET/PUT /me/home/layout` por
+  usuario (= por perfil), solo para mostrar/ocultar los principales (el
+  orden lo fija la app); `HomeRepository.layoutVersion` hace recargar
+  Inicio al guardar desde Ajustes → Inicio.
 - **Ficha** (`ui/components/HeroDetail.kt`, Detalle y Series): backdrop +
-  tráiler fijos, hero de un viewport y rails con alto mínimo de un viewport;
+  tráiler fijos, hero de un viewport y rails con alto mínimo de un viewport.
+  Hero estilo "Cine" (2026-11-29, `HeroPanel`): sin carátula, una columna
+  abajo a la izquierda (logo, meta + insignias de `data/MediaBadges.kt`,
+  géneros, sinopsis, dirección/reparto, fila de botones que puede
+  sobresalir, estudio), entrada escalonada (`heroEntrance`) y zoom de
+  llegada del fondo, todo en `graphicsLayer`. La meta de cada pantalla NO
+  lleva géneros (van en su línea);
   al entrar el foco en los rails la sección se pega arriba con
   `animateScrollTo` (el bring-into-view de Compose no sirve para saltos
   largos). Identificar es un overlay (no `Dialog`) con campos ligeros que
   solo componen el `OutlinedTextField` al editar; la búsqueda quita
   "(2019)" del título (`identifyQuery`). `ItemMetadataController` lo
   comparten Detail y Series (declarar `tools` antes del `init`).
-- **Reproductor VOD** (`ui/player/VodPlayerChrome.kt`): chrome en Compose
+- **Reproductor VOD** (`ui/player/VodPlayerChrome.kt`): pantalla de carga
+  estilo "Cine" (logo centrado que "respira" y línea fina con destello,
+  `LoadingShimmerLine`, sobre el backdrop con Ken Burns); chrome en Compose
   (el controlador de Media3 nunca recibía teclas); `PlayerView` sin foco ni
   controlador. Logo arriba a la izquierda, reloj a la derecha, abajo barra
   (← → ±30 s), `pos / dur` y "Termina", botones −30 / play / +30 /
-  siguiente / audio / subtítulos. Back se gestiona en `handleKey`. Carga:
-  backdrop con Ken Burns y línea fina. Pistas de audio desde
+  siguiente / audio / subtítulos. Back se gestiona en `handleKey`. Pistas de audio desde
   `media_streams` de la ficha: elegir una repide `/info?audio=N` y el
   master `?audio=N` en la posición (el backend transcodifica una pista).
 - **Subtítulos** (`ui/player/TrackOptions.kt`, 2026-09-16): lista según
@@ -197,14 +239,24 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   pestaña sale con `SharedAvailability.hasPeers`.
 - **Inicio, rails del cliente**: tras el layout del servidor,
   `HomeViewModel.withExtras` añade Porque viste X, Recomendados,
-  Colecciones, Canales favoritos y luego los de amigos (orden de la web;
-  `CLIENT_RAILS`). No son configurables en Ajustes → Inicio.
+  Colecciones, Canales favoritos y luego los de amigos. El orden final y
+  cuáles salen lo decide `homeRailsToShow` (ver Inicio).
 - **Guía en rejilla** (`ui/livetv/LiveGuideScreen.kt`, `GuideWindow.kt`):
   un `ScrollState` horizontal compartido por regla y filas; título pegado
   al borde visible en layout (no recompone); `GuideBringIntoViewSpec`
   evita saltos en el tiempo al moverse. Comparte el ViewModel de TV en
   directo (`getBackStackEntry`). El pie del menú de TV en directo va en
   `LiveTvFooterActions`.
+- **Catálogo** (`ui/catalog/`: Películas, Series y Colecciones con la
+  misma `CatalogScreen`): orden `sort_title` asc (el del servidor; no quita
+  artículos y tiene títulos fuera de sitio), páginas de 120 y solo una
+  página vacía marca el final (el servidor devuelve menos de lo pedido).
+  Paso rápido (`FastScroll.kt`): mantener ↑/↓ atenúa la rejilla (difumina
+  en Android 12+) y enseña la letra dominante; limita las repeticiones a
+  una cada 60 ms. ↑/↓ no salen de la rejilla (`exit` = Cancel).
+- **Manifest**: `MainActivity` con
+  `configChanges="keyboard|keyboardHidden|navigation"`: conectar un teclado
+  o mando recreaba la Activity y el foco acababa en el menú.
 - **Reproductor y servidor** (`data/StreamSessions`, `PlayerRequest`,
   `PlayerDeps`): al salir/pasar de episodio `DELETE /stream/{id}/session`;
   en directo `?v=<viewer>` y baja al zapear (y a los 4 s al salir, para
@@ -226,27 +278,58 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   con comodines (app + OkHttp/Retrofit/Moshi). Solo afecta a release.
 - **API < 33**: `URLEncoder.encode(x, "UTF-8")` (la sobrecarga con
   `Charset` no existe en la Mi TV). minSdk 26.
-- **Detekt estricto**: `LongMethod` ≤ 80, `LongParameterList` ≤ 7,
-  `MagicNumber`, `ImportOrdering`, sin `;` en una línea. Si es legítimo,
+- **Detekt estricto**: `LongMethod` ≤ 80, `LongParameterList` < 8,
+  `ReturnCount` ≤ 5, `LargeClass` (`HomeRepositoryImpl` está en el límite),
+  `MagicNumber`, `ImportOrdering` (java/javax/kotlin al final; `kotlinx` va
+  con el resto), `NoUnusedImports`, sin `;` en una línea. Una entrada del
+  baseline se invalida si cambia la firma: actualizarla a mano. Si es legítimo,
   `./gradlew detektBaseline` y commitear.
 
 ## 4. Rendimiento (Mi TV, referencia)
 
 - Rail con caché caliente: 29 % de frames con tirón en debug, 18 % en
   release. Con tráiler el box va a ~28 fps fijos (GPU): es el suelo.
+- Inicio, subir/bajar entre rails (debug, pulsación cada 0,4 s): p95
+  61-85 → 38-46 ms, p99 117-150 → 57-69 ms con la columna no perezosa.
+  Sigue ~50 % de frames > 16 ms: recomposición del hero al cambiar de
+  tarjeta (Inicio recompone 4-5 veces por pulsación: foco, hero, tráiler).
+- Menú lateral, abrir/cerrar ×4 desde el rail 2 (debug, 2026-11-29):
+  p50 38 → 24 ms, p90 97 → 73 ms; tras el cambio de foco la animación va a
+  18-30 ms por frame con ~0 de recomposición. Rail deslizando (debug):
+  p50 21 ms, p90 48 ms.
 - Arranque en frío con dex compilado: 1,2-1,4 s. Abrir la ficha desde
   Inicio: ~300 ms de UI en caliente, el doble en frío (clases + JIT; solo
   lo arregla un Baseline Profile en release).
 
-## 5. Última sesión (2026-11-26 noche a 2026-11-28)
+## 5. Última sesión (2026-11-29)
 
-"Que tenga todo lo que da el backend": errores de reproducción y salud
-de canales, subtítulos/calidad, dispositivos, rails de descubrimiento,
-series de amigos (con endpoint nuevo en el backend), guía en rejilla,
-tests de UI en CI y baseline profile. Detalle, porqués y limitaciones:
-`archive/project-status-detalle-2026-11-28.md`.
+Pulido de la app en la tele con el usuario delante: Inicio (hero sin
+botones, último rail, fundido, rails y tarjetas), menú lateral fluido y
+vuelta al rail, carga del reproductor, catálogo alfabético con paso rápido
+por letras, Colecciones unificada con Películas y ficha nueva estilo
+"Cine" con insignias técnicas. Todo probado con capturas en la Mi TV;
+**sin commitear**. Detalle, medidas y el truco del teclado virtual:
+`archive/project-status-detalle-2026-11-29.md`. La anterior (2026-11-26
+a 28): `archive/project-status-detalle-2026-11-28.md`.
 
 ## 6. Pendiente (orden sugerido)
+
+-1. **Commitear lo del 2026-11-29** (working tree de `main`; dividir en
+   commits por tema: Inicio, menú, carga, catálogo/colecciones, ficha) y
+   que CI pase (las capturas Robolectric de la ficha y el catálogo
+   cambian).
+   - Hecho después (2026-11-29 noche, probado en la Mi TV): ficha a la
+     altura de Jellyfin — "Termina a las HH:MM", eslogan, Guion, idiomas de
+     Audio/Subtítulos, "Desde el principio" al reanudar, "Reanudar h:mm:ss";
+     botones estilo cristal (`HeroGlassButton`/`HeroRoundAction` en
+     `HeroComponents.kt`: blanco sólido con foco, nombre bajo el icono) y el
+     estudio pasa a ser una acción redonda más. Contador "N películas" en
+     las carátulas de Colecciones (y del rail de Inicio).
+   - Pendiente de backend: clasificación por edades y HDR en la ficha
+     (la API no los da), `sort_title` con títulos fuera de sitio.
+   - Ideas de Jellyfin que faltan: fila de escenas/capítulos (la API da
+     `chapters` y hay trickplay para las miniaturas), botón de tráiler a
+     pantalla completa, elegir versión si hay varios ficheros.
 
 0. ~~Mergear~~ (hecho 2026-11-28). **Desplegar el backend e instalar la
    app** siguiendo §0. Probar en la Mi TV:
@@ -268,6 +351,6 @@ tests de UI en CI y baseline profile. Detalle, porqués y limitaciones:
    hijos o guardar título en `federation_progress`); la web tampoco usa
    aún el endpoint de hijos.
 2. Retardo de subtítulos (Media3 no lo da: desplazar cues a mano).
-3. Rails del cliente configurables en Ajustes → Inicio (backend + app).
+3. ~~Rails del cliente configurables en Ajustes → Inicio~~ (hecho 2026-11-29 en la app: opcionales por perfil guardados en la tele).
 4. Baseline profile generado en el aparato (Macrobenchmark) si el de
    comodines se queda corto. Probar en móvil.

@@ -47,6 +47,22 @@ class ScreensScreenshots : ScreenshotTest() {
         snap("detail_05_down4")
     }
 
+    /** Película a medias: Reanudar con barra, "Desde el principio" y el nombre de cada acción redonda. */
+    @Test
+    fun detailResume() {
+        val vm = DetailViewModel(repo, "m8")
+        setTvContent { inShell(Tab.Movies) { DetailScreen(viewModel = vm, onPlay = { _, _ -> }, onBack = {}) } }
+        settle(2500)
+        focusText("Reanudar 1:05:06")
+        snap("detail_08_resume")
+        press(KEYCODE_DPAD_RIGHT, settleMs = 600)
+        snap("detail_09_from_start")
+        press(KEYCODE_DPAD_RIGHT, settleMs = 600)
+        snap("detail_10_favorite")
+        press(KEYCODE_DPAD_RIGHT, settleMs = 600)
+        snap("detail_11_watched")
+    }
+
     /** Vista previa: tráiler sonando y 5 s sin tocar → solo carátula, sin menú. */
     @Test
     fun detailPreview() {

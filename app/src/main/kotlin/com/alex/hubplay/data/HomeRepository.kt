@@ -260,11 +260,6 @@ class HomeRepositoryImpl(
         val progress  = if (totalSec > 0 && resumeSec > 0)
             (resumeSec.toFloat() / totalSec).coerceIn(0f, 1f) else 0f
 
-        android.util.Log.d(
-            "HomeRepository",
-            "fetchItemDetail($itemId) type=${data.type} trailer=${data.trailer} title=${data.title}",
-        )
-
         // /items/{id} returns the rich detail payload. Only movies and
         // series carry trailer + collection metadata; the wire `type`
         // tells us which variant to emit. Episodes / seasons fall through
@@ -294,6 +289,9 @@ class HomeRepositoryImpl(
                 studioName     = data.studio,
                 studioSlug     = data.studioSlug,
                 people         = data.people.map { it.toPerson(server) },
+                mediaBadges    = mediaBadges(data.mediaStreams),
+                audioLanguages    = streamLanguages(data.mediaStreams, "audio"),
+                subtitleLanguages = streamLanguages(data.mediaStreams, "subtitle"),
             )
             MediaKind.Series -> Content.Series(
                 id          = data.id,
@@ -1014,6 +1012,8 @@ data class HomeRailConfig(
     val type:      HomeRailType,
     val libraryId: String?,
     val title:     String,
+    /** Tipo de la biblioteca ("movies", "shows"…) en los rails "Lo último": ordena pelis antes que series. */
+    val libraryKind: String? = null,
 )
 
 /**
@@ -1026,9 +1026,9 @@ enum class HomeRailType {
     ContinueWatching, NextUp, Trending, LiveNow, LatestInLibrary,
 
     /**
-     * Rails que la app añade tras el layout del servidor (no son
-     * configurables todavía), en el orden de la web y solo si tienen algo:
-     * descubrimiento del catálogo propio y, al final, los de amigos.
+     * Rails que la app añade tras el layout del servidor, solo si tienen
+     * algo: descubrimiento del catálogo propio (opcionales, se activan por
+     * perfil en Ajustes → Inicio) y, al final, los de amigos.
      */
     BecauseYouWatched, Recommended, Collections, FavoriteChannels,
     SharedContinue, SharedRecent;

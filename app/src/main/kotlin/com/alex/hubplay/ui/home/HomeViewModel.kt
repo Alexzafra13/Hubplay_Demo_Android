@@ -23,13 +23,16 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
@@ -40,7 +43,13 @@ class HomeViewModel(
     private val eventsFlow:  Flow<MeEvent>,
     /** Federación; null en tests y capturas (sin rails de amigos). */
     private val peers:       PeersRepository? = null,
+    /** Rails opcionales que el perfil activó en Ajustes → Inicio. */
+    optionalRailsFlow:       Flow<Set<HomeRailType>> = flowOf(emptySet()),
 ) : ViewModel() {
+
+    /** Rails opcionales activados (ver `OPTIONAL_HOME_RAILS`); Inicio filtra con esto. */
+    val optionalRails: StateFlow<Set<HomeRailType>> =
+        optionalRailsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     private val _ui = MutableStateFlow(HomeUiState(isLoading = true))
     val ui: StateFlow<HomeUiState> = _ui.asStateFlow()
@@ -287,6 +296,7 @@ class HomeViewModel(
                 val latestByRailId = latestRailFetches.awaitAll().toMap()
 
                 val trendingItems    = trending.await()
+                val nextUpItems      = nextUp.await()
                 val recommendedItems = recommended.await()
                 val latestAllItems   = latestAll.await()
                 val heroSlots        = buildHeroSlots(
@@ -297,10 +307,14 @@ class HomeViewModel(
                 HomeData(
                     hero             = heroSlots,
                     continueWatching = cw.await(),
-                    nextUp           = nextUp.await(),
+                    nextUp           = nextUpItems,
                     trending         = trendingItems,
                     liveNow          = liveNow.await(),
-                    rails            = layout,
+                    // A continuación y Tendencias son opcionales: van como
+                    // rails de la app (si tienen algo) e Inicio decide si salen.
+                    rails            = layout
+                        .filter { it.type != HomeRailType.NextUp && it.type != HomeRailType.Trending }
+                        .map { it.withLibraryKind(libraries) } + optionalServerRails(nextUpItems, trendingItems),
                     latestByRailId   = latestByRailId,
                 ).withExtras(extras.await().copy(recommended = recommendedItems))
             }
@@ -388,7 +402,7 @@ class HomeViewModel(
     private fun CollectionSummary.toContent() = Content.Collection(
         id          = id,
         title       = name,
-        subtitle    = itemCount.takeIf { it > 0 }?.let { "$it películas" },
+        subtitle    = itemCount.takeIf { it > 0 }?.let { if (it == 1) "1 película" else "$it películas" },
         posterUrl   = posterUrl,
         backdropUrl = backdropUrl ?: posterUrl,
     )
@@ -421,6 +435,15 @@ class HomeViewModel(
             )
         }
     }
+
+    private fun optionalServerRails(nextUp: List<Content>, trending: List<Content>): List<HomeRailConfig> =
+        buildList {
+            if (nextUp.isNotEmpty()) add(clientRail(NEXT_UP_ID, HomeRailType.NextUp))
+            if (trending.isNotEmpty()) add(clientRail(TRENDING_ID, HomeRailType.Trending))
+        }
+
+    private fun HomeRailConfig.withLibraryKind(libraries: Map<String, String>): HomeRailConfig =
+        if (type == HomeRailType.LatestInLibrary) copy(libraryKind = libraries[libraryId]) else this
 
     private fun String.toLatestType(): String? = when (this) {
         "movies" -> "movie"
@@ -506,27 +529,8 @@ class HomeViewModel(
 
     fun onTrailerTimeUpdate(sec: Long) { _trailerCurrentTimeSec.value = sec }
 
-    private var firstFocusConsumed: Boolean = false
-
-    /**
-     * Reseteamos la "puerta del primer foco" al re-entrar a HomeScreen.
-     * Sin esto, al volver de Detail el ViewModel sigue creyendo que ya
-     * consumió el primer foco, así que el auto-focus que dispara el sistema
-     * sobre el primer item pisaría `_focusedItem` y borraría la card que el
-     * usuario tenía enfocada antes de irse.
-     */
-    fun resetFirstFocusGate() { firstFocusConsumed = false }
-
-    /** El foco ha vuelto a los botones del hero: ninguna card manda, vuelve el carrusel. */
-    fun onHeroFocused() {
-        focusBus.tryEmit(null)
-    }
-
+    /** Card enfocada en un rail: manda en el hero (y, con calma, en el tráiler). */
     fun onCardFocused(item: Content?) {
-        if (!firstFocusConsumed) {
-            firstFocusConsumed = true
-            return
-        }
         focusBus.tryEmit(item)
     }
 
@@ -580,6 +584,8 @@ class HomeViewModel(
          */
         private const val HERO_POOL_SIZE = 12
 
+        private const val NEXT_UP_ID         = "client-next-up"
+        private const val TRENDING_ID        = "client-trending"
         private const val BYW_ID             = "client-because-you-watched"
         private const val RECOMMENDED_ID     = "client-recommended"
         private const val COLLECTIONS_ID     = "client-collections"
@@ -587,11 +593,16 @@ class HomeViewModel(
         private const val SHARED_CONTINUE_ID = "client-shared-continue"
         private const val SHARED_RECENT_ID   = "client-shared-recent"
 
-        fun factory(repository: HomeRepository, meEventsStream: MeEventsStream, peers: PeersRepository? = null) =
+        fun factory(
+            repository:     HomeRepository,
+            meEventsStream: MeEventsStream,
+            peers:          PeersRepository? = null,
+            optionalRails:  Flow<Set<HomeRailType>> = flowOf(emptySet()),
+        ) =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return HomeViewModel(repository, meEventsStream.events(), peers) as T
+                    return HomeViewModel(repository, meEventsStream.events(), peers, optionalRails) as T
                 }
             }
     }

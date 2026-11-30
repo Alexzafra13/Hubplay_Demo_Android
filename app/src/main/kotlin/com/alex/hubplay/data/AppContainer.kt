@@ -258,6 +258,9 @@ class AppContainer(context: Context) {
      */
     val channelOrderStore: ChannelOrderStore = ChannelOrderStore(context.applicationContext)
 
+    /** Rails opcionales de Inicio activados por perfil (Ajustes → Inicio). */
+    val homeRailsStore: HomeRailsStore = HomeRailsStore(context.applicationContext, authStateFlow)
+
     val liveTvRepository: LiveTvRepository = LiveTvRepository(hubplayApi, tokenStore)
 
     /**

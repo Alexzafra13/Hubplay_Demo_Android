@@ -86,13 +86,14 @@
     <string name="settings_home_help">Elige qué rails salen en Inicio y en qué orden. Se guarda en el servidor para este perfil.</string>
     <string name="settings_action_home_layout">Configurar Inicio</string>
     <string name="home_layout_title">Rails de Inicio</string>
-    <string name="home_layout_help">OK muestra u oculta el rail · las flechas cambian el orden</string>
+    <string name="home_layout_help">OK muestra u oculta el rail · el orden de Inicio es fijo</string>
     <string name="home_layout_shown">Se muestra</string>
     <string name="home_layout_hidden">Oculto</string>
     <string name="home_layout_show">Mostrar</string>
     <string name="home_layout_hide">Ocultar</string>
-    <string name="home_layout_move_up">Subir</string>
-    <string name="home_layout_move_down">Bajar</string>
+    <string name="home_layout_group_main">Principales</string>
+    <string name="home_layout_group_optional">Opcionales</string>
+    <string name="home_layout_group_optional_help">Apagados por defecto · se guardan en esta tele para tu perfil</string>
     <string name="settings_section_personalization">Personalización</string>
     <string name="settings_personalization_help">Reordena y oculta canales de TV en vivo. Los cambios se aplican solo en este dispositivo.</string>
     <string name="settings_action_reorder_channels">Reordenar canales</string>
@@ -112,6 +113,14 @@
     <string name="detail_resume_format">Reanudar %1$d:%2$02d</string>
     <string name="detail_play">Reproducir</string>
     <string name="detail_duration_minutes">%1$d min</string>
+    <string name="detail_credit_director">Dirección</string>
+    <string name="detail_credit_cast">Reparto</string>
+    <string name="detail_resume_hours_format">Reanudar %1$d:%2$02d:%3$02d</string>
+    <string name="detail_credit_writer">Guion</string>
+    <string name="detail_ends_at">Termina a las %1$s</string>
+    <string name="detail_credit_audio">Audio</string>
+    <string name="detail_credit_subtitles">Subtítulos</string>
+    <string name="detail_duration_hours">%1$d h %2$d min</string>
     <string name="detail_action_mark_watched">Marcar como visto</string>
     <string name="detail_action_mark_unwatched">Marcar como no visto</string>
     <string name="detail_action_info">Información</string>
@@ -337,4 +346,8 @@
     <string name="devices_last_active">Activo: %1$s</string>
     <string name="devices_action_revoke">Cerrar sesión</string>
     <string name="settings_action_devices">Dispositivos conectados</string>
+    <plurals name="collection_movie_count">
+        <item quantity="one">%d película</item>
+        <item quantity="other">%d películas</item>
+    </plurals>
 </resources>

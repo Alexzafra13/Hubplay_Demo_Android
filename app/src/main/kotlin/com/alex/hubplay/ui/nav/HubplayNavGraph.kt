@@ -6,12 +6,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.alex.hubplay.R
 import com.alex.hubplay.data.AppContainer
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.MediaKind
@@ -20,7 +23,6 @@ import com.alex.hubplay.ui.catalog.CatalogViewModel
 import com.alex.hubplay.ui.catalog.PortraitCatalogCard
 import com.alex.hubplay.ui.collections.CollectionDetailScreen
 import com.alex.hubplay.ui.collections.CollectionDetailViewModel
-import com.alex.hubplay.ui.collections.CollectionsScreen
 import com.alex.hubplay.ui.collections.CollectionsViewModel
 import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.detail.DetailScreen
@@ -227,6 +229,7 @@ fun HubplayNavGraph(
                     container.homeRepository,
                     container.meEventsStream,
                     container.peersRepository,
+                    container.homeRailsStore.enabled,
                 ),
             )
             val actions = remember(viewModel) {
@@ -412,7 +415,7 @@ fun HubplayNavGraph(
         // ── Ajustes → Inicio (rails: orden y visibilidad, por perfil) ─
         composable(Route.HomeLayout.path) {
             val vm = viewModel<HomeLayoutViewModel>(
-                factory = HomeLayoutViewModel.factory(container.homeRepository),
+                factory = HomeLayoutViewModel.factory(container.homeRepository, container.homeRailsStore),
             )
             shell(null, true, true) {
                 HomeLayoutScreen(
@@ -560,11 +563,37 @@ fun HubplayNavGraph(
             val vm = viewModel<CollectionsViewModel>(
                 factory = CollectionsViewModel.factory(container.homeRepository),
             )
-            CollectionsScreen(
-                viewModel     = vm,
-                onOpen        = openCollection,
+            // Misma pantalla que Películas/Series (rejilla, foco, paso rápido
+            // por letras): antes tenía su propia rejilla y su tarjeta no
+            // llegaba a enterarse del foco.
+            val ui by vm.ui.collectAsState()
+            // Recuperado al unificar con Películas: "5 películas" en la carátula.
+            val res = LocalContext.current.resources
+            val countLabel: (Int) -> String? = { n ->
+                if (n > 0) res.getQuantityString(R.plurals.collection_movie_count, n, n) else null
+            }
+            val items = remember(ui.entries) {
+                ui.entries.map { entry ->
+                    Content.Collection(
+                        id          = entry.id,
+                        title       = entry.name,
+                        posterUrl   = entry.posterUrl,
+                        backdropUrl = entry.backdropUrl,
+                        subtitle    = countLabel(entry.itemCount),
+                    )
+                }
+            }
+            CatalogScreen(
+                selectedTab   = Tab.Collections,
+                title         = stringResource(R.string.collections_title),
+                items         = items,
+                isLoading     = ui.isLoading,
+                error         = ui.error,
+                onRetry       = vm::load,
                 onTabSelected = navigateToTab,
                 onSettings    = openSettings,
+                emptyText     = stringResource(R.string.collections_empty),
+                cardContent   = { item -> PortraitCatalogCard(item) { id, _ -> openCollection(id) } },
             )
         }
 

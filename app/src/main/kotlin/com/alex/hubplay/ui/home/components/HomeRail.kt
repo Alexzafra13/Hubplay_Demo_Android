@@ -1,6 +1,9 @@
 package com.alex.hubplay.ui.home.components
 
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.alex.hubplay.data.Content
 
 private val RailContentPadding = 24.dp
+private const val RAIL_SCROLL_MS = 260
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -134,9 +138,20 @@ private fun <T : Content> BaseRail(
         cardRequesters.keys.retainAll(ids)
     }
 
+    // La tarjeta enfocada se queda anclada a la izquierda y el rail DESLIZA
+    // hasta ella (antes saltaba de golpe con `scrollToItem`). Curva que sale
+    // a toda velocidad y frena suave: si se mantiene pulsado, cada pulsación
+    // cancela la anterior y arranca desde donde iba sin dar tirones.
     LaunchedEffect(focusedIndex) {
-        if (focusedIndex >= 0) {
+        if (focusedIndex < 0) return@LaunchedEffect
+        val target = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusedIndex }
+        if (target == null) {
             listState.scrollToItem(index = focusedIndex, scrollOffset = 0)
+        } else if (target.offset != 0) {
+            listState.animateScrollBy(
+                value         = target.offset.toFloat(),
+                animationSpec = tween(RAIL_SCROLL_MS, easing = LinearOutSlowInEasing),
+            )
         }
     }
 

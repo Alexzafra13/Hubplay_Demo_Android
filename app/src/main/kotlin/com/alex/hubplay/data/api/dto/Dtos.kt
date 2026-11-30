@@ -198,6 +198,11 @@ data class MediaStreamDto(
     val channels:                                  Int?    = null,
     val language:                                  String? = null,
     val title:                                     String? = null,
+    /** Solo vídeo: resolución (para la insignia 4K / HD de la ficha). */
+    val width:                                     Int?    = null,
+    val height:                                    Int?    = null,
+    /** Solo audio: "5.1", "7.1"… cuando el servidor lo sabe. */
+    @Json(name = "channel_layout") val channelLayout: String? = null,
 )
 
 @JsonClass(generateAdapter = true)
