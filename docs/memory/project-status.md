@@ -4,11 +4,35 @@
 > sesión (medidas, por qué de cada decisión) está en `archive/`; los
 > últimos volcados son `archive/project-status-detalle-2026-11-28.md` y
 > `archive/project-status-detalle-2026-11-29.md`.
-> Última actualización: **2026-11-29**. Lo de ese día está probado en la
-> Mi TV pero **SIN COMMITEAR** en `main` (working tree): primero commit.
+> Última actualización: **2026-12-09** (solo esta nota; el resto es del
+> 2026-11-29). Lo del 2026-11-29/30 ya está commiteado en `main`
+> (commits "1" y "2", CI verde).
 >
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
+
+## Novedades del servidor (2026-12-09)
+
+El backend (`HubPlay_demo`, `main`) cambió desde la última sesión de la app:
+
+- **Episodios de amigos en "Seguir viendo de tus amigos"**: el servidor ya
+  los devuelve si el cliente manda con el progreso con qué pintarlos.
+  **Falta en la app**: añadir `item` a `PeerProgressRequest`
+  (`data/api/dto/PeerDto.kt`) y rellenarlo en `PeerProgressSink`
+  (`data/PeersRepository.kt`, lo crea `PlayerViewModel` línea ~252):
+  `{library_id, type, title, series_id, series_title, season_number,
+  episode_number}` (todo opcional; lo vacío no pisa lo guardado). Las
+  filas de `GET /me/peers/continue-watching` traen ahora `series_id`,
+  `series_title`, `season_number` y `episode_number`; el póster de un
+  episodio es el de su serie. Contrato en `openapi.yaml` del backend
+  (`./gradlew refreshOpenApiSpec`).
+- Keyframes indexados tras cada escaneo: el primer play de un fichero por
+  remux ya salta por segmentos exactos.
+- Copiar en la web funciona por HTTP; ffmpeg 8.1 (Alpine 3.24) en la
+  imagen Docker, sin probar con vídeo real.
+
+Para trabajar en la nube sin Android Studio ver §2 "Sesión en la nube"
+(hay que instalar el SDK; el contenedor no lo trae).
 
 ## 0. Próxima sesión: instalar por adb y probar
 
@@ -314,10 +338,8 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
 
 ## 6. Pendiente (orden sugerido)
 
--1. **Commitear lo del 2026-11-29** (working tree de `main`; dividir en
-   commits por tema: Inicio, menú, carga, catálogo/colecciones, ficha) y
-   que CI pase (las capturas Robolectric de la ficha y el catálogo
-   cambian).
+-1. ~~Commitear lo del 2026-11-29~~ (hecho 2026-11-30, commits "1" y
+   "2"; CI verde).
    - Hecho después (2026-11-29 noche, probado en la Mi TV): ficha a la
      altura de Jellyfin — "Termina a las HH:MM", eslogan, Guion, idiomas de
      Audio/Subtítulos, "Desde el principio" al reanudar, "Reanudar h:mm:ss";
@@ -357,9 +379,9 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
      dos): película y **serie** de un amigo (temporadas, episodio, reanudar).
    - Ajustes → Dispositivos conectados: cerrar otra sesión.
    - Medir el arranque en frío de una build release (baseline profile).
-1. Episodios de amigos en "Seguir viendo de tus amigos" (backend: cachear
-   hijos o guardar título en `federation_progress`); la web tampoco usa
-   aún el endpoint de hijos.
+1. Episodios de amigos en "Seguir viendo de tus amigos": backend y web
+   hechos (2026-12-09); falta mandar `item` desde la app (ver "Novedades
+   del servidor" arriba).
 2. Retardo de subtítulos (Media3 no lo da: desplazar cues a mano).
 3. ~~Rails del cliente configurables en Ajustes → Inicio~~ (hecho 2026-11-29 en la app: opcionales por perfil guardados en la tele).
 4. Baseline profile generado en el aparato (Macrobenchmark) si el de
