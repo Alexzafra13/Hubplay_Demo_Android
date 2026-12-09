@@ -96,8 +96,8 @@ data class ContinueWatchingEntryDto(
     @Json(name = "series_year")      val seriesYear:    Int?    = null,
     /** Logo de la serie: el hero de un episodio lo pinta en vez del título en texto. */
     @Json(name = "series_logo_url")  val seriesLogoUrl: String? = null,
-    @Json(name = "season_index")     val seasonIndex:   Int?    = null,
-    @Json(name = "episode_index")    val episodeIndex:  Int?    = null,
+    @Json(name = "season_number")    val seasonIndex:   Int?    = null,
+    @Json(name = "episode_number")   val episodeIndex:  Int?    = null,
     @Json(name = "user_data")        val userData:      UserDataDto? = null,
 )
 
