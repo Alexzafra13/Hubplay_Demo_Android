@@ -3,6 +3,7 @@ package com.alex.hubplay.data
 import com.alex.hubplay.data.api.dto.PeerContinueDto
 import com.alex.hubplay.data.api.dto.PeerDto
 import com.alex.hubplay.data.api.dto.PeerItemDto
+import com.alex.hubplay.data.api.dto.PeerProgressItem
 import com.alex.hubplay.data.api.dto.PeerProgressRequest
 import com.alex.hubplay.data.api.dto.PeerStreamSessionDto
 import com.alex.hubplay.data.api.dto.PeerSubtitleDto
@@ -161,5 +162,57 @@ class PeersRepositoryTest {
             PeerProgressRequest(120L * TICKS_PER_SECOND, 3600L * TICKS_PER_SECOND, false),
             PeerProgressRequest(3600L * TICKS_PER_SECOND, 3600L * TICKS_PER_SECOND, true),
         ).inOrder()
+    }
+
+    @Test
+    fun `progress of a friend episode sends its series, season and number`() = runTest {
+        val api = FakePeersApi().apply {
+            children = mapOf(
+                "s1"   to listOf(PeerItemDto(id = "sea1", type = "season", title = "Temporada 1", seasonNumber = 1)),
+                "sea1" to listOf(
+                    PeerItemDto(id = "e2", type = "episode", title = "Piloto", seasonNumber = 1, episodeNumber = 2),
+                ),
+            )
+        }
+        val repo = PeersRepository(api) { server }
+        val series = Content.Shared(
+            id = "s1", title = "Dark", peerId = "p1", peerName = "Pedro", libraryId = "lib1",
+            remoteKind = MediaKind.Series,
+        )
+
+        val season = repo.children(series).single()
+        repo.children(season)
+        repo.progressSink("p1", "e2").write(positionSec = 60, durationSec = 3000, completed = false)
+
+        // Sin `item` el servidor no puede pintar el episodio en "Seguir viendo".
+        assertThat(api.saved.single().item).isEqualTo(
+            PeerProgressItem(
+                libraryId = "lib1", type = "episode", title = "Piloto",
+                seriesId = "s1", seriesTitle = "Dark", seasonNumber = 1, episodeNumber = 2,
+            ),
+        )
+    }
+
+    @Test
+    fun `continue watching keeps the series of a friend episode`() = runTest {
+        val api = FakePeersApi(
+            continueWatching = listOf(
+                PeerContinueDto(
+                    id = "e2", peerId = "p1", peerName = "Pedro", type = "episode", title = "Piloto",
+                    seriesId = "s1", seriesTitle = "Dark", seasonNumber = 1, episodeNumber = 2,
+                ),
+            ),
+        )
+        val repo = PeersRepository(api) { server }
+
+        val item = repo.continueWatching().single()
+
+        assertThat(item.title).isEqualTo("Piloto")
+        assertThat(item.seriesTitle).isEqualTo("Dark")
+        assertThat(item.seasonNumber to item.episodeNumber).isEqualTo(1 to 2)
+        // Reanudar desde el rail vuelve a mandar lo mismo (no pisa el título con la serie).
+        repo.progressSink("p1", "e2").write(positionSec = 90, durationSec = 3000, completed = false)
+        assertThat(api.saved.single().item?.title).isEqualTo("Piloto")
+        assertThat(api.saved.single().item?.seriesId).isEqualTo("s1")
     }
 }

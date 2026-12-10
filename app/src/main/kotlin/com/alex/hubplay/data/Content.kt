@@ -195,6 +195,9 @@ sealed interface Content {
         /** Temporadas y episodios (hijos de una serie de un amigo). */
         val seasonNumber:          Int?         = null,
         val episodeNumber:         Int?         = null,
+        /** Serie a la que pertenece (temporadas y episodios). */
+        val seriesId:              String?      = null,
+        val seriesTitle:           String?      = null,
     ) : Resumable {
         override val kind: MediaKind get() = MediaKind.Shared
 
@@ -266,6 +269,16 @@ enum class MediaKind {
             else      -> Unknown
         }
     }
+
+    /** El valor de `type` que usa el servidor (null en los que no tiene). */
+    val wireName: String?
+        get() = when (this) {
+            Movie   -> "movie"
+            Series  -> "series"
+            Season  -> "season"
+            Episode -> "episode"
+            else    -> null
+        }
 }
 
 /**

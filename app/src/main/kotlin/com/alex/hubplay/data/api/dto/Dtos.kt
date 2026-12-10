@@ -93,6 +93,8 @@ data class ContinueWatchingEntryDto(
     /** Set on episodes — series-level art the home rail prefers. */
     @Json(name = "series_id")        val seriesId:      String? = null,
     @Json(name = "series_title")     val seriesTitle:   String? = null,
+    /** Año propio (películas); en episodios se pinta el de la serie. */
+    val year:                                           Int?    = null,
     @Json(name = "series_year")      val seriesYear:    Int?    = null,
     /** Logo de la serie: el hero de un episodio lo pinta en vez del título en texto. */
     @Json(name = "series_logo_url")  val seriesLogoUrl: String? = null,

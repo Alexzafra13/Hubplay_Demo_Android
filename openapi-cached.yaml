@@ -26,7 +26,7 @@
 #   ✗ Setup wizard (/setup/*). Web-only first-run flow.
 #   ✗ Peer-to-peer endpoints (/peer/*). Server-to-server, authenticated
 #     by Ed25519-signed JWTs from a paired peer's keypair, not by user
-#     sessions. Documented separately in docs/architecture/federation.md.
+#     sessions. Documented separately in docs/reference/federation.md.
 #
 # Drift detection: a Go test (internal/api/openapi_drift_test.go) walks
 # the chi router AST and fails CI if a handler is registered without a
@@ -566,6 +566,186 @@ paths:
                             in_library: { type: boolean }
                             local_id: { type: string }
 
+  /items/{id}/identify/candidates:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: query, in: query, schema: { type: string }, description: 'Search terms; defaults to the item title when omitted.' }
+      - { name: year, in: query, schema: { type: integer }, description: 'Release year filter; defaults to the item year when omitted.' }
+    get:
+      tags: [admin]
+      summary: 'Admin: list TMDb candidates for re-identifying an item'
+      description: |
+        Returns a ranked list of TMDb matches for the item, each with a
+        poster URL so the admin can pick visually. Used by the
+        "Identify" modal in the detail page kebab. Admin-only.
+        Episodes/seasons return 400 — they inherit the match from their
+        parent series. 503 when no metadata provider is configured.
+      responses:
+        "200":
+          description: Candidates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        external_id: { type: string }
+                        provider:    { type: string }
+                        title:       { type: string }
+                        year:        { type: integer }
+                        overview:    { type: string }
+                        poster_url:  { type: string }
+                        score:       { type: number, format: float }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden — admin required }
+        "404": { description: Item not found }
+        "502": { description: Provider error }
+        "503": { description: No metadata provider configured }
+
+  /items/{id}/refresh-metadata:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [admin]
+      summary: 'Admin: re-run TMDb enrichment for a single item'
+      description: |
+        Re-corre el enrich del scanner sobre el item: borra metadata e
+        imágenes previas y vuelve a ejecutar Search→Fetch→apply. Útil
+        cuando el match inicial fue incorrecto (filename con año
+        editorial mal, item escaneado antes de configurar TMDb api_key,
+        etc.). Respeta el lock — locked items devuelven 200 sin
+        tocar nada. Admin-only.
+      responses:
+        "200":
+          description: Refresh disparado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      item_id:   { type: string }
+                      refreshed: { type: boolean }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden — admin required }
+        "404": { description: Item not found }
+        "502": { description: Provider error }
+        "503": { description: No metadata provider configured }
+
+  /items/{id}/metadata:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [admin]
+      summary: 'Admin: manually edit a subset of item metadata fields'
+      description: |
+        Updates only the fields supplied in the body (null/absent fields
+        are left untouched). Locks the item against future automatic
+        refreshes — so a subsequent "Refresh metadata" doesn't overwrite
+        the manual edit. Admin-only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:          { type: string }
+                original_title: { type: string }
+                year:           { type: integer }
+                overview:       { type: string }
+                tagline:        { type: string }
+      responses:
+        "200":
+          description: Metadata updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        "400": { description: Empty patch or invalid body }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden — admin required }
+        "404": { description: Item not found }
+
+  /items/{id}/metadata/lock:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [admin]
+      summary: 'Admin: toggle the metadata lock for an item'
+      description: |
+        Locked items are skipped by the scanner's enrichMetadata and
+        RefreshMetadata flows. Use to "freeze" an item the auto-import
+        got right, or to "release" a previously-locked item so it
+        receives fresh data on the next refresh. Admin-only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locked]
+              properties:
+                locked: { type: boolean }
+      responses:
+        "200": { description: Lock state applied }
+        "400": { description: Invalid body }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden — admin required }
+        "404": { description: Item not found }
+
+  /items/{id}/identify:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [admin]
+      summary: 'Admin: apply a TMDb match to an item (rematch / identify)'
+      description: |
+        Force-applies the metadata of the given external id onto the
+        item. Wipes existing images + metadata first (a manual rematch
+        implies the previous match was wrong), then refetches title,
+        overview, genres, studio, cast and images from the provider.
+        Admin-only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [external_id]
+              properties:
+                provider:    { type: string, enum: [tmdb], default: tmdb }
+                external_id: { type: string }
+      responses:
+        "200":
+          description: Match applied
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      item_id:     { type: string }
+                      provider:    { type: string }
+                      external_id: { type: string }
+        "400": { description: Invalid body or unsupported provider }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden — admin required }
+        "404": { description: Item not found }
+        "502": { description: Provider error }
+        "503": { description: No metadata provider configured }
+
   /items/genres:
     get:
       tags: [browse]
@@ -854,45 +1034,6 @@ paths:
             text/vtt:
               schema: { type: string }
 
-  /stream/{itemId}/subtitles/external:
-    parameters:
-      - { name: itemId, in: path, required: true, schema: { type: string } }
-      - { name: lang, in: query, schema: { type: string }, description: ISO 639 language code }
-    get:
-      tags: [stream]
-      summary: Search external subtitle providers (OpenSubtitles)
-      responses:
-        "200":
-          description: Candidates
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        file_id: { type: string }
-                        language: { type: string }
-                        release: { type: string }
-                        rating: { type: number, format: float }
-
-  /stream/{itemId}/subtitles/external/{fileId}:
-    parameters:
-      - { name: itemId, in: path, required: true, schema: { type: string } }
-      - { name: fileId, in: path, required: true, schema: { type: string } }
-    get:
-      tags: [stream]
-      summary: Download one external subtitle as WebVTT
-      responses:
-        "200":
-          description: WebVTT
-          content:
-            text/vtt:
-              schema: { type: string }
-
   # ─── User data ──────────────────────────────────────────────────────
   /me/continue-watching:
     get:
@@ -911,6 +1052,24 @@ paths:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/ContinueWatchingEntry" }
+
+  /me/continue-watching/{itemId}:
+    parameters:
+      - { name: itemId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [user-data]
+      summary: Drop an item from the Continue Watching rail
+      description: |
+        Hides the item from the rail without lying about completion
+        state: zeroes `position_ticks` while preserving `play_count`,
+        `is_favorite`, and `last_played_at`. Distinct from
+        `/me/progress/{itemId}/played` (which marks completion) and
+        `/me/progress/{itemId}/unplayed` (which nukes the whole row).
+        Idempotent — succeeds even if no `user_data` row exists. Emits
+        a `user.progress.updated` event so other devices refresh.
+      responses:
+        "204":
+          description: Removed (or already absent)
 
   /me/favorites:
     get:
@@ -942,7 +1101,7 @@ paths:
                 properties:
                   data:
                     type: array
-                    items: { $ref: "#/components/schemas/ItemSummary" }
+                    items: { $ref: "#/components/schemas/NextUpEntry" }
 
   /me/progress/{itemId}:
     parameters:
@@ -1281,6 +1440,63 @@ paths:
         "400": { description: PIN format invalid }
         "403": { description: "Caller is not admin, self, or parent of the target" }
 
+  /users/{id}/library-access:
+    get:
+      tags: [users]
+      summary: List the library_ids the user has explicit grants for (admin)
+      description: |
+        Admin-only surface that powers the per-user library matrix in
+        the admin UI. Profile ids are normalised to their parent before
+        the lookup because `library_access` rows always target a
+        top-level account (ADR-014); the response flags this with
+        `is_inherited`. Returns an empty `library_ids` array for users
+        with no grants.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Current grants
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      user_id:      { type: string }
+                      owner_id:     { type: string, description: "Top-level account whose grants apply. Equal to user_id for top-level users." }
+                      library_ids:  { type: array, items: { type: string } }
+                      is_inherited: { type: boolean, description: "True when the target is a profile and the listed grants come from the parent." }
+        "404": { description: User not found }
+    put:
+      tags: [users]
+      summary: Replace the library access grant set for a top-level user (admin)
+      description: |
+        Idempotent transactional diff. Sending `library_ids: []` clears
+        every grant. Sending a profile id is a 400 — grants belong to
+        the parent account (ADR-014). Each entry must reference an
+        existing library; an unknown id returns 404 and nothing is
+        applied.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [library_ids]
+              properties:
+                library_ids:
+                  type: array
+                  items: { type: string }
+                  description: "Full desired grant set. Duplicates are deduplicated."
+      responses:
+        "204": { description: Grant set replaced }
+        "400": { description: "Target is a profile, or library_ids contains an empty value" }
+        "404": { description: User or one of the library_ids does not exist }
+
   /users/{id}/content-rating:
     put:
       tags: [users]
@@ -1466,6 +1682,10 @@ paths:
                         duration_ticks: { type: integer, format: int64 }
                         percentage:     { type: number, format: double }
                         last_played_at: { type: string, format: date-time }
+                        series_id:      { type: string, description: "Solo episodios" }
+                        series_title:   { type: string, description: "Solo episodios" }
+                        season_number:  { type: integer }
+                        episode_number: { type: integer }
 
   /me/peers/{peerID}/items/{itemId}/progress:
     parameters:
@@ -1516,6 +1736,17 @@ paths:
                 position_ticks: { type: integer, format: int64 }
                 duration_ticks: { type: integer, format: int64 }
                 completed:      { type: boolean }
+                item:
+                  type: object
+                  description: "Opcional. Con que pintar el item en Seguir viendo (necesario en episodios)."
+                  properties:
+                    library_id:     { type: string }
+                    type:           { type: string }
+                    title:          { type: string }
+                    series_id:      { type: string }
+                    series_title:   { type: string }
+                    season_number:  { type: integer }
+                    episode_number: { type: integer }
       responses:
         "204":
           description: Progress saved
@@ -1560,6 +1791,41 @@ paths:
                     items: { $ref: "#/components/schemas/PeerItem" }
                   total: { type: integer }
                   from_cache: { type: boolean, description: "true when served from local cache (peer offline or fresh-enough)" }
+
+  /me/peers/{peerID}/items/{itemId}/children:
+    parameters:
+      - { name: peerID, in: path, required: true, schema: { type: string } }
+      - { name: itemId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [federation]
+      summary: Seasons of a shared series, or episodes of a shared season
+      description: |
+        Live call to the peer (no cache). The peer applies the same ACL
+        as the poster route (`can_browse` on the item's library) and
+        answers 404 both for a missing item and for one it does not
+        share. Only seasons and episodes are returned, in season /
+        episode order. A peer that predates this endpoint answers 404,
+        surfaced here as 502.
+      responses:
+        "200":
+          description: Children
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: "#/components/schemas/PeerItem" }
+                      total: { type: integer }
+        "502":
+          description: Peer unreachable, or it does not share / know the item
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   /me/peers/{peerID}/items/{itemId}/poster:
     parameters:
@@ -1887,6 +2153,27 @@ paths:
         "404":
           description: Session expired; reload the manifest to resume
 
+  /channels/{channelId}/hls/viewer:
+    parameters:
+      - { name: channelId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [livetv, stream]
+      summary: Baja explícita del viewer en la sesión de transmux del canal
+      description: |
+        El player registra un id de viewer efímero (query `v` en el
+        manifest); al zapear o cerrar manda esta baja con `keepalive`.
+        Si era el último viewer registrado, la sesión ffmpeg se libera
+        inmediatamente en vez de esperar al idle reap (~30s) — el
+        zapping rápido ya no agota los slots de transmux (PB-28).
+        Best-effort e idempotente: ids no registrados o sin sesión viva
+        son no-op (el idle reap sigue de backstop), así que un DELETE
+        espurio no puede tumbar la sesión de otros viewers.
+      parameters:
+        - { name: v, in: query, required: true, schema: { type: string }, description: "Id efímero del viewer (UUID generado por el player al montar)" }
+      responses:
+        "204":
+          description: Baja procesada (o no-op)
+
   /channels/{channelId}/logo:
     parameters:
       - { name: channelId, in: path, required: true, schema: { type: string } }
@@ -1898,6 +2185,7 @@ paths:
         cache so a strict `img-src 'self'` CSP can stay locked. 404 when
         the upstream is unfetchable; the client should fall back to the
         deterministic initials placeholder shipped in the channel DTO.
+        Resolution cascade: admin upload → admin URL override → M3U `tvg-logo`.
       responses:
         "200":
           description: Logo
@@ -1905,6 +2193,52 @@ paths:
             image/png:  { schema: { type: string, format: binary } }
             image/jpeg: { schema: { type: string, format: binary } }
             image/webp: { schema: { type: string, format: binary } }
+    put:
+      tags: [admin, livetv]
+      summary: 'Admin: set a custom external URL as the channel logo'
+      description: |
+        Replaces the M3U `tvg-logo` for this channel with the supplied
+        URL. Survives the next M3U refresh (override row keyed by
+        `(library_id, stream_url)`). Clears any previously uploaded
+        file from local storage. Admin-only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [logo_url]
+              properties:
+                logo_url: { type: string, format: uri }
+      responses:
+        "200":
+          description: Override saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      channel_id: { type: string }
+                      logo_url:   { type: string }
+        "400": { description: Missing or invalid `logo_url` }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden — admin required }
+        "404": { description: Channel not found }
+    delete:
+      tags: [admin, livetv]
+      summary: 'Admin: clear the channel logo override'
+      description: |
+        Removes the URL or uploaded-file override for this channel.
+        The next GET falls back to the M3U `tvg-logo`. Idempotent —
+        clearing an absent override is a no-op. Admin-only.
+      responses:
+        "204": { description: Override cleared }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden — admin required }
+        "404": { description: Channel not found }
 
   /channels/{channelId}/schedule:
     parameters:
@@ -2364,6 +2698,11 @@ components:
             status: { type: string, enum: [ok] }
             version: { type: string }
             uptime_seconds: { type: integer }
+            # Identificador estable de la instalación (app_settings
+            # `server.instance_id`); la app de TV lo usa para no listar dos
+            # veces un servidor que contesta por dos IPs. Ausente si no se
+            # pudo generar.
+            server_id: { type: string }
 
     AuthTokenEnvelope:
       type: object
@@ -2444,6 +2783,25 @@ components:
             offset: { type: integer }
             limit: { type: integer }
 
+    NextUpEntry:
+      type: object
+      description: |
+        Next episode per followed series. Image paths are present only
+        when the episode / series has that artwork.
+      properties:
+        id:                  { type: string }
+        episode_title:       { type: string }
+        season_number:       { type: integer, nullable: true }
+        episode_number:      { type: integer, nullable: true }
+        duration_ticks:      { type: integer, format: int64 }
+        series_title:        { type: string }
+        series_id:           { type: string }
+        poster_url:          { type: string }
+        backdrop_url:        { type: string }
+        series_poster_url:   { type: string }
+        series_backdrop_url: { type: string }
+        series_logo_url:     { type: string }
+
     ItemSummary:
       type: object
       required: [id, type, title]
@@ -2509,9 +2867,9 @@ components:
             collection:
               type: object
               nullable: true
-              description: "Movie-collection (TMDb saga) the item belongs to, when matched."
+              description: "Movie-collection (TMDb saga) the item belongs to, when matched. Drives the 'Part of: X' affordance on movie detail screens."
               properties:
-                id:   { type: string }
+                id:   { type: string, description: "Canonical id `collection:<tmdb_id>`" }
                 name: { type: string }
 
     Image:
@@ -2675,6 +3033,9 @@ components:
           properties:
             position_seconds: { type: number, format: float }
             updated_at: { type: string, format: date-time }
+            series_id: { type: string, description: "Episodes only" }
+            series_title: { type: string, description: "Episodes only" }
+            series_year: { type: integer, description: "Episodes only: year of the series" }
 
     # ─── Federation ──────────────────────────────────────────────────
     ConnectedPeer:
@@ -2716,6 +3077,9 @@ components:
         year: { type: integer, nullable: true }
         overview: { type: string }
         poster_url: { type: string, nullable: true, description: "Proxied via origin — never the peer's URL directly" }
+        season_number: { type: integer, description: "Seasons and episodes only (children listing)" }
+        episode_number: { type: integer, description: "Episodes only (children listing)" }
+        duration_ticks: { type: integer, format: int64, description: "Episodes only; 100 ns ticks" }
 
     # ─── Live TV ─────────────────────────────────────────────────────
     Channel:

@@ -25,4 +25,18 @@ class ContinueWatchingDtoTest {
         assertEquals(1, entry.seasonIndex)
         assertEquals(3, entry.episodeIndex)
     }
+
+    @Test
+    fun `continuar viendo trae el año de la película y el de la serie`() {
+        // El servidor manda `year` en películas y `series_year` en episodios.
+        val json = """
+            {"data":[
+              {"id":"m1","type":"movie","title":"Dune","year":2021},
+              {"id":"ep1","type":"episode","title":"Piloto","series_year":2017}]}
+        """.trimIndent()
+
+        val (movie, episode) = moshi.adapter(ContinueWatchingResponse::class.java).fromJson(json)!!.data!!
+        assertEquals(2021, movie.year)
+        assertEquals(2017, episode.seriesYear)
+    }
 }
