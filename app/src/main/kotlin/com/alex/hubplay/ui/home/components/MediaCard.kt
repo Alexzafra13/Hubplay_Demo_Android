@@ -197,8 +197,12 @@ fun MediaCard(
 
         if (showCaption) {
             CardCaption(
-                title = item.title,
-                code = (item as? Content.Episode)?.let { episodeCode(it) },
+                title = item.displayTitle,
+                code = when (item) {
+                    is Content.Episode -> episodeCode(item)
+                    is Content.Shared  -> sharedEpisodeCode(item)
+                    else               -> null
+                },
                 focused = focused,
             )
         }

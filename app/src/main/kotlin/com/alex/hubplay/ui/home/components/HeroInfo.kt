@@ -271,7 +271,7 @@ private fun HeroTitle(item: Content) {
         )
     } else {
         Text(
-            text = item.title,
+            text = item.displayTitle,
             style = MaterialTheme.typography.displayLarge,
             color = Color.White,
             fontWeight = FontWeight.Bold,
@@ -292,7 +292,11 @@ private fun HeroMetaRow(item: Content) {
 
         // Episodio: el título del hero es la serie; sin esta línea no se
         // sabía qué capítulo iba a reproducir "Reproducir".
-        (item as? Content.Episode)?.let { episodeLine(it) }?.let { line ->
+        when (item) {
+            is Content.Episode -> episodeLine(item)
+            is Content.Shared  -> sharedEpisodeLine(item)
+            else               -> null
+        }?.let { line ->
             parts.add {
                 Text(
                     text = line,

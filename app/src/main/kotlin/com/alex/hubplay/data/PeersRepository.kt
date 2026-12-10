@@ -6,6 +6,7 @@ import com.alex.hubplay.data.api.dto.MediaStreamDto
 import com.alex.hubplay.data.api.dto.PeerContinueDto
 import com.alex.hubplay.data.api.dto.PeerItemDto
 import com.alex.hubplay.data.api.dto.PeerLibraryDto
+import com.alex.hubplay.data.api.dto.PeerProgressItem
 import com.alex.hubplay.data.api.dto.PeerProgressRequest
 
 /**
@@ -63,9 +64,15 @@ class PeersRepository(
      */
     suspend fun children(parent: Content.Shared): List<Content.Shared> {
         val server = serverUrl()
+        // El amigo no dice de qué serie es cada hijo: se hereda del padre
+        // (hace falta al guardar el progreso de un episodio).
+        val fromSeries = parent.remoteKind == MediaKind.Series
+        val seriesId = if (fromSeries) parent.id else parent.seriesId
+        val seriesTitle = if (fromSeries) parent.title else parent.seriesTitle
         return remember(
             api.children(parent.peerId, parent.id).data?.items.orEmpty().map {
                 it.toShared(server, peerId = parent.peerId, peerName = parent.peerName, libraryId = parent.libraryId)
+                    .copy(seriesId = seriesId, seriesTitle = seriesTitle)
             },
         )
     }
@@ -147,7 +154,8 @@ class PeersRepository(
     }
 
     /** Guardado de progreso para el [ProgressReporter] del reproductor. */
-    fun progressSink(peerId: String, itemId: String): ProgressSink = PeerProgressSink(api, peerId, itemId)
+    fun progressSink(peerId: String, itemId: String): ProgressSink =
+        PeerProgressSink(api, peerId, itemId, cached(peerId, itemId)?.progressItem())
 
     // ─── DTO → dominio ───────────────────────────────────────────────────────
 
@@ -201,6 +209,10 @@ class PeersRepository(
             peerName     = peerName.orEmpty(),
             libraryId    = libraryId,
             remoteKind   = MediaKind.from(type),
+            seriesId      = seriesId?.takeIf { it.isNotBlank() },
+            seriesTitle   = seriesTitle?.takeIf { it.isNotBlank() },
+            seasonNumber  = seasonNumber,
+            episodeNumber = episodeNumber,
         )
     }
 
@@ -236,6 +248,7 @@ private class PeerProgressSink(
     private val api:    PeersApi,
     private val peerId: String,
     private val itemId: String,
+    private val item:   PeerProgressItem?,
 ) : ProgressSink {
     override val label: String get() = "$peerId:$itemId"
 
@@ -247,6 +260,7 @@ private class PeerProgressSink(
                 positionTicks = positionSec * TICKS_PER_SECOND,
                 durationTicks = durationSec * TICKS_PER_SECOND,
                 completed     = completed,
+                item          = item,
             ),
         )
     }
@@ -254,6 +268,17 @@ private class PeerProgressSink(
     /** No hay "visto" para items de amigos: se guarda completado al final. */
     override suspend fun markPlayed(durationSec: Long) = write(durationSec, durationSec, completed = true)
 }
+
+/** Lo que el servidor guarda con el progreso para pintar el item en "Seguir viendo". */
+private fun Content.Shared.progressItem() = PeerProgressItem(
+    libraryId     = libraryId,
+    type          = remoteKind.wireName,
+    title         = title.ifBlank { null },
+    seriesId      = seriesId,
+    seriesTitle   = seriesTitle,
+    seasonNumber  = seasonNumber,
+    episodeNumber = episodeNumber,
+)
 
 /** Biblioteca que un amigo comparte con nuestro servidor. */
 @Immutable

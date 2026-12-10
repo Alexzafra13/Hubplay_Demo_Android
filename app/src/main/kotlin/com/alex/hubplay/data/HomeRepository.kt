@@ -492,7 +492,7 @@ class HomeRepositoryImpl(
                 posterUrl    = absolutize(posterUrl, server),
                 backdropUrl  = absolutize(thumbUrl ?: backdropUrl ?: posterUrl, server, IMG_W_BACKDROP),
                 logoUrl      = absolutize(logoUrl, server),
-                year         = seriesYear,
+                year         = year,
                 progressPct  = progress,
                 resumePosSec = resumeSec,
                 durationSec  = totalSec,

@@ -137,9 +137,9 @@ candente para la siguiente sesión:
    Macrobenchmark sigue pendiente (necesita device real).
 7. **Desplegar el backend y probar en la TV todo lo de 2026-11-26..28**
    — guía paso a paso en project-status §0.
-8. **Commitear el pulido de TV del 2026-11-29** (probado en la Mi TV, sin
-   commitear en el working tree): Inicio, menú lateral, carga del
-   reproductor, catálogo con paso rápido por letras, Colecciones y ficha
-   "Cine". Detalle en `docs/memory/archive/project-status-detalle-2026-11-29.md`.
+8. ~~**Commitear el pulido de TV del 2026-11-29**~~ — HECHO (commits
+   "1" y "2" en `main`).
+9. **Fusionar `claude/awesome-volta-6g6jws`** (2026-12-10: episodios de
+   amigos en "Seguir viendo", año en las tarjetas). Ver project-status.
 
 Descartados explícitamente: MediaSession (Android Auto), Cast.

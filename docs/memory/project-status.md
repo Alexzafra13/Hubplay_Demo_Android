@@ -4,8 +4,8 @@
 > sesión (medidas, por qué de cada decisión) está en `archive/`; los
 > últimos volcados son `archive/project-status-detalle-2026-11-28.md` y
 > `archive/project-status-detalle-2026-11-29.md`.
-> Última actualización: **2026-12-09** (solo esta nota; el resto es del
-> 2026-11-29). Lo del 2026-11-29/30 ya está commiteado en `main`
+> Última actualización: **2026-12-10** (revisión con el servidor; el resto
+> es del 2026-11-29). Lo del 2026-11-29/30 ya está commiteado en `main`
 > (commits "1" y "2", CI verde).
 >
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
@@ -15,17 +15,15 @@
 
 El backend (`HubPlay_demo`, `main`) cambió desde la última sesión de la app:
 
-- **Episodios de amigos en "Seguir viendo de tus amigos"**: el servidor ya
-  los devuelve si el cliente manda con el progreso con qué pintarlos.
-  **Falta en la app**: añadir `item` a `PeerProgressRequest`
-  (`data/api/dto/PeerDto.kt`) y rellenarlo en `PeerProgressSink`
-  (`data/PeersRepository.kt`, lo crea `PlayerViewModel` línea ~252):
-  `{library_id, type, title, series_id, series_title, season_number,
-  episode_number}` (todo opcional; lo vacío no pisa lo guardado). Las
-  filas de `GET /me/peers/continue-watching` traen ahora `series_id`,
-  `series_title`, `season_number` y `episode_number`; el póster de un
-  episodio es el de su serie. Contrato en `openapi.yaml` del backend
-  (`./gradlew refreshOpenApiSpec`).
+- **Episodios de amigos en "Seguir viendo de tus amigos"**: HECHO el
+  2026-12-10 en la rama `claude/awesome-volta-6g6jws` (falta fusionar en
+  `main`, después de la del backend). La app manda `item` al guardar el
+  progreso de un amigo (`PeerProgressSink`; serie heredada en
+  `PeersRepository.children`) y pinta esos episodios con la serie de
+  título y "T1 · E2" (`EpisodeLabel.kt`). "Seguir viendo" propio lee ya
+  el año (`year` en películas, `series_year` en episodios).
+  `openapi-cached.yaml` actualizado: el del backend tenía 11 errores de
+  estructura que rompían `openApiGenerate`; arreglado allí con un test.
 - Keyframes indexados tras cada escaneo: el primer play de un fichero por
   remux ya salta por segmentos exactos.
 - Copiar en la web funciona por HTTP; ffmpeg 8.1 (Alpine 3.24) en la
@@ -116,7 +114,7 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   subtítulos y calidad; dispositivos conectados; rails Porque viste X,
   Recomendados, Colecciones y Canales favoritos; guía completa en rejilla;
   panel de episodios arreglado; baseline profile. Detalle en los archivos.
-- **Probado en la Mi TV y sin commitear** (2026-11-29): Inicio sin botones
+- **Probado en la Mi TV y ya en `main`** (2026-11-29, commits "1" y "2"): Inicio sin botones
   en el hero, rails en orden fijo y opcionales por perfil, último rail
   abajo con fundido del de arriba, rails que deslizan y tarjetas con foco
   suave; menú lateral más fluido y → vuelve al rail donde estabas; carga
@@ -170,7 +168,8 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
 - **Sesión en la nube (sin Android Studio)**: SDK con
   `commandlinetools-linux-*` → `sdkmanager "platforms;android-35"
   "build-tools;35.0.0"` y `local.properties` con `sdk.dir`; Gradle 8.14
-  sirve. Maven Central da 429: init script en `~/.gradle/init.d/` que
+  sirve (8.10.2 también: zip de services.gradle.org; probado 2026-12-10,
+  `detekt + testDebugUnitTest + assembleDebug` y capturas en verde). Maven Central da 429: init script en `~/.gradle/init.d/` que
   cambia `repo.maven.apache.org` por
   `https://maven-central.storage-download.googleapis.com/maven2/`, y
   `ROBOLECTRIC_REPO_URL` con esa misma URL para las capturas.

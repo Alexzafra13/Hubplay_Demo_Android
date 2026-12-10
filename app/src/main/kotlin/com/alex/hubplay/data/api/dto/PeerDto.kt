@@ -6,10 +6,9 @@ import com.squareup.moshi.JsonClass
 // ─── Federación: lo que comparten servidores amigos (`/me/peers/…`) ──────────
 //
 // Forma verificada contra `internal/api/handlers/me/me_peers.go`,
-// `me_peer_stream.go` y `me_peer_progress.go` del backend. El servidor solo
-// comparte items de primer nivel (películas y series, `parent_id IS NULL`):
-// los episodios de una serie compartida no viajan, así que una serie de un
-// amigo se puede ver en la ficha pero no reproducir.
+// `me_peer_stream.go` y `me_peer_progress.go` del backend. Los listados dan
+// items de primer nivel (películas y series); temporadas y episodios se piden
+// con `/me/peers/{peer}/items/{id}/children`.
 
 /** `GET /me/peers` — servidores emparejados (solo los `paired`). */
 @JsonClass(generateAdapter = true)
@@ -92,6 +91,11 @@ data class PeerContinueDto(
     @Json(name = "position_ticks") val positionTicks: Long = 0L,
     @Json(name = "duration_ticks") val durationTicks: Long = 0L,
     val percentage: Double = 0.0,
+    /** Solo episodios (los rellena el cliente al guardar el progreso). */
+    @Json(name = "series_id")      val seriesId:      String? = null,
+    @Json(name = "series_title")   val seriesTitle:   String? = null,
+    @Json(name = "season_number")  val seasonNumber:  Int?    = null,
+    @Json(name = "episode_number") val episodeNumber: Int?    = null,
 )
 
 @JsonClass(generateAdapter = true)
@@ -127,6 +131,24 @@ data class PeerProgressRequest(
     @Json(name = "position_ticks") val positionTicks: Long,
     @Json(name = "duration_ticks") val durationTicks: Long,
     val completed:                                    Boolean? = null,
+    /** Con qué pintar el item en "Seguir viendo de tus amigos" (episodios sobre todo). */
+    val item:                                         PeerProgressItem? = null,
+)
+
+/**
+ * Datos del item en el progreso. Los episodios no están en la caché del
+ * catálogo del servidor: sin esto no salen en "Seguir viendo". Lo que va
+ * a null no se manda y el servidor conserva lo que tenía.
+ */
+@JsonClass(generateAdapter = true)
+data class PeerProgressItem(
+    @Json(name = "library_id")     val libraryId:     String? = null,
+    val type:                                         String? = null,
+    val title:                                        String? = null,
+    @Json(name = "series_id")      val seriesId:      String? = null,
+    @Json(name = "series_title")   val seriesTitle:   String? = null,
+    @Json(name = "season_number")  val seasonNumber:  Int?    = null,
+    @Json(name = "episode_number") val episodeNumber: Int?    = null,
 )
 
 /**
