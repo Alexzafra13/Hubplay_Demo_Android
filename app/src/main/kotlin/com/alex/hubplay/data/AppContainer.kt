@@ -240,13 +240,30 @@ class AppContainer(context: Context) {
     val peersRepository: PeersRepository =
         PeersRepository(retrofit.create(com.alex.hubplay.data.api.PeersApi::class.java), tokenStore)
 
-    /** Dependencias del reproductor (VOD, directo y items de amigos). */
+    /**
+     * Lo online (add-ons Stremio del servidor). `/addons/play` de un
+     * torrent tarda hasta ~50 s en contestar (metadatos, primeras piezas y
+     * análisis): va por un cliente con 70 s de lectura.
+     */
+    val onlineRepository: OnlineRepository by lazy {
+        val playClient = mainOkHttp.newBuilder().readTimeout(ONLINE_PLAY_TIMEOUT_SEC, TimeUnit.SECONDS).build()
+        val playRetrofit = retrofit.newBuilder().callFactory { request -> playClient.newCall(request) }.build()
+        OnlineRepository(
+            api       = retrofit.create(com.alex.hubplay.data.api.OnlineApi::class.java),
+            playApi   = playRetrofit.create(com.alex.hubplay.data.api.OnlineApi::class.java),
+            moshi     = moshi,
+            serverUrl = { tokenStore.snapshot().serverUrl?.trimEnd('/').orEmpty() },
+        )
+    }
+
+    /** Dependencias del reproductor (VOD, directo, items de amigos y online). */
     val playerDeps: com.alex.hubplay.ui.player.PlayerDeps by lazy {
         com.alex.hubplay.ui.player.PlayerDeps(
             api             = hubplayApi,
             liveTvRepo      = liveTvRepository,
             sessions        = streamSessions,
             peers           = peersRepository,
+            online          = onlineRepository,
             backgroundScope = appScope,
         )
     }
@@ -335,5 +352,6 @@ class AppContainer(context: Context) {
          * and let BaseUrlInterceptor rewrite at request time.
          */
         private const val PLACEHOLDER_BASE_URL = "http://server.placeholder/api/v1/"
+        private const val ONLINE_PLAY_TIMEOUT_SEC = 70L
     }
 }

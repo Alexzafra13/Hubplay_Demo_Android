@@ -175,15 +175,7 @@ fun HubplayNavGraph(
         // singleTop + restoreState so jumping back to a tab keeps its
         // scroll position and pulls don't pile up in the back stack.
         val navigateToTab: (Tab) -> Unit = { tab ->
-            val target = when (tab) {
-                Tab.Home        -> Route.Home.path
-                Tab.Movies      -> Route.Movies.path
-                Tab.Collections -> Route.Collections.path
-                Tab.Shared      -> Route.Shared.path
-                Tab.Series      -> Route.SeriesList.path
-                Tab.LiveTv      -> Route.LiveTv.path
-                Tab.Search      -> Route.Search.path
-            }
+            val target = tab.routePath
             navController.navigate(target) {
                 popUpTo(Route.Home.path) {
                     saveState = true
@@ -559,6 +551,11 @@ fun HubplayNavGraph(
         }
 
         // ── Collections grid ─────────────────────────────────────────
+        // ── Explorar y lo online (add-ons del servidor) ─────────────
+        onlineRoutes(
+            nav = OnlineNav(navController, container, authState, navigateToTab, openSettings, shell),
+        )
+
         composable(Route.Collections.path) {
             val vm = viewModel<CollectionsViewModel>(
                 factory = CollectionsViewModel.factory(container.homeRepository),
@@ -680,7 +677,7 @@ fun HubplayNavGraph(
 }
 
 /** Los ids de amigo viajan URL-encoded en la ruta (pueden traer `:` o `/`). */
-private fun decodeArg(raw: String?): String? = raw?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+internal fun decodeArg(raw: String?): String? = raw?.let { java.net.URLDecoder.decode(it, "UTF-8") }
 
 private fun sharedTargetOf(args: android.os.Bundle?): SharedTarget? {
     val peerId = decodeArg(args?.getString(Route.SharedDetail.ARG_PEER_ID)) ?: return null
@@ -708,8 +705,21 @@ private val SettingsTarget.route: Route
     }
 
 /** Ficha de un item según su tipo: serie, saga (colección) o película/episodio. */
-private fun itemRoute(itemId: String, kind: MediaKind, trailerResumeSec: Long = 0L): String = when (kind) {
+internal fun itemRoute(itemId: String, kind: MediaKind, trailerResumeSec: Long = 0L): String = when (kind) {
     MediaKind.Series     -> Route.Series.route(itemId)
     MediaKind.Collection -> Route.CollectionDetail.route(itemId)
     else                 -> Route.Detail.route(itemId, trailerResumeSec)
 }
+
+/** Ruta de cada destino del menú lateral. */
+private val Tab.routePath: String
+    get() = when (this) {
+        Tab.Home        -> Route.Home.path
+        Tab.Movies      -> Route.Movies.path
+        Tab.Collections -> Route.Collections.path
+        Tab.Shared      -> Route.Shared.path
+        Tab.Explore     -> Route.Explore.path
+        Tab.Series      -> Route.SeriesList.path
+        Tab.LiveTv      -> Route.LiveTv.path
+        Tab.Search      -> Route.Search.path
+    }

@@ -24,6 +24,26 @@ sealed class Route(val path: String) {
     data object Devices : Route("devices")
     data object Collections : Route("collections")
     data object Shared : Route("shared")
+    data object Explore : Route("explore")
+
+    /** Ficha de un título online (`movie`/`series` + id del add-on: "tt0133093", "tmdb:603"). */
+    data object OnlineDetail : Route("online/{type}/{onlineId}") {
+        const val ARG_TYPE = "type"
+        const val ARG_ID   = "onlineId"
+        fun route(type: String, id: String): String = "online/${enc(type)}/${enc(id)}"
+    }
+
+    /** "Ver todo" de una lista de una fuente. */
+    data object OnlineList : Route("online-list/{listKey}") {
+        const val ARG_KEY = "listKey"
+        fun route(listKey: String): String = "online-list/${enc(listKey)}"
+    }
+
+    /** Reproductor de un título online; la petición se deja en memoria ([com.alex.hubplay.data.OnlineRepository.stage]). */
+    data object OnlinePlayer : Route("online-player/{token}") {
+        const val ARG_TOKEN = "token"
+        fun route(token: String): String = "online-player/${enc(token)}"
+    }
 
     /** Ficha de un item que comparte un servidor amigo (federación). */
     data object SharedDetail : Route("shared/{peerId}/{itemId}?library={libraryId}") {

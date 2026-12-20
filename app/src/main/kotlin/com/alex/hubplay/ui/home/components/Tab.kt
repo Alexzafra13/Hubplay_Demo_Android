@@ -2,6 +2,7 @@ package com.alex.hubplay.ui.home.components
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
@@ -27,6 +28,9 @@ enum class Tab(@StringRes val labelRes: Int, val icon: ImageVector) {
     Movies(R.string.nav_tab_movies, Icons.Default.Movie),
     Series(R.string.nav_tab_series, Icons.Default.VideoLibrary),
     Collections(R.string.nav_tab_collections, Icons.Outlined.CollectionsBookmark),
+
+    /** Online: catálogos de los add-ons del servidor (Descubrir en la web). */
+    Explore(R.string.nav_tab_explore, Icons.Default.Explore),
 
     /** Federación: solo se ve con algún servidor amigo emparejado. */
     Shared(R.string.nav_tab_shared, Icons.Default.People),

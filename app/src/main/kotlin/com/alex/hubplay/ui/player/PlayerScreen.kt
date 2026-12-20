@@ -40,6 +40,7 @@ import com.alex.hubplay.R
 import com.alex.hubplay.data.AuthState
 import com.alex.hubplay.data.withImageWidth
 import com.alex.hubplay.player.HubplayPlayer
+import com.alex.hubplay.player.PlayerState
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import java.time.Instant
@@ -129,7 +130,7 @@ fun PlayerScreen(
             // Capture the final position BEFORE releasing the player —
             // exoPlayer.currentPosition returns 0 after release().
             val finalPos = player.exoPlayer.currentPosition
-            viewModel.onPlaybackDispose(finalPos)
+            viewModel.onPlaybackDispose(finalPos, player.exoPlayer.duration.coerceAtLeast(0L))
             player.release()
         }
     }
@@ -143,6 +144,7 @@ fun PlayerScreen(
     // Fallo del stream: el directo avisa al servidor (salud del canal) una
     // vez por canal; el mensaje y "OK para reintentar" valen para los dos.
     ReportLiveFailure(playerState, isLive, ui.liveChannel?.id, viewModel::reportLiveFailure)
+    OnlineFailover(viewModel, player, playerState)
 
     Box(
         modifier         = Modifier
@@ -298,8 +300,11 @@ fun PlayerScreen(
             }
         }
 
+        OnlineStatusNote(note = ui.statusNote, error = ui.error, modifier = Modifier.align(Alignment.BottomCenter))
+
         PlaybackErrorMessage(
-            playerError = playerState.error,
+            // Online, un fallo pasa solo a la siguiente fuente: sin el aviso de "OK reintenta".
+            playerError = onlineAwareError(playerState.error, viewModel.isOnline),
             screenError = ui.error,
             isLive      = isLive,
             modifier    = Modifier.align(Alignment.Center),
@@ -523,6 +528,39 @@ private fun PlaybackErrorMessage(
             modifier  = Modifier.padding(top = 6.dp),
         )
     }
+}
+
+/**
+ * Online: si ExoPlayer no puede con la fuente, el ViewModel pasa a la
+ * siguiente desde el punto por el que iba; al arrancar, quita el aviso.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun OnlineFailover(viewModel: PlayerViewModel, player: HubplayPlayer, state: PlayerState) {
+    if (!viewModel.isOnline) return
+    LaunchedEffect(state.error) {
+        if (state.error != null) viewModel.onOnlinePlayerError(player.exoPlayer.currentPosition)
+    }
+    LaunchedEffect(state.isPlaying) {
+        if (state.isPlaying) viewModel.onOnlinePlaybackStarted()
+    }
+}
+
+private fun onlineAwareError(error: String?, online: Boolean): String? = if (online) null else error
+
+@Composable
+private fun OnlineStatusNote(note: String?, error: String?, modifier: Modifier = Modifier) {
+    if (note == null || error != null) return
+    Text(
+        text      = note,
+        style     = MaterialTheme.typography.bodyMedium,
+        color     = Color.White,
+        textAlign = TextAlign.Center,
+        modifier  = modifier
+            .padding(bottom = 48.dp)
+            .background(Color.Black.copy(alpha = ERROR_SCRIM_ALPHA), RoundedCornerShape(12.dp))
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+    )
 }
 
 /** En directo, avisa al servidor del fallo del canal en curso (una vez por canal). */

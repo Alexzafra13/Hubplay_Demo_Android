@@ -356,4 +356,37 @@
         <item quantity="one">%d película</item>
         <item quantity="other">%d películas</item>
     </plurals>
+
+    <!-- Explorar / online (add-ons del servidor) -->
+    <string name="nav_tab_explore">Explorar</string>
+    <string name="explore_title">Explorar</string>
+    <string name="explore_subtitle">Películas y series de las fuentes online del servidor</string>
+    <string name="explore_search_placeholder">Buscar películas y series…</string>
+    <string name="explore_continue">Seguir viendo</string>
+    <string name="explore_rail_trending">Tendencias</string>
+    <string name="explore_rail_new">Nuevos</string>
+    <string name="explore_rail_top">Lo más visto</string>
+    <string name="explore_results">Resultados para «%1$s»</string>
+    <string name="explore_no_results">Ningún catálogo tiene ese título. Prueba con otro.</string>
+    <string name="explore_empty">No hay fuentes online en este servidor, o este perfil no puede verlas.</string>
+    <string name="explore_error">Los catálogos no responden. Prueba en un rato.</string>
+    <string name="explore_see_all">Ver todo</string>
+    <string name="explore_list_loading">Cargando…</string>
+    <string name="explore_list_empty">Esta lista no tiene nada que ver ahora mismo.</string>
+    <string name="online_badge_local">En tu biblioteca</string>
+    <string name="online_badge_other_lang">Otro idioma</string>
+    <string name="online_not_found">No se encontró este título en las fuentes.</string>
+    <string name="online_movie">Película</string>
+    <string name="online_series">Serie</string>
+    <string name="online_section">ONLINE</string>
+    <string name="online_play">Reproducir</string>
+    <string name="online_resume">Seguir %1$s</string>
+    <string name="online_from_start">Desde el principio</string>
+    <string name="online_open_local">Ver en tu biblioteca</string>
+    <string name="online_episodes">Episodios</string>
+    <string name="online_play_episode">Reproducir %1$s</string>
+    <string name="online_no_episodes">Sin episodios</string>
+    <string name="online_season">Temporada %1$d</string>
+    <string name="online_specials">Especiales</string>
+    <string name="online_other_lang_note">Solo hay fuentes en otro idioma</string>
 </resources>

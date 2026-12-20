@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.alex.hubplay.data.EpgProgram
 import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.data.LiveTvRepository
+import com.alex.hubplay.data.OnlineRepository
 import com.alex.hubplay.data.PeersRepository
 import com.alex.hubplay.data.ProgressReporter
 import com.alex.hubplay.data.StreamSessions
@@ -86,6 +87,12 @@ class PlayerViewModel(
      */
     private val liveChromeJobs = mutableListOf<Job>()
 
+    /** Título online (add-ons del servidor): fuentes, salto entre ellas y progreso. */
+    private var online: OnlinePlayback? = null
+
+    /** Paso a otra fuente tras un fallo de ExoPlayer (uno a la vez). */
+    private var failoverJob: Job? = null
+
     /** Carga del manifiesto de miniaturas del item en curso (se cancela al cambiar de item). */
     private var trickplayJob: Job? = null
 
@@ -115,7 +122,9 @@ class PlayerViewModel(
     init {
         viewModelScope.launch {
             val peerId = request.peerId
+            val onlineToken = request.onlineToken
             when {
+                onlineToken != null -> resolveOnline(onlineToken)
                 peerId != null -> resolvePeer(peerId, request.itemId, request.resumePosSec)
                 // La navegación ya sabe que es un canal: directo al stream,
                 // sin las dos peticiones (`/items` + `/info`) que daban 404.
@@ -130,8 +139,80 @@ class PlayerViewModel(
         // el mismo canal se une antes y el servidor no corta la sesión.
         currentLiveChannelId?.let { deps.sessions.leaveChannel(it, viewerId, StreamSessions.LEAVE_GRACE_MS) }
         val state = _ui.value
-        if (state.mode == PlayerMode.Vod && request.peerId == null) deps.sessions.stopVod(state.itemId)
+        if (state.mode == PlayerMode.Vod && request.peerId == null && online == null) deps.sessions.stopVod(state.itemId)
+        online?.stopSession()
     }
+
+    /**
+     * Título online: el reproductor prueba las fuentes de los add-ons hasta
+     * que una arranca ([OnlinePlayback]). Sin subtítulos aparte, trickplay
+     * ni capítulos (las fuentes no los dan); el progreso va a
+     * `/me/online/progress`.
+     */
+    private suspend fun resolveOnline(token: String) {
+        val req = deps.online.staged(token)
+        if (req == null) {
+            _ui.update { it.copy(error = "No se pudo abrir este título. Vuelve a la ficha e inténtalo de nuevo.") }
+            return
+        }
+        _ui.update {
+            it.copy(
+                title       = req.target.title,
+                subtitle    = req.subtitle,
+                backdropUrl = req.backdropUrl,
+                mode        = PlayerMode.Unknown,
+            )
+        }
+        val playback = OnlinePlayback(deps.online, req, deps.backgroundScope)
+        online = playback
+        progressReporter = ProgressReporter(playback.sink, deps.backgroundScope)
+        applyOnline(playback.start(::onTryingSource))
+    }
+
+    private fun onTryingSource(index: Int, total: Int) {
+        val note = if (index == 0) "Buscando una fuente…" else "Probando otra fuente (${index + 1} de $total)…"
+        _ui.update { it.copy(statusNote = note) }
+    }
+
+    private fun applyOnline(outcome: OnlinePlayback.Outcome) {
+        when (outcome) {
+            is OnlinePlayback.Outcome.Play -> _ui.update {
+                it.copy(
+                    mode         = PlayerMode.Vod,
+                    startParams  = outcome.params,
+                    streamMethod = if (outcome.params.isHls) "online · hls" else "online · direct",
+                    statusNote   = if (outcome.otherLanguage) "Sin fuentes en tu idioma: puede sonar en otro." else null,
+                    error        = null,
+                )
+            }
+            is OnlinePlayback.Outcome.Exhausted -> _ui.update {
+                it.copy(
+                    statusNote = null,
+                    error      = if (outcome.nothingFound) {
+                        "Ninguna fuente tiene este título ahora mismo."
+                    } else {
+                        "Ninguna fuente ha funcionado. Prueba dentro de un rato."
+                    },
+                )
+            }
+        }
+    }
+
+    /** ExoPlayer no pudo con la fuente online en curso: la siguiente, desde donde iba. */
+    fun onOnlinePlayerError(positionMs: Long) {
+        val playback = online ?: return
+        if (failoverJob?.isActive == true) return
+        failoverJob = viewModelScope.launch {
+            applyOnline(playback.failover(positionMs / MS_PER_SECOND, ::onTryingSource))
+        }
+    }
+
+    /** La fuente que suena ya arrancó: fuera el aviso de "probando". */
+    fun onOnlinePlaybackStarted() {
+        if (online != null && _ui.value.statusNote?.endsWith("…") == true) _ui.update { it.copy(statusNote = null) }
+    }
+
+    val isOnline: Boolean get() = request.onlineToken != null
 
     private suspend fun resolve(targetItemId: String, resumeSec: Long) {
         val capabilities = withContext(Dispatchers.Default) { ClientCapabilities.probe() }
@@ -389,10 +470,22 @@ class PlayerViewModel(
     fun onPlaybackTick(positionMs: Long, durationMs: Long, isPlaying: Boolean) {
         val reporter = progressReporter ?: return
         reporter.reportPosition(
-            positionSec = positionMs / 1000L,
-            durationSec = (durationMs / 1000L).coerceAtLeast(0L),
+            positionSec = onlinePosition(positionMs),
+            durationSec = onlineDuration(durationMs),
             isPlaying   = isPlaying,
         )
+    }
+
+    /** Posición en tiempo de película (con remux online, ExoPlayer empieza en el salto). */
+    private fun onlinePosition(positionMs: Long): Long = positionMs / MS_PER_SECOND + (online?.offsetSec ?: 0L)
+
+    private fun onlineDuration(durationMs: Long): Long {
+        val known = online?.knownDurationSec ?: 0L
+        return when {
+            known > 0       -> known
+            durationMs <= 0 -> 0L
+            else            -> durationMs / MS_PER_SECOND + (online?.offsetSec ?: 0L)
+        }
     }
 
     /**
@@ -400,8 +493,11 @@ class PlayerViewModel(
      * DisposableEffect so backing out of the player still persists the
      * latest position to /me/progress.
      */
-    fun onPlaybackDispose(positionMs: Long) {
-        progressReporter?.flush(positionSec = positionMs / 1000L, completed = false)
+    fun onPlaybackDispose(positionMs: Long, durationMs: Long = 0L) {
+        val position = onlinePosition(positionMs)
+        // Episodio online acabado: "Seguir viendo" pasa al siguiente.
+        if (online?.saveNextIfFinished(position, onlineDuration(durationMs)) == true) return
+        progressReporter?.flush(positionSec = position, completed = false)
     }
 
     /** Canales cuyo fallo ya se avisó al servidor (uno por canal y reproductor). */
@@ -640,6 +736,7 @@ class PlayerViewModel(
         private const val TRICKPLAY_ATTEMPTS = 10
         private const val TRICKPLAY_RETRY_MS = 10_000L
         private const val HTTP_UNAVAILABLE = 503
+        private const val MS_PER_SECOND = 1_000L
         private const val FAILURE_DETAILS_MAX = 200
 
         fun factory(deps: PlayerDeps, request: PlayerRequest) =
@@ -660,6 +757,8 @@ data class PlayerRequest(
     val live:         Boolean = false,
     /** Item de un servidor amigo (federación); null = nuestro catálogo. */
     val peerId:       String? = null,
+    /** Título online ([OnlineRepository.stage]); null = no es online. */
+    val onlineToken:  String? = null,
 )
 
 /** Dependencias del reproductor (DI manual desde [com.alex.hubplay.data.AppContainer]). */
@@ -668,6 +767,7 @@ class PlayerDeps(
     val liveTvRepo:      LiveTvRepository,
     val sessions:        StreamSessions,
     val peers:           PeersRepository,
+    val online:          OnlineRepository,
     /** Scope de la app: el guardado final de progreso sobrevive al ViewModel. */
     val backgroundScope: CoroutineScope,
 )
@@ -706,6 +806,8 @@ data class PlayerUiState(
     val streamMethod:    String? = null,
     /** Miniaturas para la barra al avanzar/retroceder; null = sin ellas. */
     val trickplay:       TrickplayInfo? = null,
+    /** Aviso pasajero del reproductor online ("Probando otra fuente…"). */
+    val statusNote:      String? = null,
     // ── Live-mode extras ─────────────────────────────────────────────────
     val liveChannel:     LiveChannel? = null,
     /** Every channel in the library the current live channel belongs to. */

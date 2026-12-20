@@ -356,4 +356,37 @@
         <item quantity="one">%d movie</item>
         <item quantity="other">%d movies</item>
     </plurals>
+
+    <!-- Explorar / online (add-ons del servidor) -->
+    <string name="nav_tab_explore">Explore</string>
+    <string name="explore_title">Explore</string>
+    <string name="explore_subtitle">Movies and shows from the server\'s online sources</string>
+    <string name="explore_search_placeholder">Search movies and shows…</string>
+    <string name="explore_continue">Continue watching</string>
+    <string name="explore_rail_trending">Trending</string>
+    <string name="explore_rail_new">New</string>
+    <string name="explore_rail_top">Most watched</string>
+    <string name="explore_results">Results for “%1$s”</string>
+    <string name="explore_no_results">No catalogue has that title. Try another one.</string>
+    <string name="explore_empty">This server has no online sources, or this profile can\'t see them.</string>
+    <string name="explore_error">The catalogues aren\'t responding. Try again later.</string>
+    <string name="explore_see_all">See all</string>
+    <string name="explore_list_loading">Loading…</string>
+    <string name="explore_list_empty">Nothing to watch in this list right now.</string>
+    <string name="online_badge_local">In your library</string>
+    <string name="online_badge_other_lang">Other language</string>
+    <string name="online_not_found">This title wasn\'t found in the sources.</string>
+    <string name="online_movie">Movie</string>
+    <string name="online_series">Series</string>
+    <string name="online_section">ONLINE</string>
+    <string name="online_play">Play</string>
+    <string name="online_resume">Continue %1$s</string>
+    <string name="online_from_start">From the beginning</string>
+    <string name="online_open_local">Open in your library</string>
+    <string name="online_episodes">Episodes</string>
+    <string name="online_play_episode">Play %1$s</string>
+    <string name="online_no_episodes">No episodes</string>
+    <string name="online_season">Season %1$d</string>
+    <string name="online_specials">Specials</string>
+    <string name="online_other_lang_note">Only sources in another language</string>
 </resources>

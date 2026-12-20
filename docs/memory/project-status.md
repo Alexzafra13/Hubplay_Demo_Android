@@ -4,12 +4,63 @@
 > sesión (medidas, por qué de cada decisión) está en `archive/`; los
 > últimos volcados son `archive/project-status-detalle-2026-11-28.md` y
 > `archive/project-status-detalle-2026-11-29.md`.
-> Última actualización: **2026-12-10** (revisión con el servidor; el resto
-> es del 2026-11-29). Lo del 2026-11-29/30 ya está commiteado en `main`
+> Última actualización: **2026-12-20** (Explorar / online, rama
+> `claude/sharp-einstein-w49dz4`; lo anterior es del 2026-12-10 y 2026-11-29). Lo del 2026-11-29/30 ya está commiteado en `main`
 > (commits "1" y "2", CI verde).
 >
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
+
+## Explorar: lo online de los add-ons (2026-12-20)
+
+El backend tiene desde el 2026-12-12 **fuentes online**: add-ons Stremio
+(Cinemeta, Torrentio, TMDb…) en Admin → Fuentes. La web lo enseña en
+Descubrir (`/archive`), filas en Inicio y fichas `/online/:type/:id`.
+Contrato y detalles: `docs/ARCHITECTURE.md` → `addons` y
+`docs/operations/fuentes-online.md` del backend. En la app (rama
+`claude/sharp-einstein-w49dz4`, **sin probar en la TV**):
+
+- **Pestaña "Explorar"** (brújula, tras Colecciones): buscador arriba
+  (`/addons/search`, 600 ms de espera al teclear) y filas: "Seguir viendo"
+  online (`/me/online/continue`, reanuda directo), Tendencias/Nuevos/Lo
+  más visto (`/home` rails) y **una fila por lista de cada fuente**
+  ("Popular en Netflix · TMDb", catálogos de los add-ons). Las listas
+  llegan sin títulos: cada fila pide `/addons/list` al componerse (3 a la
+  vez como mucho); vacías o caídas no ocupan sitio; las `paged` tienen
+  "Ver todo" (rejilla con páginas). Las `default_hidden` no salen.
+- Un título que ya tienes (`source: local`) abre la **ficha local**; si
+  no, la **ficha online** (`ui/explore/OnlineDetailScreen.kt`): mismo
+  `HeroDetailScaffold` que las propias (tráiler de TMDb, logo, dirección y
+  reparto con foto, relacionadas) y, en series, el mismo panel de
+  temporadas/episodios. Reproducir reanuda con `/me/online/progress`.
+- **Reproductor online** (`ui/player/OnlinePlayback.kt`, ruta
+  `online-player/{token}`: la petición va en memoria,
+  `OnlineRepository.stage`): pide `/addons/streams`, ordena por idioma de
+  la app como la web (`sortCandidates`: idioma → "mul" → sin idioma →
+  otro; la release del episodio anterior primero) y prueba
+  `/addons/play?lang=&start=` hasta que una arranca. Un fallo del servidor
+  (502, 422 WRONG_LANGUAGE…) o de ExoPlayer pasa solo a la siguiente
+  desde donde iba; sin ninguna en tu idioma repite con `any_lang` y avisa
+  ("puede sonar en otro"). Con remux `start` desplaza el vídeo: el
+  progreso suma `offsetSec`. Al salir se para la conversión
+  (`DELETE /addons/hls/{key}`). `/addons/play` va por un cliente con 70 s
+  de lectura (un torrent tarda hasta ~50 s).
+- Progreso: `PUT /me/online/progress` cada ~10 s (el `ProgressReporter`
+  de siempre con `OnlineProgressSink`); al acabar un episodio (≥ 90 %)
+  "Seguir viendo" pasa al siguiente en 0 con la misma release.
+- **Qué probar en la TV**: Explorar carga y el foco nace en la primera
+  fila; ↑ llega al buscador y OK abre el teclado; una película online
+  arranca (enlace debrid y torrent: el aviso "Probando otra fuente…"
+  sale abajo); salir y volver: aparece en "Seguir viendo" y reanuda en el
+  punto; serie → Episodios → reproducir, acabar el episodio y ver que
+  "Seguir viendo" ofrece el siguiente.
+- **Falta**: la barra de tiempo del reproductor va en tiempo del HLS
+  (tras reanudar con remux empieza en 0:00, aunque el progreso se guarda
+  bien); elegir fuente a mano / "Convertir igualmente" (NEEDS_TRANSCODE se
+  salta); pistas de audio de la fuente (`?audio=N`); filas online en
+  Inicio y su orden en Ajustes → Inicio; insignias "En tu biblioteca" /
+  "Otro idioma" en la tarjeta (el texto está, la tarjeta no lo pinta);
+  descargas a la biblioteca (admin). Capturas: `OnlineScreenshots`.
 
 ## Novedades del servidor (2026-12-09)
 

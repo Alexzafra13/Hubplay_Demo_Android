@@ -57,6 +57,7 @@ app/src/main/kotlin/com/alex/hubplay/
   ui/components/             # TvShell + NavSidebar (menú lateral común), BrandIntro, TrailerHostOverlay
   ui/home/                   # HomeScreen (hero + rails) y components/ (MediaCard, HomeRail, HomeBackdrop…)
   ui/shared/                 # "Compartido contigo" (federación): sección y ficha
+  ui/explore/                # "Explorar": lo online de los add-ons (filas por fuente, ficha)
   ui/                        # resto por feature: login, livetv, catalog, detail, player, …
 app/src/main/res/
   values/strings.xml         # es-ES (default locale)
@@ -139,7 +140,9 @@ candente para la siguiente sesión:
    — guía paso a paso en project-status §0.
 8. ~~**Commitear el pulido de TV del 2026-11-29**~~ — HECHO (commits
    "1" y "2" en `main`).
-9. **Fusionar `claude/awesome-volta-6g6jws`** (2026-12-10: episodios de
-   amigos en "Seguir viendo", año en las tarjetas). Ver project-status.
+9. ~~**Fusionar `claude/awesome-volta-6g6jws`**~~ — HECHO (PR #74).
+10. **Explorar / online** (add-ons del servidor, 2026-12-20) en la rama
+    `claude/sharp-einstein-w49dz4`: probar en la TV y fusionar. Ver
+    project-status → "Explorar".
 
 Descartados explícitamente: MediaSession (Android Auto), Cast.
