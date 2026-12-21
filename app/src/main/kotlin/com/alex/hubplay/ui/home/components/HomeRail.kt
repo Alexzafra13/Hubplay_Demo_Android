@@ -2,32 +2,42 @@ package com.alex.hubplay.ui.home.components
 
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.data.Content
+import com.alex.hubplay.ui.theme.TextSecondary
 
 private val RailContentPadding = 24.dp
 private const val RAIL_SCROLL_MS = 260
@@ -95,15 +105,32 @@ fun LiveNowRail(
     }
 }
 
+/**
+ * Extras opcionales de un rail: [badge] es una etiqueta discreta junto al
+ * título (la fuente de una lista online) y [trailing], una tarjeta tras la
+ * última ("Ver todo").
+ */
+@Immutable
+class RailExtras(
+    val badge:    String? = null,
+    val trailing: (@Composable () -> Unit)? = null,
+)
+
+private val NoExtras = RailExtras()
+
+// Ocho parámetros, todos con valor por defecto salvo los de siempre: partirlo
+// solo movería la lista a otra clase.
+@Suppress("LongParameterList")
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun <T : Content> BaseRail(
+internal fun <T : Content> BaseRail(
     title:                String,
     items:                List<T>,
     onFocused:            (T) -> Unit,
     modifier:             Modifier = Modifier,
     initialFocusedItemId: String?  = null,
     railFocusRequester:   FocusRequester? = null,
+    extras:               RailExtras = NoExtras,
     card: @Composable (item: T, onItemFocused: (T) -> Unit, modifier: Modifier) -> Unit,
 ) {
     // El LazyRow usa `id` como key y Compose ABORTA el proceso si se
@@ -156,18 +183,7 @@ private fun <T : Content> BaseRail(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text       = title,
-            style      = MaterialTheme.typography.titleLarge,
-            color      = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.SemiBold,
-            modifier   = Modifier.padding(
-                start = RailContentPadding,
-                end = RailContentPadding,
-                top = 12.dp,
-                bottom = 10.dp,
-            ),
-        )
+        RailTitle(title = title, badge = extras.badge)
 
         LazyRow(
             state                 = listState,
@@ -201,6 +217,49 @@ private fun <T : Content> BaseRail(
                     Modifier.focusRequester(requester),
                 )
             }
+            extras.trailing?.let { trailing -> item(key = TRAILING_KEY) { trailing() } }
         }
     }
 }
+
+private const val TRAILING_KEY = "rail:trailing"
+
+/** Título del rail; con [badge], una píldora apagada a su derecha. */
+@Composable
+private fun RailTitle(title: String, badge: String?) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier          = Modifier.padding(
+            start = RailContentPadding,
+            end = RailContentPadding,
+            top = 12.dp,
+            bottom = 10.dp,
+        ),
+    ) {
+        Text(
+            text       = title,
+            style      = MaterialTheme.typography.titleLarge,
+            color      = MaterialTheme.colorScheme.onBackground,
+            fontWeight = FontWeight.SemiBold,
+            maxLines   = 1,
+            overflow   = TextOverflow.Ellipsis,
+            modifier   = Modifier.weight(1f, fill = false),
+        )
+        if (!badge.isNullOrBlank()) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text       = badge,
+                style      = MaterialTheme.typography.labelMedium,
+                color      = TextSecondary,
+                fontWeight = FontWeight.Medium,
+                maxLines   = 1,
+                modifier   = Modifier
+                    .background(Color.White.copy(alpha = BADGE_BG_ALPHA), RoundedCornerShape(percent = PILL_PERCENT))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+        }
+    }
+}
+
+private const val BADGE_BG_ALPHA = 0.10f
+private const val PILL_PERCENT = 50

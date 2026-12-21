@@ -310,7 +310,8 @@ fun PlayerScreen(
             modifier    = Modifier.align(Alignment.Center),
         )
 
-        ui.error?.let { err ->
+        // Sin arrancar (VOD), el error ya sale en la pantalla de carga de VodPlayerLayer.
+        screenErrorText(ui, isLive)?.let { err ->
             Text(
                 text      = err,
                 color     = MaterialTheme.colorScheme.error,
@@ -457,7 +458,10 @@ private fun LiveLayer(
 /** Lo que el chrome de VOD necesita del estado, con las imágenes ya absolutas. */
 @Composable
 private fun rememberVodChromeInfo(ui: PlayerUiState, server: String?): VodChromeInfo =
-    remember(ui.title, ui.subtitle, ui.backdropUrl, ui.logoUrl, ui.nextEpisode, ui.skipSegments, ui.trickplay, server) {
+    remember(
+        ui.title, ui.subtitle, ui.backdropUrl, ui.logoUrl, ui.nextEpisode, ui.skipSegments, ui.trickplay, server,
+        ui.error, ui.startParams,
+    ) {
         VodChromeInfo(
             title        = ui.title,
             subtitle     = ui.subtitle,
@@ -466,8 +470,13 @@ private fun rememberVodChromeInfo(ui: PlayerUiState, server: String?): VodChrome
             hasNext      = ui.nextEpisode != null,
             skipSegments = ui.skipSegments,
             trickplay    = ui.trickplay,
+            loadError    = ui.error.takeIf { ui.startParams == null },
         )
     }
+
+/** Error de pantalla centrado: en directo, o en VOD ya arrancado. */
+private fun screenErrorText(ui: PlayerUiState, isLive: Boolean): String? =
+    ui.error?.takeIf { isLive || ui.startParams != null }
 
 /** Menú Opciones del VOD, solo mientras está abierto. */
 @Composable

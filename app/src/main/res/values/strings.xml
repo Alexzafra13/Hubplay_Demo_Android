@@ -360,7 +360,6 @@
     <!-- Explorar / online (add-ons del servidor) -->
     <string name="nav_tab_explore">Explorar</string>
     <string name="explore_title">Explorar</string>
-    <string name="explore_subtitle">Películas y series de las fuentes online del servidor</string>
     <string name="explore_search_placeholder">Buscar películas y series…</string>
     <string name="explore_continue">Seguir viendo</string>
     <string name="explore_rail_trending">Tendencias</string>
@@ -371,7 +370,6 @@
     <string name="explore_empty">No hay fuentes online en este servidor, o este perfil no puede verlas.</string>
     <string name="explore_error">Los catálogos no responden. Prueba en un rato.</string>
     <string name="explore_see_all">Ver todo</string>
-    <string name="explore_list_loading">Cargando…</string>
     <string name="explore_list_empty">Esta lista no tiene nada que ver ahora mismo.</string>
     <string name="online_badge_local">En tu biblioteca</string>
     <string name="online_badge_other_lang">Otro idioma</string>

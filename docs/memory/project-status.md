@@ -54,6 +54,18 @@ Contrato y detalles: `docs/ARCHITECTURE.md` → `addons` y
   sale abajo); salir y volver: aparece en "Seguir viendo" y reanuda en el
   punto; serie → Episodios → reproducir, acabar el episodio y ver que
   "Seguir viendo" ofrece el siguiente.
+- **Probado en la TV (2026-12-20)**: el catálogo carga; reproducir falla
+  porque el SERVIDOR no llega a Torrentio (`/addons/streams` →
+  `failed: [{addon: torrentio.strem.fun, reason: tls}]`, bloqueo de
+  Cloudflare en España durante el fútbol). La app lo dice ya así en vez de
+  "Ninguna fuente tiene este título" (`Outcome.Exhausted.unreachable`).
+  Arreglo real: VPN/proxy de salida en el servidor.
+- **Rediseño (2026-12-20)**: Explorar como Inicio: backdrop del título
+  enfocado + `HeroInfo`, filas de alto fijo (la enfocada sube, también la
+  última), buscador en píldora, etiqueta de la fuente junto al título de la
+  fila y "Ver todo" como tarjeta final (`RailExtras` en `BaseRail`), filas
+  fantasma mientras cargan. El error de carga del reproductor VOD va dentro
+  de la pantalla de carga (`VodChromeInfo.loadError`), ya no se solapa.
 - **Falta**: la barra de tiempo del reproductor va en tiempo del HLS
   (tras reanudar con remux empieza en 0:00, aunque el progreso se guarda
   bien); elegir fuente a mano / "Convertir igualmente" (NEEDS_TRANSCODE se

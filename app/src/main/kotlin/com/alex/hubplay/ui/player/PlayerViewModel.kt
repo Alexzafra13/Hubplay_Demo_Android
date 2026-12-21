@@ -188,7 +188,12 @@ class PlayerViewModel(
             is OnlinePlayback.Outcome.Exhausted -> _ui.update {
                 it.copy(
                     statusNote = null,
-                    error      = if (outcome.nothingFound) {
+                    error      = if (outcome.nothingFound && outcome.unreachable.isNotEmpty()) {
+                        // Torrentio y compañía tras Cloudflare: en España los
+                        // bloqueos por el fútbol cortan el TLS desde el servidor.
+                        "El servidor no puede conectar con ${outcome.unreachable.joinToString()}. " +
+                            "Puede ser un bloqueo de red (p. ej. durante el fútbol): prueba más tarde o con VPN en el servidor."
+                    } else if (outcome.nothingFound) {
                         "Ninguna fuente tiene este título ahora mismo."
                     } else {
                         "Ninguna fuente ha funcionado. Prueba dentro de un rato."

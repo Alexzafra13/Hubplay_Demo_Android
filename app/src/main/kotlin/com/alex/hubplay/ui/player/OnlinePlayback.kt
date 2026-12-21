@@ -40,6 +40,7 @@ internal class OnlinePlayback(
     private var droppedLanguage = 0
     private var wrongLanguageSeen = false
     private var found = 0
+    private var unreachable: List<String> = emptyList()
     private var index = -1
     private var hlsSession: String? = null
 
@@ -54,8 +55,13 @@ internal class OnlinePlayback(
     sealed interface Outcome {
         data class Play(val params: PlayerStartParams, val otherLanguage: Boolean) : Outcome
 
-        /** [nothingFound]: ningún add-on tiene el título (no es que fallaran todas). */
-        data class Exhausted(val nothingFound: Boolean) : Outcome
+        /**
+         * [nothingFound]: ningún add-on tiene el título (no es que fallaran todas).
+         * [unreachable]: add-ons a los que el servidor no llegó (`failed` de
+         * `/addons/streams`: TLS, timeout…); con [nothingFound] suele ser un
+         * bloqueo de red del servidor, no que falte el título.
+         */
+        data class Exhausted(val nothingFound: Boolean, val unreachable: List<String> = emptyList()) : Outcome
     }
 
     /** Primera fuente que arranque, desde el punto guardado. */
@@ -76,13 +82,15 @@ internal class OnlinePlayback(
         if (!loaded) load()
         tryCandidates(from, startSec, why, onTrying)?.let { return it }
         if (anyLang || (droppedLanguage == 0 && !wrongLanguageSeen)) {
-            return Outcome.Exhausted(nothingFound = found == 0)
+            return exhausted()
         }
         // Ninguna en los idiomas elegidos: las de otros, como la web.
         anyLang = true
         load()
-        return tryCandidates(0, startSec, WHY_LANGUAGE, onTrying) ?: Outcome.Exhausted(nothingFound = found == 0)
+        return tryCandidates(0, startSec, WHY_LANGUAGE, onTrying) ?: exhausted()
     }
+
+    private fun exhausted() = Outcome.Exhausted(nothingFound = found == 0, unreachable = unreachable)
 
     /** Prueba desde [from] hasta que una arranca; null si ninguna. */
     private suspend fun tryCandidates(from: Int, startSec: Long, why: String?, onTrying: (Int, Int) -> Unit): Outcome? {
@@ -108,6 +116,10 @@ internal class OnlinePlayback(
         candidates = sortCandidates(streams?.candidates.orEmpty(), repo.lang, request.preferBinge)
         droppedLanguage = streams?.droppedLanguage ?: 0
         found = maxOf(found, streams?.found ?: 0)
+        streams?.failedAddons?.takeIf { it.isNotEmpty() }?.let {
+            unreachable = it
+            Log.w(TAG, "el servidor no llega a: ${it.joinToString()}")
+        }
     }
 
     private fun begin(i: Int, candidate: OnlineCandidate, play: OnlinePlayResult.Ready, startSec: Long): Outcome {

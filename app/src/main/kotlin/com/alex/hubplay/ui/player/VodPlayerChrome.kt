@@ -124,6 +124,7 @@ import java.util.Locale
 
 /** Lo que el chrome necesita del item; las URLs ya absolutas. */
 @androidx.compose.runtime.Immutable
+@Suppress("LongParameterList") // contenedor de datos del chrome, todo con nombre
 class VodChromeInfo(
     val title:       String?,
     val subtitle:    String?,
@@ -134,6 +135,8 @@ class VodChromeInfo(
     val skipSegments: List<SkipSegment> = emptyList(),
     /** Miniaturas de la barra (null = el servidor no tiene / aún las genera). */
     val trickplay:    TrickplayInfo? = null,
+    /** No se pudo arrancar (online sin fuentes…): sale en la pantalla de carga, en lugar de la línea. */
+    val loadError:    String? = null,
 )
 
 /** Acciones del chrome hacia la pantalla. */
@@ -218,7 +221,7 @@ fun VodPlayerLayer(
                 )
             },
     ) {
-        LoadingAndBuffering(info = info, showBackdrop = showBackdrop, buffering = playerState.isBuffering)
+        LoadingAndBuffering(info = info, showBackdrop = showBackdrop, buffering = playerState.isBuffering, error = info.loadError)
         SkipPill(segment = skipState.value.takeIf { !visible && !showBackdrop })
         TrickplayThumb(scrub, info.trickplay, sprite) { exo.duration }
         ChromeOverlay(
@@ -389,13 +392,13 @@ private fun handleKey(
 
 /** Backdrop de carga (fundido) y, ya reproduciendo, la rueda discreta de buffering. */
 @Composable
-private fun BoxScope.LoadingAndBuffering(info: VodChromeInfo, showBackdrop: Boolean, buffering: Boolean) {
+private fun BoxScope.LoadingAndBuffering(info: VodChromeInfo, showBackdrop: Boolean, buffering: Boolean, error: String?) {
     AnimatedVisibility(
         visible = showBackdrop,
         enter   = fadeIn(animationSpec = tween(FADE_IN_MS)),
         exit    = fadeOut(animationSpec = tween(BACKDROP_FADE_OUT_MS)),
     ) {
-        LoadingBackdrop(info = info)
+        LoadingBackdrop(info = info, error = error)
     }
     // Buffering en mitad de la reproducción: discreto, arriba a la derecha.
     if (buffering && !showBackdrop) {
@@ -412,7 +415,7 @@ private fun BoxScope.LoadingAndBuffering(info: VodChromeInfo, showBackdrop: Bool
 
 /** Backdrop del item con título y una línea de progreso fina mientras arranca. */
 @Composable
-private fun LoadingBackdrop(info: VodChromeInfo) {
+private fun LoadingBackdrop(info: VodChromeInfo, error: String?) {
     // Zoom lentísimo del backdrop (Ken Burns) mientras carga: una capa
     // gráfica, sin recomponer. Da vida a la espera sin distraer.
     val zoom = remember { Animatable(1f) }
@@ -444,7 +447,7 @@ private fun LoadingBackdrop(info: VodChromeInfo) {
                     ),
                 ),
         )
-        LoadingCenter(info = info, modifier = Modifier.align(Alignment.Center))
+        LoadingCenter(info = info, error = error, modifier = Modifier.align(Alignment.Center))
     }
 }
 
@@ -455,7 +458,7 @@ private fun LoadingBackdrop(info: VodChromeInfo) {
  * texto abajo a la izquierda.
  */
 @Composable
-private fun LoadingCenter(info: VodChromeInfo, modifier: Modifier = Modifier) {
+private fun LoadingCenter(info: VodChromeInfo, error: String?, modifier: Modifier = Modifier) {
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(LOADING_FADE_MS)) }
     // El logo "respira" (brillo suave) mientras carga; se lee en graphicsLayer.
@@ -508,13 +511,24 @@ private fun LoadingCenter(info: VodChromeInfo, modifier: Modifier = Modifier) {
             )
         }
         Spacer(Modifier.height(40.dp))
-        val loadingLabel = stringResource(R.string.player_loading)
-        LoadingShimmerLine(
-            modifier = Modifier
-                .width(LOADING_LINE_WIDTH)
-                .height(LOADING_LINE_HEIGHT)
-                .semantics { contentDescription = loadingLabel },
-        )
+        if (error != null) {
+            // Debajo del título, sin pisarlo (antes iba centrado encima).
+            Text(
+                text      = error,
+                color     = MaterialTheme.colorScheme.error,
+                style     = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                modifier  = Modifier.widthIn(max = LOADING_ERROR_MAX_WIDTH),
+            )
+        } else {
+            val loadingLabel = stringResource(R.string.player_loading)
+            LoadingShimmerLine(
+                modifier = Modifier
+                    .width(LOADING_LINE_WIDTH)
+                    .height(LOADING_LINE_HEIGHT)
+                    .semantics { contentDescription = loadingLabel },
+            )
+        }
     }
 }
 
@@ -967,6 +981,7 @@ private val SKIP_PILL_BOTTOM = 40.dp
 private const val SKIP_POLL_MS = 500L
 private const val OK_HINT_ALPHA = 0.55f
 private val LOADING_LINE_WIDTH = 220.dp
+private val LOADING_ERROR_MAX_WIDTH = 620.dp
 private val LOADING_LINE_HEIGHT = 2.dp
 private const val SHIMMER_MS = 1400
 private const val SHIMMER_MID = 0.5f
