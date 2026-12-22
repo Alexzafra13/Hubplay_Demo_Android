@@ -11,12 +11,17 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withStarted
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -36,18 +41,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.OkHttpClient
 
 /**
- * Muted live preview of a channel — lives inside [LiveHero] on the
+ * Live preview of a channel — lives inside [LiveHero] on the
  * right side. Pluto TV / Rakuten TV / Xiaomi TV+ all do this:
- * navigating the grid plays a soundless thumbnail of the focused
- * channel so the user can decide before committing.
+ * navigating the grid plays the focused channel (with sound, like
+ * surfing on a real TV) so the user can decide before committing.
  *
  * Implementation rules so this doesn't burn the server or the device:
  *
  *  1. **Debounce 1.2 s** — only prepare the stream after the focused
  *     channel has been stable for that long. Zapping through the grid
  *     never spawns new transmux sessions on the backend.
- *  2. **Audio disabled** at the track-selection level (not just muted)
- *     so the decoder doesn't even create an AudioTrack.
+ *  2. **Nada con la app detrás** — al salir a Inicio de la tele se para y
+ *     suelta el canal; al volver arranca otra vez.
  *  3. **Single ExoPlayer instance** held by the Composable; we swap
  *     MediaSource on each channel change. Re-creating an ExoPlayer on
  *     every D-pad press would burn ~50 ms per zap.
@@ -84,14 +89,16 @@ fun ChannelPreviewPlayer(
         onDispose { controller.release() }
     }
     val state by controller.state.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val returns = rememberReturns(controller, lifecycle)
 
-    LaunchedEffect(channel?.id, enabled) {
+    LaunchedEffect(channel?.id, enabled, returns) {
         if (!enabled || channel == null) {
             controller.stop()
             return@LaunchedEffect
         }
         delay(DEBOUNCE_MS)
-        controller.play(channel)
+        lifecycle.withStarted { controller.play(channel) }
     }
 
     // Auto-tune: when the preview has been playing the same channel
@@ -106,6 +113,8 @@ fun ChannelPreviewPlayer(
         if (state !is PreviewState.Playing) return@LaunchedEffect
         if (ch.id == lastAutoTunedId) return@LaunchedEffect
         delay(AUTO_TUNE_MS)
+        // Escondida, Compose no pinta pero este efecto sigue corriendo.
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@LaunchedEffect
         lastAutoTunedId = ch.id
         callback(ch)
     }
@@ -134,6 +143,32 @@ fun ChannelPreviewPlayer(
             )
         }
     }
+}
+
+/**
+ * Para la vista previa cuando la pantalla deja de verse y cuenta las veces
+ * que vuelve, para arrancarla otra vez. Suelta el canal con margen: también
+ * pasa por aquí al abrir el reproductor, que hereda la sesión.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun rememberReturns(controller: PreviewController, lifecycle: Lifecycle): Int {
+    var returns by remember { mutableIntStateOf(0) }
+    DisposableEffect(controller, lifecycle) {
+        var hidden = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                hidden = true
+                controller.stop(StreamSessions.LEAVE_GRACE_MS)
+            } else if (event == Lifecycle.Event.ON_START && hidden) {
+                hidden = false
+                returns++
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return returns
 }
 
 // ─── Controller ──────────────────────────────────────────────────────────────
@@ -203,8 +238,8 @@ private class PreviewController(
         exoPlayer.prepare()
     }
 
-    fun stop() {
-        currentChannelId?.let { sessions?.leaveChannel(it, viewerId) }
+    fun stop(leaveDelayMs: Long = 0L) {
+        currentChannelId?.let { sessions?.leaveChannel(it, viewerId, leaveDelayMs) }
         currentChannelId = null
         exoPlayer.stop()
         exoPlayer.clearMediaItems()

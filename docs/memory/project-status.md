@@ -29,13 +29,25 @@ fallaba y ya no:
 - **Amigos**: los créditos ya no desmarcan lo visto, y la ficha pide su
   item al servidor en vez de buscarlo en la primera página.
 - **Inicio**: con el catálogo vacío lo dice, en vez de culpar a la conexión.
+- **Vista previa de un canal**: seguía sonando (y ocupando el canal) al
+  salir a Inicio de la tele, y a los 8 s abría el reproductor sola.
+- **Buscar**: la página siguiente de la búsqueda anterior ya no se mezcla
+  con la nueva, y un título repetido entre páginas no cierra la app.
 - `HomeRepository` partido: `HomeModels`, `ContentMappers` (del JSON a
   `Content`) y `ServerImages`. Panel de episodios en `SeriesEpisodesPanel`.
 
 **Qué probar en la TV**: un MKV de la biblioteca (Opciones › Información:
 "Reproducción directa") y saltar en él; un 4K largo sin cortes; reiniciar el servidor
 con la app abierta y seguir sin emparejar; una serie con Especiales; ver
-un episodio entero y volver (marca de visto y el siguiente en el botón).
+un episodio entero y volver (marca de visto y el siguiente en el botón); en
+TV en directo, con la vista previa sonando, pulsar Inicio (se calla) y volver.
+
+**Queda de la auditoría** (funciona, sin prisa): ficheros grandes
+(`HeroDetail` 1600 líneas, `VodPlayerChrome` 1000, `LoginScreen` 820,
+`ExploreScreen`, `HubplayNavGraph`, `PlayerScreen`); la app marca visto al
+95 % y el servidor al 90 %; el orden de canales se pierde si se sale antes
+de 300 ms; "¿Quién está viendo?" enseña el error técnico; textos de error
+de los ViewModels solo en español.
 
 ## Lo que la tele sabe reproducir (2026-12-22)
 

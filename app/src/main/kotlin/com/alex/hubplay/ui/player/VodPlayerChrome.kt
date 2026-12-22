@@ -115,7 +115,7 @@ import java.util.Locale
 //
 //  - Mientras carga: el backdrop del item con el título y una línea de
 //    progreso fina, nada de spinner grande en el centro.
-//  - Chrome oculto: ← → saltan ±10 s (y lo enseñan), OK lo enseña,
+//  - Chrome oculto: ← → saltan ±30 s (y lo enseñan), OK lo enseña,
 //    Play/Pause del mando alterna. Visible: el foco va a los botones,
 //    ← → en la barra saltan, Back lo oculta; se oculta solo a los 4,5 s
 //    mientras reproduce (en pausa se queda).
@@ -828,7 +828,7 @@ private fun TitleBlock(info: VodChromeInfo) {
 }
 
 /**
- * Barra de progreso enfocable: ← → saltan ±10 s. Sin pulgar cuando no tiene
+ * Barra de progreso enfocable: ← → saltan ±30 s. Sin pulgar cuando no tiene
  * el foco; con foco, pulgar y barra un poco más alta.
  */
 @Composable
