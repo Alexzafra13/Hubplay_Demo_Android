@@ -14,7 +14,7 @@
 ## HubPlay TV en la app (2026-12-22)
 
 Canales hechos con la biblioteca del servidor (backend: `internal/hubtv`,
-`docs/ARCHITECTURE.md`). Rama `claude/hubplay-tv`, **sin probar en la TV**;
+`docs/ARCHITECTURE.md`). En main desde el 2026-12-22, **sin probar en la TV**;
 necesita el backend de `main` del 2026-12-22 (sin él no salen, y ya).
 
 - **Paso 1, hecho**: salen los primeros (0-1, 0-2…) en la lista, la guía y
