@@ -7,7 +7,10 @@ import com.alex.hubplay.data.api.dto.HubTvChannelsResponse
 import com.alex.hubplay.data.api.dto.HubTvGuideResponse
 import com.alex.hubplay.data.api.dto.HubTvNowDto
 import com.alex.hubplay.data.api.dto.HubTvNowResponse
+import com.alex.hubplay.data.api.dto.HubTvPremiereDto
+import com.alex.hubplay.data.api.dto.HubTvPremieresResponse
 import com.alex.hubplay.data.api.dto.HubTvSlotDto
+import com.alex.hubplay.data.api.dto.HubTvTrailerDto
 import java.lang.reflect.Proxy
 
 /** `HubTvApi` en memoria: [nows] se responde en orden (el último se repite). */
@@ -15,6 +18,7 @@ internal class FakeHubTvApi(
     private val channels: List<HubTvChannelDto>? = emptyList(),
     private val guide:    Map<String, List<HubTvSlotDto>> = emptyMap(),
     private val nows:     List<HubTvNowDto?> = emptyList(),
+    private val premieres: List<HubTvPremiereDto>? = emptyList(),
 ) : HubTvApi {
     val asked = mutableListOf<String>()
 
@@ -25,6 +29,8 @@ internal class FakeHubTvApi(
     }
     override suspend fun guide(channelId: String, from: String, to: String) =
         HubTvGuideResponse(guide[channelId] ?: error("500"))
+    override suspend fun premieres(channelId: String, lang: String) =
+        HubTvPremieresResponse(premieres ?: error("500"))
 }
 
 /** `HubplayApi` que solo responde a lo que diga [answer] (método, argumentos). */
@@ -39,3 +45,6 @@ internal fun movie(id: String, start: String, end: String) = HubTvSlotDto(
 )
 
 internal fun gap(start: String, end: String) = HubTvSlotDto(start = start, end = end, kind = "filler")
+
+internal fun premiere(title: String, site: String = "YouTube") =
+    HubTvPremiereDto(title = title, releaseDate = "2026-12-25", trailer = HubTvTrailerDto(site, "key-$title"))

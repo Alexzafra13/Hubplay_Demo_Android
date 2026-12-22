@@ -36,13 +36,20 @@ necesita el backend de `main` del 2026-12-22 (sin él no salen, y ya).
   continuación" arriba a la derecha (película, últimos 3 min, sin mandos).
   `HubTvGap.kt` + `HubTvGapPlan.kt`: lo que viene, las de más tarde y el
   cartel de la noche.
-- **Paso 3**: promos con tráiler y estrenos en los huecos (`/now` →
-  `promos`, `/premieres`).
+- **Paso 3, hecho**: tráileres en los huecos. `HubTvGapPlan.item` da el
+  orden (igual que `gapItem` en la web): promos y estrenos de cine
+  (`/premieres`, si el canal los lleva) alternados, cada uno con su
+  tráiler una vez y solo si quedan ≥ 90 s. Se usa el `TrailerHost` de la
+  app, que pinta **debajo** de las pantallas: en un hueco el reproductor
+  va sin fondo y con la vista del vídeo escondida (su superficie lo
+  taparía). Si en 8 s no arranca, la tarjeta o lo siguiente.
 - **Qué probar en la TV**: entrar en 0-1 (empieza a mitad), ↑/↓ entre
   0-1, 0-2 y los IPTV, que al acabar un programa entre el siguiente, un
   hueco, salir y volver, y cuánto tarda en arrancar un fichero que
   convierta. De la cortinilla: que vaya fluida, que la sintonía suene al
-  volumen del vídeo y que se corte al zapear.
+  volumen del vídeo y que se corte al zapear. De los huecos: que el
+  tráiler se vea (no negro) y con sonido, que se corte al empezar el
+  programa o salir, y que el vídeo vuelva bien después.
 
 ## Explorar: lo online de los add-ons (2026-12-20)
 

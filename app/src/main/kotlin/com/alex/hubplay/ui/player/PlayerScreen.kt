@@ -1,5 +1,6 @@
 package com.alex.hubplay.ui.player
 
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -29,6 +30,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -95,11 +97,17 @@ fun PlayerScreen(
 
     // While the player is up, the in-app screensaver must stay off: the
     // user IS watching, idle timer would be wrong. Paired with
-    // PlayerView.keepScreenOn below which handles the OS-level
-    // screensaver / daydream.
+    // keepScreenOn, which handles the OS-level screensaver / daydream:
+    // without it TV boxes return to the launcher after ~5 min mid-movie.
+    // En la vista raíz: en los huecos de HubPlay TV la del vídeo se esconde.
+    val rootView = LocalView.current
     DisposableEffect(Unit) {
         idleController.setSuspended(true)
-        onDispose { idleController.setSuspended(false) }
+        rootView.keepScreenOn = true
+        onDispose {
+            idleController.setSuspended(false)
+            rootView.keepScreenOn = false
+        }
     }
 
     val identOn = rememberIdentOn(ui.hubTv, playerState)
@@ -143,7 +151,7 @@ fun PlayerScreen(
     Box(
         modifier         = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(screenBackground(ui))
             .retryOnSelect(
                 failed  = { playbackError(playerState, ui) != null },
                 onRetry = { if (!viewModel.retryHubTv()) player.retry() },
@@ -168,22 +176,16 @@ fun PlayerScreen(
                     isFocusable = false
                     isFocusableInTouchMode = false
                     descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                    // Tells the OS to suppress screen-dim / daydream
-                    // while this View is visible. Without it Android TV
-                    // boxes return to the launcher after ~5 min even
-                    // mid-movie, which has been the bug.
-                    keepScreenOn = true
                 }
             },
             update   = { view ->
                 view.resizeMode = fit.resizeMode
+                view.visibility = videoVisibility(ui)
                 subtitleLook.applyTo(view.subtitleView)
             },
         )
 
         if (isLive) {
-            HubTvGap(ui.hubTv, channelName = ui.title.orEmpty())
-            HubTvIdentLayer(ui.hubTv, ui.liveChannel, visible = identOn)
             LiveLayer(
                 viewModel   = viewModel,
                 identOn     = identOn,
@@ -444,7 +446,7 @@ private fun LiveLayer(
             },
     ) {
         val chrome = chromeState != ChromeState.Hidden && !identOn
-        ui.hubTv?.takeIf { it.params != null && !identOn }?.let { HubTvGraphics(it, chrome, remainingMs) }
+        HubTvLayers(ui, identOn, chrome, remainingMs)
         LivePlayerChrome(
             visible           = chrome,
             channel           = ui.liveChannel,
@@ -490,6 +492,14 @@ private fun PlayWhatTheViewModelSays(
         if (state.isEnded) onLiveEnded()
     }
 }
+
+/**
+ * En un hueco de HubPlay TV el tráiler se pinta por debajo de esta
+ * pantalla: ni fondo ni la vista del vídeo (su superficie lo taparía).
+ */
+private fun screenBackground(ui: PlayerUiState): Color = if (ui.hubTv?.isGap == true) Color.Transparent else Color.Black
+
+private fun videoVisibility(ui: PlayerUiState): Int = if (ui.hubTv?.isGap == true) View.INVISIBLE else View.VISIBLE
 
 /** Fallo del vídeo, o canal de HubPlay TV que no se pudo sintonizar. */
 private fun playbackError(state: PlayerState, ui: PlayerUiState): String? =

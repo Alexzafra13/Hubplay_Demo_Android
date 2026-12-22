@@ -13,6 +13,7 @@ import com.alex.hubplay.BuildConfig
 import com.alex.hubplay.R
 import com.alex.hubplay.data.AuthState
 import com.alex.hubplay.data.EpgProgram
+import com.alex.hubplay.data.HubTvPremiere
 import com.alex.hubplay.data.HubTvSlot
 import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.ui.livetv.EpgRow
@@ -22,9 +23,11 @@ import com.alex.hubplay.ui.player.HubTvGraphics
 import com.alex.hubplay.ui.player.HubTvScreen
 import com.alex.hubplay.ui.player.Ident
 import com.alex.hubplay.ui.player.LivePlayerChrome
+import com.google.common.truth.Truth.assertThat
 import okhttp3.OkHttpClient
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalDate
 
 /** HubPlay TV: el canal en la lista de TV en directo, la cortinilla, los huecos y el grafismo. */
 class HubTvScreenshots : ScreenshotTest() {
@@ -98,7 +101,7 @@ class HubTvScreenshots : ScreenshotTest() {
             program = film.copy(kind = "filler"), next = prime, isGap = true, promos = listOf(prime, tonight, film),
             gapEndNanos = System.nanoTime() + 12 * 60_000_000_000L,
         )
-        setTvContent { HubTvGap(screen, cine.name) }
+        setTvContent { HubTvGap(screen, cine.name, chrome = false) }
         settle(turnMs)
         snap(name)
     }
@@ -108,6 +111,30 @@ class HubTvScreenshots : ScreenshotTest() {
 
     @Test
     fun gapBoard() = gap(27_500, "hubtv_05_gap_board")
+
+    /** Un estreno: título en negro, tráiler en marcha y, al acabar, a lo siguiente. */
+    @Test
+    fun gapPremiere() {
+        val film = HubTvPremiere("Mareas del Norte", LocalDate.of(2026, 12, 25), inTheaters = false, trailerKey = "k1")
+        val screen = HubTvScreen(
+            program = this.film.copy(kind = "filler"), next = prime, isGap = true, promos = listOf(prime),
+            premieres = listOf(film), gapEndNanos = System.nanoTime() + 12 * 60_000_000_000L,
+        )
+        setTvContent {
+            // Donde la app pinta el tráiler: debajo de la pantalla.
+            AsyncImage(tonight.backdropUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            HubTvGap(screen, cine.name, chrome = false)
+        }
+        settle(13_500)
+        assertThat(trailerHost.current.value?.videoKey).isEqualTo("k1")
+        snap("hubtv_08_premiere_loading")
+        compose.runOnUiThread { trailerHost.reportPlaying() }
+        settle(2_000)
+        snap("hubtv_09_premiere_playing")
+        compose.runOnUiThread { trailerHost.reportEnded(graceful = true) }
+        settle(2_000)
+        assertThat(trailerHost.current.value).isNull()
+    }
 
     @Test
     fun onAir() {

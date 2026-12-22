@@ -7,11 +7,13 @@ import com.alex.hubplay.R
 import com.alex.hubplay.data.api.HubTvApi
 import com.alex.hubplay.data.api.dto.HubTvChannelDto
 import com.alex.hubplay.data.api.dto.HubTvSlotDto
+import com.alex.hubplay.data.api.dto.HubTvTrailerDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.time.Instant
+import java.time.LocalDate
 import java.time.OffsetDateTime
 
 /**
@@ -58,6 +60,20 @@ class HubTvRepository(
             promos    = dto.promos.map { it.toDomain(server) },
         )
     }
+
+    /** Estrenos para los huecos; vacío si el canal no los lleva o fallan. */
+    suspend fun premieres(channelId: String, lang: String): List<HubTvPremiere> = try {
+        api.premieres(rawId(channelId), lang).data.mapNotNull { dto ->
+            dto.trailer.youTubeKey()?.let { HubTvPremiere(dto.title, LocalDate.parse(dto.releaseDate), dto.inTheaters, it) }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+        Log.w(TAG, "hubtv premieres: ${e.message}")
+        emptyList()
+    }
+
+    private fun HubTvTrailerDto.youTubeKey(): String? = key.takeIf { site == "YouTube" }
 
     private fun rawId(id: String) = id.removePrefix(HUBTV_PREFIX)
 
@@ -109,6 +125,7 @@ class HubTvRepository(
         backdropUrl = imageUrl(backdropUrl, server, IMG_W_BACKDROP),
         logoUrl     = imageUrl(logoUrl, server, IMG_W_LOGO),
         session     = session,
+        trailerKey  = trailer?.youTubeKey(),
     )
 
     /** Al ancho que se pinta: el fondo original puede venir en 4K. */
@@ -136,6 +153,15 @@ private const val KIND_MOVIE = "movie"
 
 fun isHubTv(channelId: String): Boolean = channelId.startsWith(HUBTV_PREFIX)
 
+/** Una película de estreno, con su tráiler en YouTube. */
+@Immutable
+data class HubTvPremiere(
+    val title:       String,
+    val releaseDate: LocalDate,
+    val inTheaters:  Boolean,
+    val trailerKey:  String,
+)
+
 /** Lo que echa un canal ahora, por qué segundo va y lo siguiente. */
 @Immutable
 data class HubTvNow(
@@ -158,6 +184,8 @@ data class HubTvSlot(
     val logoUrl:     String?,
     /** La cita del canal que abre ("prime": cine de noche). */
     val session:     String? = null,
+    /** Su tráiler en YouTube (solo en las promos). */
+    val trailerKey:  String? = null,
 ) {
     val isMovie: Boolean get() = kind == KIND_MOVIE
 

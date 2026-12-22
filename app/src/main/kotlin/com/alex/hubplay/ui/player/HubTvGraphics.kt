@@ -34,8 +34,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alex.hubplay.R
-import com.alex.hubplay.data.HubTvSlot
 import kotlinx.coroutines.delay
+
+/** Todo lo de HubPlay TV entre el vídeo y los mandos ([chrome] = a la vista). */
+@Composable
+internal fun HubTvLayers(ui: PlayerUiState, identOn: Boolean, chrome: Boolean, remainingMs: () -> Long) {
+    HubTvGap(ui.hubTv, channelName = ui.title.orEmpty(), chrome = chrome)
+    HubTvIdentLayer(ui.hubTv, ui.liveChannel, visible = identOn)
+    ui.hubTv?.takeIf { it.params != null && !identOn }?.let { HubTvGraphics(it, chrome, remainingMs) }
+}
 
 /**
  * El grafismo sobre el programa: el logo arriba a la izquierda y, en los
@@ -54,22 +61,45 @@ internal fun HubTvGraphics(screen: HubTvScreen, chrome: Boolean, remainingMs: ()
             delay(TICK_MS)
         }
     }
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.size(width = 230.dp, height = 110.dp).cornerShade(right = false))
-        Image(
-            painter            = painterResource(R.drawable.hubplaytv_logo),
-            contentDescription = null,
-            alpha              = BUG_ALPHA,
-            modifier           = Modifier.align(Alignment.TopStart).padding(start = 32.dp, top = 26.dp).height(20.dp),
-        )
-        if (next != null) {
-            NextBanner(next, visible = announce && !chrome, modifier = Modifier.align(Alignment.TopEnd))
+    ChannelBug(shade = true)
+    if (next != null) {
+        Box(Modifier.fillMaxSize()) {
+            NextBanner(
+                label    = stringResource(R.string.hubtv_next),
+                title    = next.title,
+                logoUrl  = next.logoUrl,
+                whenText = clockOf(next),
+                visible  = announce && !chrome,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
         }
     }
 }
 
+/** La mosca: el logo del canal, arriba a la izquierda. [shade]: sobre un vídeo, que puede ser claro. */
 @Composable
-internal fun NextBanner(slot: HubTvSlot, visible: Boolean, modifier: Modifier = Modifier) {
+internal fun ChannelBug(shade: Boolean) {
+    val corner = Modifier.size(width = 230.dp, height = 110.dp)
+    Box(if (shade) corner.cornerShade(right = false) else corner) {
+        Image(
+            painter            = painterResource(R.drawable.hubplaytv_logo),
+            contentDescription = null,
+            alpha              = BUG_ALPHA,
+            modifier           = Modifier.padding(start = 32.dp, top = 26.dp).height(20.dp),
+        )
+    }
+}
+
+/** Arriba a la derecha: qué es, su título y cuándo. */
+@Composable
+internal fun NextBanner(
+    label:    String,
+    title:    String,
+    logoUrl:  String?,
+    whenText: String?,
+    visible:  Boolean,
+    modifier: Modifier = Modifier,
+) {
     AnimatedVisibility(
         visible  = visible,
         enter    = fadeIn(tween(BANNER_MS)) + slideInHorizontally(tween(BANNER_MS)) { it / SLIDE_FRACTION },
@@ -84,9 +114,16 @@ internal fun NextBanner(slot: HubTvSlot, visible: Boolean, modifier: Modifier = 
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier            = Modifier.align(Alignment.TopEnd).padding(end = 32.dp, top = 26.dp),
             ) {
-                Label(stringResource(R.string.hubtv_next))
-                TitleMark(slot, maxHeight = 44.dp, maxWidth = 170.dp, fontSize = 20.sp, alignment = Alignment.CenterEnd)
-                Text(clockOf(slot), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Label(label)
+                TitleMark(
+                    title     = title,
+                    logoUrl   = logoUrl,
+                    maxHeight = 44.dp,
+                    maxWidth  = if (logoUrl != null) 170.dp else 260.dp,
+                    fontSize  = 20.sp,
+                    alignment = Alignment.End,
+                )
+                if (whenText != null) Text(whenText, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

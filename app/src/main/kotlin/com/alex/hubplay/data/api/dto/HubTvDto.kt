@@ -45,4 +45,21 @@ data class HubTvSlotDto(
     @Json(name = "logo_url")     val logoUrl:     String? = null,
     /** La cita del canal que abre: `afternoon`, `prime` o `family`. */
     val session:                                 String? = null,
+    /** Solo en las promos. */
+    val trailer:                                 HubTvTrailerDto? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class HubTvTrailerDto(val site: String, val key: String)
+
+@JsonClass(generateAdapter = true)
+data class HubTvPremieresResponse(val data: List<HubTvPremiereDto> = emptyList())
+
+/** Un estreno de cine con tráiler, esté o no en la biblioteca. */
+@JsonClass(generateAdapter = true)
+data class HubTvPremiereDto(
+    val title:                                   String,
+    @Json(name = "release_date") val releaseDate: String,
+    @Json(name = "in_theaters")  val inTheaters:  Boolean = false,
+    val trailer:                                 HubTvTrailerDto,
 )

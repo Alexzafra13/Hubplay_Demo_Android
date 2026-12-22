@@ -2,6 +2,7 @@ package com.alex.hubplay.ui.player
 
 import android.util.Log
 import androidx.compose.runtime.Immutable
+import com.alex.hubplay.data.HubTvPremiere
 import com.alex.hubplay.data.HubTvRepository
 import com.alex.hubplay.data.HubTvSlot
 import com.alex.hubplay.data.StreamSessions
@@ -11,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 import java.time.Instant
 import java.util.Locale
@@ -93,6 +95,7 @@ class HubTvPlayback(
         var following = finished != null
         while (true) {
             val gap = playNow(id, cue, finished, following) ?: return
+            showPremieres(id, gap)
             val left = (gap.gapEndNanos - nanoTime()) / NANOS_PER_MS
             val session = gap.next?.takeIf { it.session != null && left >= FULL_TUNE_MS }
             if (session != null) {
@@ -109,6 +112,14 @@ class HubTvPlayback(
             }
             following = true
         }
+    }
+
+    /** Los estrenos se suman al hueco cuando llegan (el servidor puede tardar la primera vez). */
+    private suspend fun showPremieres(id: String, gap: HubTvScreen) {
+        val left = (gap.gapEndNanos - nanoTime()) / NANOS_PER_MS
+        if (left < HubTvGapPlan.MIN_TRAILER_MS) return
+        val films = withTimeoutOrNull(left - FULL_TUNE_MS) { sources.hubTv.premieres(id, language()) }
+        if (!films.isNullOrEmpty()) onChange(gap.copy(premieres = films))
     }
 
     /** Pone lo que echan ([following]: viene de lo anterior del canal). Si es un hueco, lo devuelve. */
@@ -206,6 +217,8 @@ data class HubTvScreen(
     val isGap:   Boolean = false,
     /** En un hueco, lo que se anuncia (lo siguiente, lo primero). */
     val promos:  List<HubTvSlot> = emptyList(),
+    /** Estrenos de cine para el hueco, si el canal los lleva. */
+    val premieres: List<HubTvPremiere> = emptyList(),
     /** Final del hueco en `System.nanoTime` (la hora de la tele puede ir mal). */
     val gapEndNanos: Long = 0L,
     /** No se pudo sintonizar (OK reintenta). */

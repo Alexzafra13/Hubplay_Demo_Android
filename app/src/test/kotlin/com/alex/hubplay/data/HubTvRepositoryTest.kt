@@ -5,6 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalDate
 
 /** Los canales de HubPlay TV con la forma de los IPTV. */
 class HubTvRepositoryTest {
@@ -48,6 +49,17 @@ class HubTvRepositoryTest {
         assertThat(film.iconUrl).isEqualTo("$SERVER/api/v1/images/p-m1?w=400")
         assertThat(film.backdropUrl).isEqualTo("$SERVER/api/v1/images/b-m1?w=1280")
         assertThat(schedule.getValue("hubtv:b")).isEmpty()
+    }
+
+    @Test
+    fun `only YouTube premieres, and none if the server fails`() = runTest {
+        val api = FakeHubTvApi(premieres = listOf(premiere("Uno"), premiere("Dos", site = "Vimeo")))
+
+        val film = HubTvRepository(api) { SERVER }.premieres("hubtv:a", "es").single()
+
+        assertThat(film.trailerKey).isEqualTo("key-Uno")
+        assertThat(film.releaseDate).isEqualTo(LocalDate.of(2026, 12, 25))
+        assertThat(HubTvRepository(FakeHubTvApi(premieres = null)) { SERVER }.premieres("hubtv:a", "es")).isEmpty()
     }
 
     private companion object {

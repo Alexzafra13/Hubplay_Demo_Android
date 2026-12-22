@@ -336,6 +336,8 @@
     <string name="hubtv_session_afternoon">Matinee</string>
     <string name="hubtv_session_prime">Movie night</string>
     <string name="hubtv_session_family">Family movie</string>
+    <string name="hubtv_in_theaters">In theaters</string>
+    <string name="hubtv_coming_soon">Coming soon to theaters</string>
     <plurals name="hubtv_in_minutes">
         <item quantity="one">In %1$d minute</item>
         <item quantity="other">In %1$d minutes</item>

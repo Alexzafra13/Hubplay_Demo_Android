@@ -3,6 +3,7 @@ package com.alex.hubplay.data.api
 import com.alex.hubplay.data.api.dto.HubTvChannelsResponse
 import com.alex.hubplay.data.api.dto.HubTvGuideResponse
 import com.alex.hubplay.data.api.dto.HubTvNowResponse
+import com.alex.hubplay.data.api.dto.HubTvPremieresResponse
 import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -25,4 +26,8 @@ interface HubTvApi {
         @Query("from") from: String,
         @Query("to") to: String,
     ): HubTvGuideResponse
+
+    /** GET /api/v1/hubtv/channels/{id}/premieres — con tráiler en [lang]. */
+    @GET("hubtv/channels/{id}/premieres")
+    suspend fun premieres(@Path("id") channelId: String, @Query("lang") lang: String): HubTvPremieresResponse
 }

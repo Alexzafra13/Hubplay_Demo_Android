@@ -118,6 +118,28 @@ class TrailerHostTest {
     }
 
     @Test
+    fun `release cuts a trailer half way at once`() = runTest {
+        val host = TrailerHost(this)
+        val token = host.activate("hubtv", "key1", "YouTube")
+        host.reportPlaying()
+
+        host.release(token)
+
+        assertThat(host.current.value).isNull()
+    }
+
+    @Test
+    fun `release leaves alone the trailer another screen already wants`() = runTest {
+        val host = TrailerHost(this)
+        val token = host.activate("hubtv", "key1", "YouTube")
+        host.activate("home", "key2", "YouTube")
+
+        host.release(token)
+
+        assertThat(host.current.value?.itemId).isEqualTo("home")
+    }
+
+    @Test
     fun `hideNow clears everything immediately without debounce`() = runTest {
         val host = TrailerHost(this)
         host.activate("item1", "key1", "YouTube")

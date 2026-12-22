@@ -89,6 +89,16 @@ class TrailerHost(private val scope: CoroutineScope) {
         recompute(seedTimeSec = 0L)
     }
 
+    /**
+     * Como [deactivate], pero un tráiler a medias se corta ya si nadie más
+     * lo quiere: en un canal de HubPlay TV lo siguiente trae su sonido.
+     */
+    @Synchronized
+    fun release(token: UUID) {
+        deactivate(token)
+        if (claims.isEmpty() && !_fadeOutOnHide.value) hideNow()
+    }
+
     /** Llamado desde el JS bridge cuando YouTube reporta progreso real. */
     fun reportPlaying() {
         _fadeOutOnHide.value = false

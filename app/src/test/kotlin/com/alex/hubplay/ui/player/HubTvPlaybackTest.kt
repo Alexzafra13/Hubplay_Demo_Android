@@ -12,6 +12,7 @@ import com.alex.hubplay.data.api.dto.StreamInfoResponse
 import com.alex.hubplay.data.fakeHubplayApi
 import com.alex.hubplay.data.gap
 import com.alex.hubplay.data.movie
+import com.alex.hubplay.data.premiere
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -184,6 +185,18 @@ class HubTvPlaybackTest {
         // La cita se presenta igual, con tiempo para leerla.
         assertThat(screens.last().ident?.session).isEqualTo("prime")
         assertThat(screens.last().ident?.minMs).isEqualTo(5_000)
+    }
+
+    @Test
+    fun `premieres join a gap with time for a trailer, not a short one`() = runTest {
+        val hole = gap("2026-12-22T21:50:00Z", "2026-12-22T22:00:00Z")
+        val films = listOf(premiere("Uno"))
+        playback(FakeHubTvApi(nows = listOf(HubTvNowDto(hole, 300.0, film)), premieres = films)).tune("hubtv:a")
+        assertThat(screens.last().premieres.map { it.title }).containsExactly("Uno")
+
+        playback(FakeHubTvApi(nows = listOf(HubTvNowDto(hole, 540.0, film)), premieres = films)).tune("hubtv:a")
+        assertThat(screens.last().isGap).isTrue()
+        assertThat(screens.last().premieres).isEmpty()
     }
 
     @Test
