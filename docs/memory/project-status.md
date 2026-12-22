@@ -13,7 +13,7 @@
 
 ## Auditoría de la app (2026-12-22)
 
-Rama `claude/intelligent-lovelace-z802hn`, **sin probar en la TV**. Lo que
+En `main` desde el 2026-12-22 (PR #75), **sin probar en la TV**. Lo que
 fallaba y ya no:
 
 - **Reproducción directa**: la app comparaba con `direct_play` y el
@@ -200,24 +200,21 @@ Para trabajar en la nube sin Android Studio ver §2 "Sesión en la nube"
 
 ## 0. Próxima sesión: instalar por adb y probar
 
-Todo lo de 2026-11-26..28 está en `main` de los dos repos (app: merge
-`df23f01`; backend: merge `d17366b`). Nada está probado aún en la tele.
-Orden:
+Todo está en `main` de los dos repos a 2026-12-22 (servidor: PR #574; app:
+PR #75). La app instalada en la tele es la del 2026-11-29 o anterior, así
+que casi todo es nuevo allí. Lo prueba el usuario con Claude Code en su PC.
 
-1. **Actualizar el código** en el PC: `git checkout main && git pull` en
-   `Hubplay_Demo_Android` (y en `HubPlay_demo` si se va a mirar algo).
-2. **Desplegar el backend primero** (sin él, lo nuevo da 404 o sale vacío):
-   - En GitHub Actions de `HubPlay_demo`, esperar a que el workflow
-     **Docker** de `main` termine en verde: publica
-     `ghcr.io/alexzafra13/hubplay_demo:latest`.
-   - En el servidor de la TV (`192.168.1.100`, puerto 8097), en la carpeta
-     de su compose: `docker compose pull && docker compose up -d`.
-     Al arrancar aplica la migración **059** (re-enlaza estudios) tras
-     hacer copia de la BD. Comprobar `http://192.168.1.100:8097/api/v1/health`
-     y que la ficha de un título de Lucasfilm enlaza a un estudio con títulos.
-   - Para probar **series de amigos**, el servidor del amigo también
-     necesita esta versión (si no, la app avisa de que no puede listar
-     los episodios).
+1. **Código al día** en el PC: `git checkout main && git pull` en los dos
+   repos (mirar antes `git status`: no perder cambios locales).
+2. **Servidor primero** (sin él lo nuevo da 404 o sale vacío):
+   - En GitHub Actions de `HubPlay_demo`, el workflow **Docker** de `main`
+     en verde: es el que publica `ghcr.io/alexzafra13/hubplay_demo:latest`.
+   - En el servidor (`192.168.1.100`, puerto 8097), en la carpeta de su
+     compose: `docker compose pull && docker compose up -d`. Migra la BD
+     sola, con copia previa.
+   - Comprobar `http://192.168.1.100:8097/api/v1/health` y
+     `docker logs --since 10m hubplay` sin errores. El primer escaneo
+     tarda más de lo normal (pide clasificación y títulos a TMDb).
 3. **Instalar la app** (Git Bash, ver CLAUDE.md § Entorno Windows):
    ```bash
    adb connect 192.168.1.132        # si falla: adb disconnect; adb connect …
@@ -225,38 +222,38 @@ Orden:
    adb -s 192.168.1.132:5555 shell cmd package compile -m speed -f com.alex.hubplay.debug
    source tools/tvperf/tvkeys.sh && launch
    ```
-   La debug es `com.alex.hubplay.debug` (convive con la release). El
-   `compile -m speed` evita medir 3-4 s de más en frío.
+   La debug es `com.alex.hubplay.debug` (convive con la release). Si dice
+   `INSTALL_FAILED_UPDATE_INCOMPATIBLE` es otra firma: preguntar antes de
+   desinstalar, porque hay que emparejar de nuevo.
 4. **Moverse SOLO con `tools/tvperf/tvkeys.sh`** (`k KEYCODE_DPAD_DOWN`,
    `k KEYCODE_DPAD_CENTER`, `k KEYCODE_BACK`…): comprueba que HubPlay está
-   en primer plano antes de mandar la tecla. Ver lo enfocado con
-   `tools/tvperf/dump.sh focus`; `screencap` sale blanco con vídeo.
-5. **Qué probar** (lo nuevo, de más a menos importante):
-   - **Inicio**: rails nuevos tras los del servidor (Porque viste X,
-     Recomendados para ti, Colecciones → abre la ficha de la saga,
-     Canales favoritos → reproduce); mantener OK en Continuar viendo →
-     Quitar; salir de Inicio después (crash arreglado).
-   - **Serie propia → Episodios**: el foco nace en la temporada, la
-     cabecera no queda bajo el menú y Atrás vuelve a la ficha.
-   - **Reproductor**: Opciones → Calidad (Auto / variantes) y Subtítulos
-     (tamaño, contorno/sombra/caja; se recuerdan). Cortar la red o abrir
-     algo roto: mensaje claro y OK reintenta. Pasar de episodio con un
-     fichero que transcodifique.
-   - **TV en directo**: zapear rápido (las sesiones bajan en el panel del
-     servidor); menú lateral → **Guía completa**: moverse por la rejilla
-     (←→ en el tiempo, ↑↓ entre canales sin saltar de hora), que no dé
-     tirones con muchos canales y que OK abra el canal. Un canal que no
-     arranque debe mostrar error (y el servidor lo marca en su salud).
-   - **Ajustes → Seguridad → Dispositivos conectados**: "Esta tele"
-     arriba y sin botón de cerrar; cerrar otra sesión.
-   - **Compartido** (con un amigo emparejado): película, y **serie**
-     (temporadas, episodios, "Seguir T1·E2" tras ver un rato, reanudar).
-   - **Estudios**: la ficha de un título enlaza a su estudio con títulos.
-6. **Rendimiento** (opcional): framestats de la guía y de Inicio con
-   `tools/tvperf/README.md`. El baseline profile solo actúa en release:
-   para medirlo hace falta una release firmada (sin keystore sale sin
-   firmar y no se instala).
-7. Apuntar lo que falle aquí (§6) y en el archivo de la sesión.
+   en primer plano antes de mandar la tecla. Lo enfocado, con
+   `tools/tvperf/dump.sh focus`; `screencap` sale blanco con vídeo: la
+   imagen, el color y el sonido los tiene que mirar el usuario.
+5. **Qué probar**, por orden. El detalle está en la sección citada:
+   - [ ] **Reproducir la biblioteca** ("Auditoría de la app"): MKV en
+     "Reproducción directa", saltar, 4K largo, episodio entero y volver.
+     Es lo que más ha cambiado: antes todo pasaba por HLS.
+   - [ ] **Sesión**: reiniciar el servidor con la app abierta.
+   - [ ] **Formatos** ("Lo que la tele sabe reproducir"): HEVC, HDR, Dolby.
+   - [ ] **Vista previa de canales**: Inicio del mando la calla; al volver
+     arranca; OK abre el canal sin cortes. Este arreglo no tiene test.
+   - [ ] **HubPlay TV**: canales, cortinilla, huecos y tráileres.
+   - [ ] **Explorar / online**: reproducir, cambiar de fuente, reanudar.
+   - [ ] **Buscar**: escribir, bajar y cambiar la búsqueda a media carga.
+   - [ ] **De noviembre, sin probar aún**: Opciones → Calidad y Subtítulos;
+     cortar la red y reintentar con OK; Guía completa; Dispositivos
+     conectados (cerrar otra sesión); Compartido con un amigo (película y
+     serie; su servidor también al día); mantener OK en Continuar viendo.
+6. **Si algo falla**, guardar la prueba antes de reintentar:
+   `adb -s 192.168.1.132:5555 logcat -d -v time > fallo.txt` y
+   `docker logs --since 10m hubplay` en el servidor. No subir esos ficheros
+   al repo (pueden llevar direcciones y claves). Un cierre de la app sale
+   también en Ajustes.
+7. **Apuntar aquí** lo probado (marcar la casilla) y lo que falle, con qué
+   título y qué decía Opciones › Información; arreglarlo en una rama.
+8. **Rendimiento** (opcional): `tools/tvperf/README.md`. El baseline
+   profile solo actúa en una release firmada.
 
 Las capturas Robolectric (artefacto `screenshots` de cada run de CI, o
 `./gradlew :app:testDebugUnitTest -Pscreenshots --tests '*screenshots*'`)
@@ -528,22 +525,7 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
      `chapters` y hay trickplay para las miniaturas), botón de tráiler a
      pantalla completa, elegir versión si hay varios ficheros.
 
-0. ~~Mergear~~ (hecho 2026-11-28). **Desplegar el backend e instalar la
-   app** siguiendo §0. Probar en la Mi TV:
-   - Inicio: rails nuevos (Porque viste X, Colecciones → ficha, Canales
-     favoritos → reproduce); mantener OK en Continuar viendo → Quitar.
-   - Reproductor: pasar de episodio con un fichero que transcodifique;
-     Opciones → tamaño/estilo de subtítulos y calidad; cortar la red para
-     ver el mensaje de error y reintentar con OK.
-   - TV en directo: zapear rápido (las sesiones bajan en el panel del
-     servidor); **Guía completa**: moverse por la rejilla, que no dé
-     tirones y que OK abra el canal.
-   - Serie propia → Episodios: el foco nace en la temporada y Atrás
-     vuelve al hero.
-   - Federación (segundo servidor emparejado, con el backend nuevo en los
-     dos): película y **serie** de un amigo (temporadas, episodio, reanudar).
-   - Ajustes → Dispositivos conectados: cerrar otra sesión.
-   - Medir el arranque en frío de una build release (baseline profile).
+0. **Desplegar el servidor, instalar la app y probar**: §0.
 1. Episodios de amigos en "Seguir viendo de tus amigos": backend y web
    hechos (2026-12-09); falta mandar `item` desde la app (ver "Novedades
    del servidor" arriba).
