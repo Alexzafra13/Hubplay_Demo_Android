@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.alex.hubplay.R
+import com.alex.hubplay.data.PlaybackMethod
 import com.alex.hubplay.ui.components.PanelInfo
 import com.alex.hubplay.ui.components.PanelLevel
 import com.alex.hubplay.ui.components.PanelRow
@@ -269,12 +270,12 @@ private fun formatSpeed(value: Float): String =
 /** Modo (directo / remux / transcode) y formatos que de verdad decodifica ExoPlayer. */
 @OptIn(UnstableApi::class)
 @Composable
-private fun PlaybackInfo(player: ExoPlayer, method: String?) {
+private fun PlaybackInfo(player: ExoPlayer, method: PlaybackMethod?) {
     val methodRes = when (method) {
-        "direct_play"   -> R.string.player_method_direct_play
-        "direct_stream" -> R.string.player_method_direct_stream
-        "transcode"     -> R.string.player_method_transcode
-        else            -> null
+        PlaybackMethod.DirectPlay   -> R.string.player_method_direct_play
+        PlaybackMethod.DirectStream -> R.string.player_method_direct_stream
+        PlaybackMethod.Transcode    -> R.string.player_method_transcode
+        null                        -> null
     }
     methodRes?.let { PanelInfo(stringResource(R.string.player_info_method), stringResource(it)) }
     player.videoFormat?.let { f ->

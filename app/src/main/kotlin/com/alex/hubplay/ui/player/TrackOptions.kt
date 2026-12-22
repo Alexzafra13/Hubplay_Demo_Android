@@ -135,6 +135,9 @@ object TrackOptions {
     /** Id con el que ExoPlayer anuncia la pista de texto cargada aparte (`Format.id`). */
     fun sideloadId(streamIndex: Int): String = "hubplay-sub-$streamIndex"
 
+    /** El fichero tal cual (direct play). */
+    fun directUrl(itemId: String): String = "/api/v1/stream/$itemId/direct"
+
     /**
      * Master HLS con la pista de audio (`?audio=N`) y el subtítulo quemado
      * (`?subtitle=N`) elegidos; -1 = ninguno. Mismo orden de parámetros que

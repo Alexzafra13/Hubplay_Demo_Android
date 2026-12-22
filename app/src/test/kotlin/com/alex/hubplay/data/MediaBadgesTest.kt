@@ -7,8 +7,8 @@ import org.junit.Test
 class MediaBadgesTest {
 
     private fun video(w: Int?, h: Int?) = MediaStreamDto(streamType = "video", codec = "hevc", width = w, height = h)
-    private fun audio(codec: String, channels: Int?, default: Boolean = false, layout: String? = null) =
-        MediaStreamDto(streamType = "audio", codec = codec, channels = channels, isDefault = default, channelLayout = layout)
+    private fun audio(codec: String, channels: Int?, default: Boolean = false) =
+        MediaStreamDto(streamType = "audio", codec = codec, channels = channels, isDefault = default)
     private val subs = MediaStreamDto(streamType = "subtitle", codec = "subrip")
 
     @Test
@@ -20,11 +20,6 @@ class MediaBadgesTest {
     @Test
     fun `peli HD estereo sin subtitulos solo dice HD`() {
         assertEquals(listOf("HD"), mediaBadges(listOf(video(1920, 800), audio("aac", 2))))
-    }
-
-    @Test
-    fun `el layout del servidor manda sobre los canales`() {
-        assertEquals(listOf("7.1", "DTS"), mediaBadges(listOf(audio("dts", 6, layout = "7.1(wide)"))))
     }
 
     @Test

@@ -4,12 +4,38 @@
 > sesión (medidas, por qué de cada decisión) está en `archive/`; los
 > últimos volcados son `archive/project-status-detalle-2026-11-28.md` y
 > `archive/project-status-detalle-2026-11-29.md`.
-> Última actualización: **2026-12-22** (HubPlay TV; antes, 2026-12-20: Explorar / online, rama
+> Última actualización: **2026-12-22** (auditoría de la app y HubPlay TV; antes, 2026-12-20: Explorar / online, rama
 > `claude/sharp-einstein-w49dz4`; lo anterior es del 2026-12-10 y 2026-11-29). Lo del 2026-11-29/30 ya está commiteado en `main`
 > (commits "1" y "2", CI verde).
 >
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
+
+## Auditoría de la app (2026-12-22)
+
+Rama `claude/intelligent-lovelace-z802hn`, **sin probar en la TV**. Lo que
+fallaba y ya no:
+
+- **Reproducción directa**: la app comparaba con `direct_play` y el
+  servidor manda `DirectPlay`, así que todo iba por HLS. Los valores viven
+  en `PlaybackMethod`. Si ExoPlayer no puede con el fichero sigue por HLS
+  desde el mismo punto (`onVodPlayerError`), también en HubPlay TV.
+- **Sesión**: reiniciar el servidor con la tele encendida obligaba a
+  emparejar otra vez. `AuthInterceptor` solo la cierra si el servidor
+  rechaza la renovación (401/403).
+- **Series**: se abre en la temporada en curso (o la 1, no Especiales);
+  los vistos llevan marca y empiezan de cero; al volver del reproductor se
+  actualizan la serie y la ficha.
+- **Amigos**: los créditos ya no desmarcan lo visto, y la ficha pide su
+  item al servidor en vez de buscarlo en la primera página.
+- **Inicio**: con el catálogo vacío lo dice, en vez de culpar a la conexión.
+- `HomeRepository` partido: `HomeModels`, `ContentMappers` (del JSON a
+  `Content`) y `ServerImages`. Panel de episodios en `SeriesEpisodesPanel`.
+
+**Qué probar en la TV**: un MKV de la biblioteca (Opciones › Información:
+"Reproducción directa") y saltar en él; un 4K largo sin cortes; reiniciar el servidor
+con la app abierta y seguir sin emparejar; una serie con Especiales; ver
+un episodio entero y volver (marca de visto y el siguiente en el botón).
 
 ## Lo que la tele sabe reproducir (2026-12-22)
 

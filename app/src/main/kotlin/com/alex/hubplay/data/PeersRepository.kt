@@ -25,8 +25,7 @@ class PeersRepository(
 
     /**
      * Últimos items vistos en listados (LRU). La ficha y el reproductor los
-     * leen para pintar título y póster al instante: el servidor no tiene un
-     * "GET item" de un amigo, solo listados.
+     * leen para pintar título y póster al instante.
      */
     private val recentItems = object : LinkedHashMap<String, Content.Shared>(CACHE_SIZE, LOAD_FACTOR, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Content.Shared>?) =
@@ -37,19 +36,12 @@ class PeersRepository(
     fun cached(peerId: String, itemId: String): Content.Shared? =
         synchronized(recentItems) { recentItems["$peerId:$itemId"] }
 
-    /**
-     * El item, de la caché o buscándolo en la primera página de su
-     * biblioteca (tras reabrir la app en la ficha). Null si ya no está.
-     */
+    /** El item, de la caché o preguntando al amigo (tras reabrir la app en la ficha). */
     suspend fun find(peerId: String, libraryId: String?, itemId: String): Content.Shared? {
         cached(peerId, itemId)?.let { return it }
-        val lib = libraryId ?: return null
-        val server = serverUrl()
+        val item = api.item(peerId, itemId).data ?: return null
         val peerName = api.listPeers().data.orEmpty().firstOrNull { it.id == peerId }?.name.orEmpty()
-        return api.listItems(peerId, lib).data?.items.orEmpty()
-            .map { it.toShared(server, peerId = peerId, peerName = peerName, libraryId = lib) }
-            .let(::remember)
-            .firstOrNull { it.id == itemId }
+        return remember(listOf(item.toShared(serverUrl(), peerId, peerName, libraryId))).single()
     }
 
     private fun remember(items: List<Content.Shared>): List<Content.Shared> {
@@ -131,7 +123,7 @@ class PeersRepository(
     suspend fun startStream(peerId: String, itemId: String, capabilities: String): SharedStream? {
         val data = api.startStream(peerId, itemId, capabilities).data ?: return null
         val master = data.masterPlaylistUrl?.takeIf { it.isNotBlank() } ?: return null
-        return SharedStream(masterPath = master, method = data.strategy, sessionId = data.peerSessionId)
+        return SharedStream(masterPath = master, method = PlaybackMethod.from(data.strategy), sessionId = data.peerSessionId)
     }
 
     /**
@@ -329,8 +321,8 @@ data class SharedProgress(
 data class SharedStream(
     /** Ruta del master HLS en NUESTRO servidor. */
     val masterPath: String,
-    /** direct_play | direct_stream | transcode según decidió el amigo. */
-    val method:     String?,
+    /** Lo que decidió el amigo. */
+    val method:     PlaybackMethod?,
     /** Id de la sesión en el amigo (rutas de subtítulos). */
     val sessionId:  String? = null,
 ) {

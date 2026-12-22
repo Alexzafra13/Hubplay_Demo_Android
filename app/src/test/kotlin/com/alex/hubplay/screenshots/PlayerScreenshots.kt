@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import coil3.compose.AsyncImage
+import com.alex.hubplay.data.PlaybackMethod
 import com.alex.hubplay.player.PlayerState
 import com.alex.hubplay.ui.player.PlayerChapter
 import com.alex.hubplay.ui.player.PlayerOptionsSheet
@@ -158,7 +159,7 @@ class PlayerScreenshots : ScreenshotTest() {
                             PlayerChapter(420_000, "El puerto"),
                             PlayerChapter(1_260_000, null),
                         ),
-                        method = "direct_stream",
+                        method = PlaybackMethod.DirectStream,
                         hasSubtitles = true,
                         sources = listOf(
                             "Torrentio 1080p · Código Ámbar S03E01 1080p WEB-DL Castellano",

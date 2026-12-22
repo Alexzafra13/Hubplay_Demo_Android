@@ -37,7 +37,7 @@ import kotlinx.coroutines.SupervisorJob
  * If the threat model changes (e.g. shipping on rooted devices) we'd
  * wrap this with a per-install AES-GCM key sealed by the Keystore.
  */
-class TokenStore(private val context: Context) {
+class TokenStore(private val context: Context) : SessionTokens {
 
     private val Context.dataStore by preferencesDataStore(name = "hubplay_auth")
 
@@ -75,14 +75,14 @@ class TokenStore(private val context: Context) {
     }
 
     /** Non-blocking read for interceptors — always returns immediately. */
-    fun snapshotNow(): AuthState = _authState.value
+    override fun snapshotNow(): AuthState = _authState.value
 
     /**
      * Update tokens synchronously in memory, then persist to disk async.
      * The interceptor can call [snapshotNow] right after and see the new
      * tokens without waiting for DataStore I/O.
      */
-    fun storeTokensImmediate(access: String, refresh: String) {
+    override fun storeTokensImmediate(access: String, refresh: String) {
         _authState.update { current ->
             current.copy(
                 accessToken = access,
@@ -95,10 +95,10 @@ class TokenStore(private val context: Context) {
 
     /**
      * Clear tokens synchronously in memory, then persist to disk async.
-     * Used by [AuthInterceptor] when refresh fails — the reactive
+     * Used by [AuthInterceptor] when the server rejects the refresh — the reactive
      * [authStateFlow] pops the UI back to Login.
      */
-    fun clearImmediate() {
+    override fun clearImmediate() {
         _authState.update {
             it.copy(
                 accessToken = null,

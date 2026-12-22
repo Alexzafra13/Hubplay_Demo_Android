@@ -69,6 +69,8 @@ fun DetailScreen(
     val tools by viewModel.toolsState.collectAsState()
     val context = LocalContext.current
 
+    LaunchedEffect(Unit) { viewModel.refresh() }
+
     // Avisos de las acciones de metadatos: un Toast basta en TV.
     LaunchedEffect(tools.notice) {
         val notice = tools.notice ?: return@LaunchedEffect

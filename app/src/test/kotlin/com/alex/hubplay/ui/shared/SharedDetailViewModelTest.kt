@@ -36,7 +36,8 @@ class SharedDetailViewModelTest {
         durationTicks = 3000 * TICKS_PER_SECOND,
     )
 
-    private fun api(children: Map<String, List<PeerItemDto>>?) = FakePeersApi(page = listOf(series)).apply {
+    private fun api(children: Map<String, List<PeerItemDto>>?) = FakePeersApi().apply {
+        items = listOf(series)
         this.children = children
     }
 

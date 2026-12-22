@@ -39,11 +39,7 @@ private fun resolutionBadge(width: Int?, height: Int?): String? {
 }
 
 private fun channelsBadge(audio: MediaStreamDto?): String? {
-    audio ?: return null
-    audio.channelLayout?.let { layout ->
-        Regex("""\d\.\d""").find(layout)?.value?.let { return it.takeIf { v -> v != "2.0" && v != "1.0" } }
-    }
-    return when (audio.channels ?: 0) {
+    return when (audio?.channels ?: 0) {
         in SEVEN_ONE_CHANNELS..Int.MAX_VALUE -> "7.1"
         in FIVE_ONE_CHANNELS until SEVEN_ONE_CHANNELS -> "5.1"
         else -> null

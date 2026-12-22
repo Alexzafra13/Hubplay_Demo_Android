@@ -3,99 +3,72 @@ package com.alex.hubplay.ui.series
 import com.alex.hubplay.data.Content
 
 /**
- * Picks the "right" episode to play when the user hits Reproducir on a
- * series. Mirrors web/src/hooks/useSeriesResumeTarget.ts so behaviour
- * stays consistent across clients.
+ * Qué episodio pone Reproducir en una serie. Mismo criterio que la web
+ * (`web/src/hooks/useSeriesResumeTarget.ts`):
  *
- * Resolution order:
- *   1. RESUME   — an in-progress episode of this series (<95%) in CW.
- *   2. NEXT_UP  — a queued next episode under /me/next-up for this series.
- *   3. START    — no progress: lowest-numbered season → lowest-numbered
- *                  episode. Requires expanding the season's children.
- *   4. NONE     — series has no episodes yet (still indexing, empty source).
+ *   1. RESUME  — uno a medias (Continuar viendo; el servidor ya quita los vistos).
+ *   2. NEXT_UP — el siguiente al último visto.
+ *   3. START   — sin empezar (o vista entera): el primero de la primera temporada.
+ *   4. NONE    — la serie aún no tiene episodios.
  */
 enum class SeriesResumeMode { RESUME, NEXT_UP, START, NONE }
 
 data class SeriesResumeTarget(
-    val mode:        SeriesResumeMode,
-    val episodeId:   String?,
-    val resumeSec:   Long,
-    /**
-     * Display label for the Play button, e.g. "Reanudar S2 · E4" or
-     * "Reproducir S1 · E1". Null when [mode] is NONE.
-     */
-    val playLabel:   String?,
+    val mode:         SeriesResumeMode,
+    val episodeId:    String?,
+    val resumeSec:    Long,
+    /** Texto del botón ("Seguir T2·E4", "Ver T1·E1"). Null si [mode] es NONE. */
+    val playLabel:    String?,
+    /** Temporada del episodio: la que abre la ficha. */
+    val seasonNumber: Int? = null,
 )
 
 object SeriesResumeResolver {
 
-    /**
-     * Resolve the resume target given the data the SeriesViewModel
-     * already collected — no new network calls inside.
-     *
-     * Inputs are sealed [Content] subtypes so callers can't pass us a
-     * malformed list (e.g. movies into the CW filter): the type system
-     * enforces "episodes only" where it matters.
-     *
-     * @param seriesId            the series the user is viewing.
-     * @param continueWatching    the user's CW rail (already filtered by the API to <95%).
-     * @param nextUp              the user's /me/next-up list.
-     * @param firstSeasonEpisodes episodes of the first season in scanner order.
-     */
     fun resolve(
         seriesId:            String,
         continueWatching:    List<Content.Resumable>,
         nextUp:              List<Content.Episode>,
+        /** Los de la temporada que se abre sin nada empezado. */
         firstSeasonEpisodes: List<Content>,
-    ): SeriesResumeTarget {
-        // 1. Resume — CW already excludes >=95% server-side. Only Episodes
-        //    carry a seriesId; movies in CW are skipped naturally.
-        val inProgress = continueWatching.firstOrNull {
-            it is Content.Episode && it.seriesId == seriesId
-        } as? Content.Episode
+    ): SeriesResumeTarget = current(seriesId, continueWatching, nextUp) ?: start(firstSeasonEpisodes)
+
+    /** Por dónde vas; null = sin empezar. */
+    fun current(
+        seriesId:         String,
+        continueWatching: List<Content.Resumable>,
+        nextUp:           List<Content.Episode>,
+    ): SeriesResumeTarget? {
+        val inProgress = continueWatching.filterIsInstance<Content.Episode>().firstOrNull { it.seriesId == seriesId }
         if (inProgress != null) {
-            return SeriesResumeTarget(
-                mode      = SeriesResumeMode.RESUME,
-                episodeId = inProgress.id,
-                resumeSec = inProgress.resumePosSec,
-                playLabel = "Seguir ${epLabel(inProgress)}".trim(),
-            )
+            return target(SeriesResumeMode.RESUME, inProgress, "Seguir", resumeSec = inProgress.resumePosSec)
         }
-
-        // 2. Next-up — server already returns one episode per series.
-        val queued = nextUp.firstOrNull { it.seriesId == seriesId }
-        if (queued != null) {
-            return SeriesResumeTarget(
-                mode      = SeriesResumeMode.NEXT_UP,
-                episodeId = queued.id,
-                resumeSec = 0L,
-                playLabel = "Ver ${epLabel(queued)}".trim(),
-            )
-        }
-
-        // 3. Cold start — first episode of the first available season.
-        val firstEp = firstSeasonEpisodes
-            .filterIsInstance<Content.Episode>()
-            .minByOrNull { it.episodeNumber ?: Int.MAX_VALUE }
-        if (firstEp != null) {
-            return SeriesResumeTarget(
-                mode      = SeriesResumeMode.START,
-                episodeId = firstEp.id,
-                resumeSec = 0L,
-                playLabel = "Ver ${epLabel(firstEp)}".trim(),
-            )
-        }
-
-        return SeriesResumeTarget(SeriesResumeMode.NONE, null, 0L, null)
+        return nextUp.firstOrNull { it.seriesId == seriesId }?.let { target(SeriesResumeMode.NEXT_UP, it, "Ver") }
     }
 
+    /** Desde el principio. */
+    fun start(firstSeasonEpisodes: List<Content>): SeriesResumeTarget = firstSeasonEpisodes
+        .filterIsInstance<Content.Episode>()
+        .minByOrNull { it.episodeNumber ?: Int.MAX_VALUE }
+        ?.let { target(SeriesResumeMode.START, it, "Ver") }
+        ?: SeriesResumeTarget(SeriesResumeMode.NONE, null, 0L, null)
+
+    private fun target(mode: SeriesResumeMode, episode: Content.Episode, verb: String, resumeSec: Long = 0L) =
+        SeriesResumeTarget(
+            mode         = mode,
+            episodeId    = episode.id,
+            resumeSec    = resumeSec,
+            playLabel    = "$verb ${epLabel(episode)}".trim(),
+            seasonNumber = episode.seasonNumber,
+        )
+
     private fun epLabel(item: Content.Episode): String {
-        val s = item.seasonNumber; val e = item.episodeNumber
+        val s = item.seasonNumber
+        val e = item.episodeNumber
         return when {
-            // "T" de temporada: las etiquetas de este resolver van en español.
             s != null && e != null -> "T$s·E$e"
-            e != null               -> "E$e"
-            else                    -> ""
+            e != null              -> "E$e"
+            else                   -> ""
         }
     }
 }

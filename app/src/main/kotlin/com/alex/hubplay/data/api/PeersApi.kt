@@ -2,6 +2,7 @@ package com.alex.hubplay.data.api
 
 import com.alex.hubplay.data.api.dto.PeerContinueResponse
 import com.alex.hubplay.data.api.dto.PeerHitsResponse
+import com.alex.hubplay.data.api.dto.PeerItemResponse
 import com.alex.hubplay.data.api.dto.PeerItemsResponse
 import com.alex.hubplay.data.api.dto.PeerLibrariesResponse
 import com.alex.hubplay.data.api.dto.PeerProgressRequest
@@ -41,6 +42,13 @@ interface PeersApi {
         @Query("offset")   offset:    Int = 0,
         @Query("limit")    limit:     Int = PAGE_SIZE,
     ): PeerItemsResponse
+
+    /** Un solo item, esté donde esté en su biblioteca. */
+    @GET("me/peers/{peerId}/items/{itemId}")
+    suspend fun item(
+        @Path("peerId") peerId: String,
+        @Path("itemId") itemId: String,
+    ): PeerItemResponse
 
     /** Lo último añadido en cada amigo ([perPeer] por amigo, máx. 50). */
     @GET("me/peers/recent")

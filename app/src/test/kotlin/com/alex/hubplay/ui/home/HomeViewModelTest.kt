@@ -75,6 +75,32 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `an empty catalogue is not reported as a connection problem`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val vm = viewModel(FakeHomeRepository())
+        advanceUntilIdle()
+
+        assertThat(vm.ui.value.error).contains("biblioteca")
+    }
+
+    @Test
+    fun `a failed trailer lookup is tried again the next time`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val repo = FakeHomeRepository(trending = listOf(movie("t1"), movie("t2")))
+        val vm = viewModel(repo)
+        advanceUntilIdle()
+        vm.onCardFocused(movie("t1")) // la primera la traga la puerta del primer foco
+
+        // "lost" no está en el fake: su ficha falla, como en un corte de red.
+        for (id in listOf("lost", "t2", "lost")) {
+            vm.onCardFocused(movie(id))
+            advanceUntilIdle()
+        }
+
+        assertThat(repo.detailRequests.count { it == "lost" }).isEqualTo(2)
+    }
+
+    @Test
     fun `refresh shows partial data when some fetches fail`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val vm = viewModel(FakeHomeRepository(
