@@ -102,14 +102,7 @@ fun PlayerScreen(
         onDispose { idleController.setSuspended(false) }
     }
 
-    // Re-play whenever startParams changes — covers both the first
-    // resolve AND surfChannel switching to a new channel without
-    // tearing down the ExoPlayer.
-    LaunchedEffect(ui.startParams) {
-        ui.startParams?.let {
-            player.play(it.streamUrl, it.resumePosSec, it.isHls, it.subtitles)
-        }
-    }
+    PlayWhatTheViewModelSays(ui, player, playerState, onLiveEnded = viewModel::onLiveEnded)
 
     // 5s polling loop that feeds the VM's ProgressReporter. The reporter
     // does its own throttling/dedup — we just need to push positions
@@ -150,7 +143,10 @@ fun PlayerScreen(
         modifier         = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .retryOnSelect(failed = { playerState.error != null }, onRetry = player::retry),
+            .retryOnSelect(
+                failed  = { playbackError(playerState, ui) != null },
+                onRetry = { if (!viewModel.retryHubTv()) player.retry() },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         AndroidView(
@@ -185,6 +181,7 @@ fun PlayerScreen(
         )
 
         if (isLive) {
+            HubTvCover(screen = ui.hubTv, isPlaying = playerState.isPlaying)
             LiveLayer(
                 viewModel = viewModel,
                 onBack    = onBack,
@@ -304,7 +301,7 @@ fun PlayerScreen(
 
         PlaybackErrorMessage(
             // Online, un fallo pasa solo a la siguiente fuente: sin el aviso de "OK reintenta".
-            playerError = onlineAwareError(playerState.error, viewModel.isOnline),
+            playerError = onlineAwareError(playbackError(playerState, ui), viewModel.isOnline),
             screenError = ui.error,
             isLive      = isLive,
             modifier    = Modifier.align(Alignment.Center),
@@ -454,6 +451,37 @@ private fun LiveLayer(
         )
     }
 }
+
+/**
+ * Re-play whenever startParams changes — covers the first resolve, zapping
+ * and lo siguiente de un canal de HubPlay TV, sin rehacer el ExoPlayer.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun PlayWhatTheViewModelSays(
+    ui:          PlayerUiState,
+    player:      HubplayPlayer,
+    state:       PlayerState,
+    onLiveEnded: () -> Unit,
+) {
+    LaunchedEffect(ui.startParams) {
+        val params = ui.startParams
+        if (params != null) {
+            if (ui.mode == PlayerMode.Live) player.setChannelTracks(params.audioLanguage)
+            player.play(params.streamUrl, params.resumePosSec, params.isHls, params.subtitles)
+        } else if (ui.hubTv != null) {
+            // Hueco o cambio de canal: que no siga sonando lo anterior.
+            player.stop()
+        }
+    }
+    LaunchedEffect(state.isEnded) {
+        if (state.isEnded) onLiveEnded()
+    }
+}
+
+/** Fallo del vídeo, o canal de HubPlay TV que no se pudo sintonizar. */
+private fun playbackError(state: PlayerState, ui: PlayerUiState): String? =
+    state.error ?: "HUBTV_TUNE".takeIf { ui.hubTv?.failed == true }
 
 /** Lo que el chrome de VOD necesita del estado, con las imágenes ya absolutas. */
 @Composable

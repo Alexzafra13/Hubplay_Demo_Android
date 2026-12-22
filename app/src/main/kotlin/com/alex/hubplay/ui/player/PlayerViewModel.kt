@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.alex.hubplay.data.EpgProgram
+import com.alex.hubplay.data.HubTvRepository
 import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.data.LiveTvRepository
 import com.alex.hubplay.data.OnlineRepository
@@ -15,6 +16,7 @@ import com.alex.hubplay.data.api.HubplayApi
 import com.alex.hubplay.data.api.dto.ItemDetailDto
 import com.alex.hubplay.data.api.dto.ItemSummaryDto
 import com.alex.hubplay.data.api.dto.StreamInfoDto
+import com.alex.hubplay.data.isHubTv
 import com.alex.hubplay.player.ClientCapabilities
 import com.alex.hubplay.player.SideloadedSubtitle
 import kotlinx.coroutines.CoroutineScope
@@ -75,8 +77,17 @@ class PlayerViewModel(
     /** Id de viewer de este reproductor en el transmux de los canales. */
     private val viewerId = StreamSessions.newViewerId()
 
-    /** Canal que suena ahora (para darse de baja al zapear o salir). */
+    /** Canal IPTV que suena ahora (para darse de baja al zapear o salir). */
     private var currentLiveChannelId: String? = null
+
+    /** Canales de HubPlay TV: qué fichero toca y desde dónde. */
+    private val hubTv by lazy {
+        HubTvPlayback(
+            sources      = HubTvPlayback.Sources(api, deps.hubTv, deps.sessions),
+            scope        = viewModelScope,
+            capabilities = ClientCapabilities::probe,
+        ) { screen -> _ui.update { it.copy(hubTv = screen, startParams = screen.params) } }
+    }
 
     /**
      * The long-lived live-chrome coroutines (metadata fetch + 15s now-ticker
@@ -141,6 +152,7 @@ class PlayerViewModel(
         val state = _ui.value
         if (state.mode == PlayerMode.Vod && request.peerId == null && online == null) deps.sessions.stopVod(state.itemId)
         online?.stopSession()
+        if (state.hubTv != null) hubTv.stop()
     }
 
     /**
@@ -292,16 +304,42 @@ class PlayerViewModel(
     /** Canal de TV: stream con nuestro viewer y el chrome de directo. */
     private fun startLive(channelId: String, title: String?) {
         Log.d(TAG, "live channel $channelId")
-        currentLiveChannelId = channelId
         _ui.update {
             it.copy(
-                mode        = PlayerMode.Live,
-                title       = title ?: it.title ?: "Canal en vivo",
-                startParams = liveParams(channelId),
-                error       = null,
+                mode  = PlayerMode.Live,
+                title = title ?: it.title ?: "Canal en vivo",
+                error = null,
             )
         }
+        tuneTo(channelId)
         loadLiveChrome(channelId)
+    }
+
+    /** Pone el canal: su stream si es IPTV, el programa que toque si es de HubPlay TV. */
+    private fun tuneTo(channelId: String, settleMs: Long = 0L) {
+        // Baja inmediata del canal anterior: libera su ffmpeg y la conexión
+        // al proveedor IPTV (muchos solo permiten una por cuenta).
+        currentLiveChannelId?.takeIf { it != channelId }?.let { deps.sessions.leaveChannel(it, viewerId) }
+        if (isHubTv(channelId)) {
+            currentLiveChannelId = null
+            hubTv.tune(channelId, settleMs)
+            return
+        }
+        if (_ui.value.hubTv != null) hubTv.stop()
+        currentLiveChannelId = channelId
+        _ui.update { it.copy(startParams = liveParams(channelId), hubTv = null) }
+    }
+
+    /** Acabó el vídeo en directo: en HubPlay TV, lo siguiente del canal. */
+    fun onLiveEnded() {
+        if (_ui.value.hubTv != null) hubTv.onFinished()
+    }
+
+    /** OK con el canal caído. En HubPlay TV se vuelve a sintonizar; false = es IPTV. */
+    fun retryHubTv(): Boolean {
+        if (_ui.value.hubTv == null) return false
+        hubTv.retry()
+        return true
     }
 
     private fun liveParams(channelId: String) = PlayerStartParams(
@@ -532,7 +570,7 @@ class PlayerViewModel(
      * loaded yet.
      */
     fun toggleFavorite() {
-        val channelId = _ui.value.liveChannel?.id ?: return
+        val channelId = _ui.value.liveChannel?.id?.takeUnless(::isHubTv) ?: return
         val nowFavorite = channelId !in _ui.value.favorites
         _ui.update {
             it.copy(
@@ -558,17 +596,8 @@ class PlayerViewModel(
 
     private fun switchToChannel(channel: LiveChannel) {
         Log.d(TAG, "switchToChannel ${channel.id} (${channel.name})")
-        // Baja inmediata del canal anterior: libera su ffmpeg y la conexión
-        // al proveedor IPTV (muchos solo permiten una por cuenta).
-        currentLiveChannelId?.takeIf { it != channel.id }?.let { deps.sessions.leaveChannel(it, viewerId) }
-        currentLiveChannelId = channel.id
-        _ui.update {
-            it.copy(
-                title       = channel.name,
-                liveChannel = channel,
-                startParams = liveParams(channel.id),
-            )
-        }
+        _ui.update { it.copy(title = channel.name, liveChannel = channel) }
+        tuneTo(channel.id, settleMs = ZAP_SETTLE_MS)
         // Beacon the new channel so continue-watching reflects reality.
         viewModelScope.launch {
             runCatching { liveTvRepo.recordWatch(channel.id) }
@@ -587,19 +616,21 @@ class PlayerViewModel(
         liveChromeJobs.clear()
         liveChromeJobs += viewModelScope.launch {
             runCatching {
+                val hubTvChannels = liveTvRepo.fetchHubTvChannels()
                 val libraries = liveTvRepo.fetchLiveLibraries()
                 // Find which library owns this channel. We walk libraries
                 // one by one to keep the call sequential — once we find
                 // the channel we stop and cache the whole library list.
-                var matchedLibraryChannels: List<LiveChannel> = emptyList()
-                var matchedChannel: LiveChannel? = null
+                var matchedLibraryChannels: List<LiveChannel> = hubTvChannels
+                var matchedChannel: LiveChannel? = hubTvChannels.firstOrNull { it.id == channelId }
                 for (lib in libraries) {
                     val channels = runCatching { liveTvRepo.fetchChannels(lib.id) }
                         .getOrDefault(emptyList())
-                    val hit = channels.firstOrNull { it.id == channelId }
+                    // Desde un canal de HubPlay TV se zapea a la primera biblioteca.
+                    val hit = matchedChannel ?: channels.firstOrNull { it.id == channelId }
                     if (hit != null) {
                         matchedChannel = hit
-                        matchedLibraryChannels = channels.sortedWith(
+                        matchedLibraryChannels = hubTvChannels + channels.sortedWith(
                             compareBy({ it.number.takeIf { n -> n > 0 } ?: Int.MAX_VALUE }, { it.name.lowercase() }),
                         )
                         break
@@ -742,6 +773,7 @@ class PlayerViewModel(
         private const val TRICKPLAY_RETRY_MS = 10_000L
         private const val HTTP_UNAVAILABLE = 503
         private const val MS_PER_SECOND = 1_000L
+        private const val ZAP_SETTLE_MS = 400L
         private const val FAILURE_DETAILS_MAX = 200
 
         fun factory(deps: PlayerDeps, request: PlayerRequest) =
@@ -773,6 +805,7 @@ class PlayerDeps(
     val sessions:        StreamSessions,
     val peers:           PeersRepository,
     val online:          OnlineRepository,
+    val hubTv:           HubTvRepository,
     /** Scope de la app: el guardado final de progreso sobrevive al ViewModel. */
     val backgroundScope: CoroutineScope,
 )
@@ -814,6 +847,8 @@ data class PlayerUiState(
     /** Aviso pasajero del reproductor online ("Probando otra fuente…"). */
     val statusNote:      String? = null,
     // ── Live-mode extras ─────────────────────────────────────────────────
+    /** Canal de HubPlay TV en curso; null = IPTV o VOD. */
+    val hubTv:           HubTvScreen? = null,
     val liveChannel:     LiveChannel? = null,
     /** Every channel in the library the current live channel belongs to. */
     val libraryChannels: List<LiveChannel> = emptyList(),
@@ -899,4 +934,6 @@ data class PlayerStartParams(
     val isHls:        Boolean,
     /** Subtítulos de texto que ExoPlayer carga aparte (solo VOD). */
     val subtitles:    List<SideloadedSubtitle> = emptyList(),
+    /** HubPlay TV: idioma del audio, sin subtítulos (no hay menú de pistas). */
+    val audioLanguage: String? = null,
 )

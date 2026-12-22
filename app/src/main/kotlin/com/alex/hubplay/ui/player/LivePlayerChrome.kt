@@ -227,12 +227,15 @@ private fun BottomBlock(
         // Favourite pill anchored to the bottom-right corner of the
         // chrome — independent of how tall / short the info column
         // turns out. Same spot regardless of EPG availability.
-        FavouriteIndicator(
-            isFavorite = isFavorite,
-            modifier   = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 40.dp, bottom = 32.dp),
-        )
+        // Los de HubPlay TV no tienen favoritos: ya salen los primeros.
+        if (channel?.isHubTv != true) {
+            FavouriteIndicator(
+                isFavorite = isFavorite,
+                modifier   = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 40.dp, bottom = 32.dp),
+            )
+        }
     }
 }
 

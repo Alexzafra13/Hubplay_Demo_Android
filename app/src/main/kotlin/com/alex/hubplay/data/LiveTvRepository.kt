@@ -6,6 +6,7 @@ import com.alex.hubplay.data.api.dto.ChannelDto
 import com.alex.hubplay.data.api.dto.ChannelOrderRequest
 import com.alex.hubplay.data.api.dto.ChannelVisibilityRequest
 import com.alex.hubplay.data.api.dto.EPGProgramDto
+import java.time.Duration
 import java.time.Instant
 import java.time.format.DateTimeParseException
 
@@ -21,7 +22,11 @@ import java.time.format.DateTimeParseException
 class LiveTvRepository(
     private val api:        HubplayApi,
     private val tokenStore: TokenStore,
+    private val hubTv:      HubTvRepository,
 ) {
+
+    /** Los canales de HubPlay TV (van delante de los IPTV). */
+    suspend fun fetchHubTvChannels(): List<LiveChannel> = hubTv.channels()
 
     /**
      * Returns IPTV libraries only. The home repository already fetches
@@ -119,7 +124,16 @@ class LiveTvRepository(
         fromHours:  Int = -1,
         toHours:    Int = 6,
     ): Map<String, List<EpgProgram>> {
-        if (channelIds.isEmpty()) return emptyMap()
+        val (hubIds, iptvIds) = channelIds.partition(::isHubTv)
+        if (hubIds.isNotEmpty()) {
+            val now = Instant.now()
+            return fetchBulkSchedule(iptvIds, fromHours, toHours) + hubTv.schedule(
+                channelIds = hubIds,
+                from       = now.plus(Duration.ofHours(fromHours.toLong())),
+                to         = now.plus(Duration.ofHours(toHours.toLong())),
+            )
+        }
+        if (iptvIds.isEmpty()) return emptyMap()
         // The backend caps at 5_000 channels per request; we never get
         // close to that in practice (a fat M3U is ~1_500), so a single
         // round-trip is fine. If it ever does explode, chunk here.
@@ -140,7 +154,8 @@ class LiveTvRepository(
         // Fire-and-forget for the UI; the player calls this when the
         // user actually opens a channel. Errors are swallowed by the
         // ViewModel — a missed beacon is not user-visible.
-        api.recordChannelWatch(channelId)
+        // Los de HubPlay TV no son canales de la base de datos.
+        if (!isHubTv(channelId)) api.recordChannelWatch(channelId)
     }
 
     private suspend fun serverUrl(): String =
@@ -237,7 +252,11 @@ data class LiveChannel(
     val hidden:        Boolean = false,
     /** User's saved position from their personal overlay. Null when unset. */
     val userPosition:  Int? = null,
-)
+    /** Número tal como se enseña ("0-1" en HubPlay TV). */
+    val numberLabel:   String? = number.takeIf { it > 0 }?.toString()?.padStart(2, '0'),
+) {
+    val isHubTv: Boolean get() = isHubTv(id)
+}
 
 @androidx.compose.runtime.Immutable
 data class EpgProgram(
@@ -249,6 +268,8 @@ data class EpgProgram(
     val endTime:     Instant,
     /** XMLTV programme icon — usually a 16:9 poster, may be null. */
     val iconUrl:     String? = null,
+    /** Imagen apaisada, si hay (HubPlay TV). */
+    val backdropUrl: String? = null,
 ) {
     fun isLiveAt(now: Instant): Boolean =
         !now.isBefore(startTime) && now.isBefore(endTime)

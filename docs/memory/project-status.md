@@ -4,12 +4,36 @@
 > sesión (medidas, por qué de cada decisión) está en `archive/`; los
 > últimos volcados son `archive/project-status-detalle-2026-11-28.md` y
 > `archive/project-status-detalle-2026-11-29.md`.
-> Última actualización: **2026-12-20** (Explorar / online, rama
+> Última actualización: **2026-12-22** (HubPlay TV; antes, 2026-12-20: Explorar / online, rama
 > `claude/sharp-einstein-w49dz4`; lo anterior es del 2026-12-10 y 2026-11-29). Lo del 2026-11-29/30 ya está commiteado en `main`
 > (commits "1" y "2", CI verde).
 >
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
+
+## HubPlay TV en la app (2026-12-22)
+
+Canales hechos con la biblioteca del servidor (backend: `internal/hubtv`,
+`docs/ARCHITECTURE.md`). Rama `claude/hubplay-tv`, **sin probar en la TV**;
+necesita el backend de `main` del 2026-12-22 (sin él no salen, y ya).
+
+- **Paso 1, hecho**: salen los primeros (0-1, 0-2…) en la lista, la guía y
+  el zapping. `HubTvRepository` los da con la forma de los IPTV (id con
+  `hubtv:` delante) y `LiveTvRepository` los mezcla. En el reproductor
+  `HubTvPlayback` pregunta `/now`, arranca el fichero por donde va, con el
+  audio en el idioma de la app, y encadena lo siguiente al acabar.
+  `HubTvCover` tapa el vídeo al sintonizar y en los huecos. No guarda
+  progreso ni tiene favoritos; en la lista no hay vista previa en vídeo
+  (imagen del programa).
+- **Paso 2**: logo arriba a la izquierda, "A continuación" arriba a la
+  derecha, cortinilla con la sintonía (`web/public/hubtv/*.mp3`), sesiones
+  ("Cine de noche") y el cartel de la noche.
+- **Paso 3**: promos con tráiler y estrenos en los huecos (`/now` →
+  `promos`, `/premieres`).
+- **Qué probar en la TV**: entrar en 0-1 (empieza a mitad), ↑/↓ entre
+  0-1, 0-2 y los IPTV, que al acabar un programa entre el siguiente, un
+  hueco, salir y volver, y cuánto tarda en arrancar un fichero que
+  convierta.
 
 ## Explorar: lo online de los add-ons (2026-12-20)
 

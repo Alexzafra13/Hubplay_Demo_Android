@@ -296,9 +296,9 @@ private fun GuideChannelCell(channel: LiveChannel) {
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (channel.number > 0) {
+        channel.numberLabel?.let { number ->
             Text(
-                text       = channel.number.toString().padStart(2, '0'),
+                text       = number,
                 color      = TextMuted,
                 fontSize   = 11.sp,
                 fontWeight = FontWeight.SemiBold,

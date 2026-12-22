@@ -111,7 +111,9 @@ fun LiveHero(
                 .clipToBounds(),
         ) {
             ChannelPreviewPlayer(
-                channel      = channel,
+                // HubPlay TV no tiene stream de canal que previsualizar: la
+                // imagen del programa ([PreviewFallback]).
+                channel      = channel?.takeUnless { it.isHubTv },
                 authState    = authState,
                 okHttpClient = okHttpClient,
                 onAutoTune   = onAutoTune,
@@ -344,7 +346,7 @@ private fun PreviewFallback(
         when {
             !nowProgram?.iconUrl.isNullOrBlank() -> {
                 AsyncImage(
-                    model              = nowProgram?.iconUrl,
+                    model              = nowProgram?.backdropUrl ?: nowProgram?.iconUrl,
                     contentDescription = nowProgram?.title,
                     contentScale       = ContentScale.Crop,
                     modifier           = Modifier.fillMaxSize(),

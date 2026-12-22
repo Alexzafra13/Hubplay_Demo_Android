@@ -199,6 +199,23 @@ class HubplayPlayer(
         subtitles.firstOrNull()?.let(::warmSubtitleCache)
     }
 
+    /**
+     * Pistas de un canal: con [audioLanguage] (HubPlay TV) el audio en ese
+     * idioma y sin subtítulos; null (IPTV) deja las del propio stream.
+     */
+    fun setChannelTracks(audioLanguage: String?) {
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+            .setPreferredAudioLanguage(audioLanguage)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, audioLanguage != null)
+            .build()
+    }
+
+    /** Se para y olvida el fallo anterior: lo que venga es otra cosa. */
+    fun stop() {
+        _state.update { it.copy(error = null, errorCode = null) }
+        exoPlayer.stop()
+    }
+
     /** Reintenta el mismo stream tras un error (OK en la pantalla de fallo). */
     fun retry() {
         _state.update { it.copy(error = null, errorCode = null) }

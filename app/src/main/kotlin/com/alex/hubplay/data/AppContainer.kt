@@ -264,6 +264,7 @@ class AppContainer(context: Context) {
             sessions        = streamSessions,
             peers           = peersRepository,
             online          = onlineRepository,
+            hubTv           = hubTvRepository,
             backgroundScope = appScope,
         )
     }
@@ -278,7 +279,12 @@ class AppContainer(context: Context) {
     /** Rails opcionales de Inicio activados por perfil (Ajustes → Inicio). */
     val homeRailsStore: HomeRailsStore = HomeRailsStore(context.applicationContext, authStateFlow)
 
-    val liveTvRepository: LiveTvRepository = LiveTvRepository(hubplayApi, tokenStore)
+    val hubTvRepository: HubTvRepository = HubTvRepository(
+        api       = retrofit.create(com.alex.hubplay.data.api.HubTvApi::class.java),
+        serverUrl = { tokenStore.snapshot().serverUrl?.trimEnd('/').orEmpty() },
+    )
+
+    val liveTvRepository: LiveTvRepository = LiveTvRepository(hubplayApi, tokenStore, hubTvRepository)
 
     /**
      * "Who's watching?" multi-profile picker. The repository talks to

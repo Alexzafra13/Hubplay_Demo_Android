@@ -10,6 +10,7 @@ import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.data.LiveTvRepository
 import com.alex.hubplay.data.MeEvent
 import com.alex.hubplay.data.MeEventsStream
+import com.alex.hubplay.data.isHubTv
 import com.alex.hubplay.ui.friendlyError
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -125,6 +126,8 @@ class LiveTvViewModel(
 
     /** Optimistic favourite toggle — flips locally, then calls the server. */
     fun toggleFavorite(channelId: String) {
+        // Los favoritos del servidor son de canales IPTV; los de HubPlay TV ya salen los primeros.
+        if (isHubTv(channelId)) return
         val current = _ui.value.favorites
         val nowFavorite = channelId !in current
         _ui.update {
@@ -156,6 +159,7 @@ class LiveTvViewModel(
      * the player — the server copy catches up via the beacon.
      */
     fun recordWatch(channelId: String) {
+        if (isHubTv(channelId)) return
         _ui.update {
             val bumped = listOf(channelId) + it.recentIds.filterNot { id -> id == channelId }
             it.copy(recentIds = bumped.take(LiveTvRepository.RECENT_CHANNELS_LIMIT))
@@ -169,8 +173,10 @@ class LiveTvViewModel(
     private suspend fun fetchInventory(): InventorySnapshot = coroutineScope {
         // 1) Discover IPTV libraries. If there are zero, we surface an
         //    empty state in the UI rather than crashing.
+        val hubTvDeferred = async { repository.fetchHubTvChannels() }
         val libraries = repository.fetchLiveLibraries()
-        if (libraries.isEmpty()) {
+        val hubTv = hubTvDeferred.await()
+        if (libraries.isEmpty() && hubTv.isEmpty()) {
             return@coroutineScope InventorySnapshot(
                 channels  = emptyList(),
                 groups    = emptyList(),
@@ -202,11 +208,10 @@ class LiveTvViewModel(
                 .getOrDefault(emptyList())
         }
 
-        val channels = channelDeferreds.awaitAll().flatten()
+        val channels = hubTv + channelDeferreds.awaitAll().flatten()
             .map { ch -> ch.copy(groupName = normalizeGroup(ch.groupName)) }
 
-        val groups = groupDeferreds.awaitAll().flatten()
-            .map { normalizeGroup(it) }
+        val groups = (hubTv.map { it.groupName } + groupDeferreds.awaitAll().flatten().map { normalizeGroup(it) })
             .filter { it.isNotBlank() }
             .distinct()
         val favorites = favoritesDeferred.await()

@@ -1,0 +1,155 @@
+package com.alex.hubplay.data
+
+import android.util.Log
+import androidx.compose.runtime.Immutable
+import com.alex.hubplay.BuildConfig
+import com.alex.hubplay.R
+import com.alex.hubplay.data.api.HubTvApi
+import com.alex.hubplay.data.api.dto.HubTvChannelDto
+import com.alex.hubplay.data.api.dto.HubTvSlotDto
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import java.time.Instant
+import java.time.OffsetDateTime
+
+/**
+ * HubPlay TV: los canales hechos con la biblioteca del servidor, con la
+ * misma forma que los IPTV ([LiveChannel], [EpgProgram]) para que la lista,
+ * la guía y el zapping los traten igual. Su id lleva [HUBTV_PREFIX] delante:
+ * no tienen stream propio, se ve el fichero que toca (ver [now]).
+ */
+class HubTvRepository(
+    private val api:       HubTvApi,
+    private val serverUrl: suspend () -> String,
+) {
+    /** Vacío si el servidor aún no trae HubPlay TV: los IPTV salen igual. */
+    suspend fun channels(): List<LiveChannel> = try {
+        api.channels().data.map { it.toDomain() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+        Log.w(TAG, "hubtv channels: ${e.message}")
+        emptyList()
+    }
+
+    /** Guía por canal; el que falle sale sin guía, sin tumbar a los demás. */
+    suspend fun schedule(channelIds: List<String>, from: Instant, to: Instant): Map<String, List<EpgProgram>> =
+        coroutineScope {
+            val server = serverUrl()
+            channelIds.map { id ->
+                async {
+                    val slots = runCatching { api.guide(rawId(id), from.toString(), to.toString()).data }
+                        .onFailure { Log.w(TAG, "hubtv guide: ${it.message}") }
+                        .getOrDefault(emptyList())
+                    id to toPrograms(id, slots.map { it.toDomain(server) })
+                }
+            }.awaitAll().toMap()
+        }
+
+    suspend fun now(channelId: String): HubTvNow {
+        val server = serverUrl()
+        val dto = api.now(rawId(channelId)).data
+        return HubTvNow(
+            now       = dto.now.toDomain(server),
+            offsetSec = dto.offsetS.toLong(),
+            next      = dto.next?.toDomain(server),
+        )
+    }
+
+    private fun rawId(id: String) = id.removePrefix(HUBTV_PREFIX)
+
+    private fun HubTvChannelDto.toDomain() = LiveChannel(
+        id           = HUBTV_PREFIX + id,
+        name         = name,
+        number       = number,
+        // Como en la web: delante del 1 de los IPTV.
+        numberLabel  = "0-$number",
+        groupName    = GROUP,
+        category     = "entertainment",
+        logoUrl      = LOGO,
+        logoInitials = "TV",
+        logoBg       = color,
+        logoFg       = "#ffffff",
+        libraryId    = "",
+        isActive     = true,
+        healthStatus = "ok",
+    )
+
+    /** El hueco sale como "Continuidad" y dice qué viene después. */
+    private fun toPrograms(channelId: String, slots: List<HubTvSlot>): List<EpgProgram> =
+        slots.mapIndexed { i, s ->
+            EpgProgram(
+                id          = "$channelId:${s.start}",
+                title       = if (s.isGap) "Continuidad" else s.title,
+                description = if (s.isGap) slots.getOrNull(i + 1)?.title.orEmpty() else s.subtitle,
+                category    = when (s.kind) {
+                    KIND_MOVIE -> "Película"
+                    KIND_EPISODE -> "Serie"
+                    else -> ""
+                },
+                startTime   = s.start,
+                endTime     = s.end,
+                iconUrl     = s.posterUrl ?: s.backdropUrl,
+                backdropUrl = s.backdropUrl,
+            )
+        }
+
+    private fun HubTvSlotDto.toDomain(server: String) = HubTvSlot(
+        // El servidor manda su hora local con desfase ("+01:00").
+        start       = OffsetDateTime.parse(start).toInstant(),
+        end         = OffsetDateTime.parse(end).toInstant(),
+        kind        = kind,
+        itemId      = itemId.orEmpty(),
+        title       = title.orEmpty(),
+        subtitle    = subtitle.orEmpty(),
+        posterUrl   = absolutize(posterUrl, server),
+        backdropUrl = absolutize(backdropUrl, server),
+        logoUrl     = absolutize(logoUrl, server),
+    )
+
+    private fun absolutize(path: String?, server: String): String? = when {
+        path.isNullOrBlank()    -> null
+        path.startsWith("http") -> path
+        else                    -> server + path
+    }
+
+    private companion object {
+        const val TAG = "HubTvRepository"
+        const val GROUP = "HubPlay TV"
+        const val KIND_MOVIE = "movie"
+        const val KIND_EPISODE = "episode"
+
+        /** El mando de HubPlay, que ya va en la app. */
+        val LOGO = "android.resource://${BuildConfig.APPLICATION_ID}/${R.drawable.brand_mark}"
+    }
+}
+
+const val HUBTV_PREFIX = "hubtv:"
+
+fun isHubTv(channelId: String): Boolean = channelId.startsWith(HUBTV_PREFIX)
+
+/** Lo que echa un canal ahora, por qué segundo va y lo siguiente. */
+@Immutable
+data class HubTvNow(
+    val now:       HubTvSlot,
+    val offsetSec: Long,
+    val next:      HubTvSlot?,
+)
+
+@Immutable
+data class HubTvSlot(
+    val start:       Instant,
+    val end:         Instant,
+    val kind:        String,
+    val itemId:      String,
+    val title:       String,
+    val subtitle:    String,
+    val posterUrl:   String?,
+    val backdropUrl: String?,
+    val logoUrl:     String?,
+) {
+    /** Hueco entre programas: no hay nada que reproducir. */
+    val isGap: Boolean get() = itemId.isEmpty()
+}

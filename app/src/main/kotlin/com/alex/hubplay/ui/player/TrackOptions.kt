@@ -175,6 +175,22 @@ object TrackOptions {
         return name?.replaceFirstChar { it.uppercase() } ?: tag.uppercase()
     }
 
+    /**
+     * Ordinal de la pista de audio en [lang] (la de por defecto si hay
+     * varias); -1 si ninguna lo es y toca la del fichero.
+     */
+    fun audioOrdinalFor(streams: List<MediaStreamDto>, lang: String): Int {
+        val audio = streams.filter { it.streamType == "audio" }.sortedBy { it.streamIndex }
+        val matches = audio.indices.filter { shortCode(audio[it].language) == shortCode(lang) }
+        return matches.firstOrNull { audio[it].isDefault } ?: matches.firstOrNull() ?: -1
+    }
+
+    /** "spa" y "es-ES" → "es". */
+    private fun shortCode(tag: String?): String? {
+        val base = tag?.lowercase()?.substringBefore('-') ?: return null
+        return ISO_639_2_TO_1[base] ?: base
+    }
+
     private const val CHANNELS_SURROUND = 6
     private const val CHANNELS_SURROUND_71 = 8
 

@@ -1,0 +1,150 @@
+package com.alex.hubplay.ui.player
+
+import com.alex.hubplay.data.FakeHubTvApi
+import com.alex.hubplay.data.HubTvRepository
+import com.alex.hubplay.data.StreamSessions
+import com.alex.hubplay.data.api.dto.HubTvNowDto
+import com.alex.hubplay.data.api.dto.ItemDetailDto
+import com.alex.hubplay.data.api.dto.ItemDetailResponse
+import com.alex.hubplay.data.api.dto.MediaStreamDto
+import com.alex.hubplay.data.api.dto.StreamInfoDto
+import com.alex.hubplay.data.api.dto.StreamInfoResponse
+import com.alex.hubplay.data.fakeHubplayApi
+import com.alex.hubplay.data.gap
+import com.alex.hubplay.data.movie
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+/** Un canal de HubPlay TV: entrar a mitad, encadenar, esperar en los huecos y soltar el servidor. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class HubTvPlaybackTest {
+
+    private val film = movie("m1", "2026-12-22T22:00:00Z", "2026-12-23T00:00:00Z")
+    private val late = movie("m2", "2026-12-23T00:00:00Z", "2026-12-23T02:00:00Z")
+    private val screens = mutableListOf<HubTvScreen>()
+    private val stopped = mutableListOf<String>()
+    private var method = "direct_play"
+    private var tracks = emptyList<MediaStreamDto>()
+    private var nanos = 0L
+
+    private fun TestScope.playback(api: FakeHubTvApi): HubTvPlayback {
+        val hubplay = fakeHubplayApi { name, args ->
+            when (name) {
+                // La ficha tarda 3 s en llegar.
+                "getItem" -> {
+                    nanos += 3_000_000_000L
+                    ItemDetailResponse(ItemDetailDto(id = args[0] as String, mediaStreams = tracks))
+                }
+                "getStreamInfo" -> StreamInfoResponse(StreamInfoDto(method = method))
+                "stopStreamSession" -> stopped.add(args[0] as String).let { }
+                else -> error("no esperado: $name")
+            }
+        }
+        val scope = TestScope(UnconfinedTestDispatcher(testScheduler))
+        return HubTvPlayback(
+            sources      = HubTvPlayback.Sources(hubplay, HubTvRepository(api) { "http://hub" }, StreamSessions(hubplay, scope)),
+            scope        = scope,
+            capabilities = { "caps" },
+            language     = { "es" },
+            nanoTime     = { nanos },
+        ) { screens += it }
+    }
+
+    @Test
+    fun `joins mid-programme, counting what the server took to answer`() = runTest {
+        val api = FakeHubTvApi(nows = listOf(HubTvNowDto(film, offsetS = 1800.0, next = late)))
+
+        playback(api).tune("hubtv:a")
+
+        assertThat(api.asked).containsExactly("a")
+        val last = screens.last()
+        assertThat(last.params?.streamUrl).isEqualTo("/api/v1/stream/m1/direct")
+        assertThat(last.params?.resumePosSec).isEqualTo(1803)
+        assertThat(last.next?.itemId).isEqualTo("m2")
+    }
+
+    @Test
+    fun `asks for the audio track in the app language`() = runTest {
+        method = "transcode"
+        tracks = listOf(
+            MediaStreamDto(streamIndex = 1, streamType = "audio", language = "eng", isDefault = true),
+            MediaStreamDto(streamIndex = 2, streamType = "audio", language = "spa"),
+        )
+
+        playback(FakeHubTvApi(nows = listOf(HubTvNowDto(film)))).tune("hubtv:a")
+
+        assertThat(screens.last().params?.streamUrl).isEqualTo("/api/v1/stream/m1/master.m3u8?audio=1")
+        assertThat(screens.last().params?.isHls).isTrue()
+    }
+
+    @Test
+    fun `a gap has no video and the next programme starts on time`() = runTest {
+        val hole = gap("2026-12-22T21:50:00Z", "2026-12-22T22:00:00Z")
+        val api = FakeHubTvApi(nows = listOf(HubTvNowDto(hole, offsetS = 540.0, next = film), HubTvNowDto(film)))
+        playback(api).tune("hubtv:a")
+
+        assertThat(screens.last().isGap).isTrue()
+        assertThat(screens.last().next?.itemId).isEqualTo("m1")
+        advanceTimeBy(59_000)
+        assertThat(screens.last().params).isNull()
+        advanceTimeBy(2_000)
+        assertThat(screens.last().params?.streamUrl).contains("m1")
+    }
+
+    @Test
+    fun `when a programme ends the next one follows and the server is released`() = runTest {
+        val api = FakeHubTvApi(nows = listOf(HubTvNowDto(film, offsetS = 7000.0), HubTvNowDto(late)))
+        val playback = playback(api)
+        playback.tune("hubtv:a")
+
+        playback.onFinished()
+
+        assertThat(stopped).containsExactly("m1")
+        assertThat(screens.last().params?.streamUrl).contains("m2")
+    }
+
+    @Test
+    fun `a file shorter than its slot waits instead of replaying its end`() = runTest {
+        val nows = listOf(HubTvNowDto(film, 7000.0), HubTvNowDto(film, 7190.0, late), HubTvNowDto(late))
+        val api = FakeHubTvApi(nows = nows)
+        val playback = playback(api)
+        playback.tune("hubtv:a")
+
+        playback.onFinished()
+
+        assertThat(screens.last().isGap).isTrue()
+        advanceTimeBy(11_000)
+        assertThat(screens.last().params?.streamUrl).contains("m2")
+    }
+
+    @Test
+    fun `channels passed by while zapping fast are never requested`() = runTest {
+        val api = FakeHubTvApi(nows = listOf(HubTvNowDto(film)))
+        val playback = playback(api)
+
+        playback.tune("hubtv:a", settleMs = 400)
+        playback.tune("hubtv:b", settleMs = 400)
+        playback.tune("hubtv:c", settleMs = 400)
+        advanceTimeBy(500)
+
+        assertThat(api.asked).containsExactly("c")
+    }
+
+    @Test
+    fun `a failed tune says so and retry recovers`() = runTest {
+        val playback = playback(FakeHubTvApi(nows = listOf(null, HubTvNowDto(film))))
+        playback.tune("hubtv:a")
+        assertThat(screens.last().failed).isTrue()
+
+        playback.retry()
+        runCurrent()
+
+        assertThat(screens.last().params).isNotNull()
+    }
+}

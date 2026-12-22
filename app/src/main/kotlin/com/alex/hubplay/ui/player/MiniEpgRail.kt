@@ -181,7 +181,7 @@ private fun MiniEpgCard(
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text       = if (channel.number > 0) channel.number.toString().padStart(2, '0') else "—",
+                    text       = channel.numberLabel ?: "—",
                     color      = Color(0xFF7B8597),
                     fontSize   = 10.sp,
                     fontWeight = FontWeight.SemiBold,

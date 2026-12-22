@@ -43,6 +43,8 @@ object FakeArtwork {
     private object Gen : Interceptor {
         override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
             val url = chain.request.data.toString()
+            // Lo que va dentro de la app se carga de verdad.
+            if (url.startsWith("android.resource")) return chain.proceed()
             val bmp = render(url)
             return SuccessResult(image = bmp.asImage(), request = chain.request, dataSource = DataSource.MEMORY_CACHE)
         }
