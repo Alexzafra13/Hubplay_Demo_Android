@@ -191,10 +191,10 @@ class HubTvPlaybackTest {
     fun `premieres join a gap with time for a trailer, not a short one`() = runTest {
         val hole = gap("2026-12-22T21:50:00Z", "2026-12-22T22:00:00Z")
         val films = listOf(premiere("Uno"))
-        playback(FakeHubTvApi(nows = listOf(HubTvNowDto(hole, 300.0, film)), premieres = films)).tune("hubtv:a")
+        playback(FakeHubTvApi(nows = listOf(HubTvNowDto(hole, 300.0, film), HubTvNowDto(film)), premieres = films)).tune("hubtv:a")
         assertThat(screens.last().premieres.map { it.title }).containsExactly("Uno")
 
-        playback(FakeHubTvApi(nows = listOf(HubTvNowDto(hole, 540.0, film)), premieres = films)).tune("hubtv:a")
+        playback(FakeHubTvApi(nows = listOf(HubTvNowDto(hole, 540.0, film), HubTvNowDto(film)), premieres = films)).tune("hubtv:a")
         assertThat(screens.last().isGap).isTrue()
         assertThat(screens.last().premieres).isEmpty()
     }
