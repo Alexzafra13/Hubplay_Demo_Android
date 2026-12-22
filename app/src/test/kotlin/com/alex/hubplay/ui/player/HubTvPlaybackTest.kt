@@ -229,4 +229,83 @@ class HubTvPlaybackTest {
 
         assertThat(screens.last().params).isNotNull()
     }
+
+    @Test
+    fun `without signal it comes back on its own`() = runTest {
+        val api = FakeHubTvApi(nows = listOf(null, null, HubTvNowDto(film)))
+        playback(api).tune("hubtv:a")
+        assertThat(screens.last().failed).isTrue()
+
+        advanceTimeBy(3_100)
+        assertThat(api.asked).hasSize(2)
+        assertThat(screens.last().failed).isTrue()
+        advanceTimeBy(5_100)
+
+        assertThat(screens.last().params?.streamUrl).contains("m1")
+    }
+
+    @Test
+    fun `a video cut reconnects where the channel is by then`() = runTest {
+        val api = FakeHubTvApi(nows = listOf(HubTvNowDto(film, offsetS = 100.0), HubTvNowDto(film, offsetS = 400.0)))
+        val playback = playback(api)
+        playback.tune("hubtv:a")
+
+        playback.onVideoFailed()
+
+        assertThat(screens.last().failed).isTrue()
+        assertThat(stopped).containsExactly("m1")
+        advanceTimeBy(3_100)
+        assertThat(screens.last().params?.resumePosSec).isEqualTo(403)
+    }
+
+    @Test
+    fun `a programme that always fails becomes a gap, and is tried again later`() = runTest {
+        val on = HubTvNowDto(film, offsetS = 100.0, next = late.copy(session = "prime"))
+        val api = FakeHubTvApi(nows = listOf(on))
+        val playback = playback(api)
+        playback.tune("hubtv:a")
+        playback.onVideoFailed()
+        advanceTimeBy(3_100)
+        playback.onVideoFailed()
+        advanceTimeBy(5_100)
+
+        playback.onVideoFailed()
+
+        assertThat(screens.last().isGap).isTrue()
+        assertThat(screens.last().promos.map { it.itemId }).containsExactly("m2")
+        advanceTimeBy(299_000)
+        // Lo que viene es otro intento, no la cita: no se presenta.
+        assertThat(screens.last().isGap).isTrue()
+        advanceTimeBy(2_000)
+        assertThat(screens.last().params?.streamUrl).contains("m1")
+    }
+
+    @Test
+    fun `cuts with video in between never write the programme off`() = runTest {
+        val playback = playback(FakeHubTvApi(nows = listOf(HubTvNowDto(film, offsetS = 100.0))))
+        playback.tune("hubtv:a")
+        repeat(4) {
+            playback.onVideoPlaying()
+            playback.onVideoFailed()
+            advanceTimeBy(3_100)
+        }
+
+        assertThat(screens.last().params).isNotNull()
+    }
+
+    @Test
+    fun `hidden it stops everything and coming back joins what is on`() = runTest {
+        val api = FakeHubTvApi(nows = listOf(HubTvNowDto(film, offsetS = 100.0), HubTvNowDto(late, offsetS = 60.0)))
+        val playback = playback(api)
+        playback.tune("hubtv:a")
+
+        playback.pause()
+        advanceTimeBy(600_000)
+
+        assertThat(stopped).containsExactly("m1")
+        assertThat(screens.last().params).isNull()
+        assertThat(api.asked).hasSize(1)
+        playback.resume()
+        assertThat(screens.last().params?.streamUrl).contains("m2")
+    }
 }

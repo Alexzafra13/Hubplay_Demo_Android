@@ -216,6 +216,12 @@ class HubplayPlayer(
         exoPlayer.stop()
     }
 
+    /** Vuelve a un canal parado con [stop], a lo que emite ahora. */
+    fun rejoinLive() {
+        exoPlayer.seekToDefaultPosition()
+        retry()
+    }
+
     /** Reintenta el mismo stream tras un error (OK en la pantalla de fallo). */
     fun retry() {
         _state.update { it.copy(error = null, errorCode = null) }

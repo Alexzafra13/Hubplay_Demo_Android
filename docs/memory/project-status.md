@@ -43,13 +43,20 @@ necesita el backend de `main` del 2026-12-22 (sin él no salen, y ya).
   app, que pinta **debajo** de las pantallas: en un hueco el reproductor
   va sin fondo y con la vista del vídeo escondida (su superficie lo
   taparía). Si en 8 s no arranca, la tarjeta o lo siguiente.
+- **Cortes** (en la rama, sin probar en la TV): `HubTvPlayback` se
+  reconecta solo (3 a 30 s); un programa que falla 3 veces seguidas pasa a
+  hueco y se reintenta a los 5 min. Con la app detrás (`StopWhileHidden`)
+  se para todo: un canal, al volver, sigue por donde vaya (también IPTV);
+  una película queda en pausa.
 - **Qué probar en la TV**: entrar en 0-1 (empieza a mitad), ↑/↓ entre
   0-1, 0-2 y los IPTV, que al acabar un programa entre el siguiente, un
   hueco, salir y volver, y cuánto tarda en arrancar un fichero que
   convierta. De la cortinilla: que vaya fluida, que la sintonía suene al
   volumen del vídeo y que se corte al zapear. De los huecos: que el
   tráiler se vea (no negro) y con sonido, que se corte al empezar el
-  programa o salir, y que el vídeo vuelva bien después.
+  programa o salir, y que el vídeo vuelva bien después. De los cortes:
+  Inicio del mando en un canal, en un hueco y en una película (silencio, y
+  bien al volver), apagar y encender la tele, y quitar la red un minuto.
 
 ## Explorar: lo online de los add-ons (2026-12-20)
 

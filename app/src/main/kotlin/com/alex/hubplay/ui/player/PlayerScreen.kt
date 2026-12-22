@@ -18,6 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -111,7 +115,8 @@ fun PlayerScreen(
     }
 
     val identOn = rememberIdentOn(ui.hubTv, playerState)
-    PlayWhatTheViewModelSays(ui, player, playerState, hold = identOn, onLiveEnded = viewModel::onLiveEnded)
+    PlayWhatTheViewModelSays(ui, player, playerState, hold = identOn, viewModel = viewModel)
+    StopWhileHidden(player, viewModel, isLive = ui.mode == PlayerMode.Live)
 
     // 5s polling loop that feeds the VM's ProgressReporter. The reporter
     // does its own throttling/dedup — we just need to push positions
@@ -309,6 +314,7 @@ fun PlayerScreen(
             playerError = onlineAwareError(playbackError(playerState, ui), viewModel.isOnline),
             screenError = ui.error,
             isLive      = isLive,
+            reconnects  = ui.hubTv != null,
             modifier    = Modifier.align(Alignment.Center),
         )
 
@@ -473,7 +479,7 @@ private fun PlayWhatTheViewModelSays(
     state:       PlayerState,
     /** HubPlay TV: el vídeo espera listo detrás de la cortinilla. */
     hold:        Boolean,
-    onLiveEnded: () -> Unit,
+    viewModel:   PlayerViewModel,
 ) {
     LaunchedEffect(ui.startParams) {
         val params = ui.startParams
@@ -489,7 +495,40 @@ private fun PlayWhatTheViewModelSays(
         if (ui.hubTv?.params != null) player.exoPlayer.playWhenReady = !hold
     }
     LaunchedEffect(state.isEnded) {
-        if (state.isEnded) onLiveEnded()
+        if (state.isEnded) viewModel.onLiveEnded()
+    }
+    LaunchedEffect(state.error) {
+        if (state.error != null) viewModel.onLiveFailed()
+    }
+    LaunchedEffect(state.isPlaying) {
+        if (state.isPlaying) viewModel.onLivePlaying()
+    }
+}
+
+/**
+ * Con la app detrás (Inicio, otra app, la tele apagada) no suena nada. Una
+ * película se queda en pausa donde iba; un canal, al volver, por donde vaya.
+ * El reproductor se para aquí y no por estado: escondida, Compose no pinta.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun StopWhileHidden(player: HubplayPlayer, viewModel: PlayerViewModel, isLive: Boolean) {
+    val live by rememberUpdatedState(isLive)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        var hidden = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                hidden = true
+                if (live) player.stop() else player.exoPlayer.pause()
+                if (live) viewModel.onLiveHidden()
+            } else if (event == Lifecycle.Event.ON_START && hidden) {
+                hidden = false
+                if (live && !viewModel.onLiveShown()) player.rejoinLive()
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
 }
 
@@ -558,6 +597,8 @@ private fun PlaybackErrorMessage(
     playerError: String?,
     screenError: String?,
     isLive:      Boolean,
+    /** HubPlay TV: vuelve sola, sin esperar al OK. */
+    reconnects:  Boolean,
     modifier:    Modifier = Modifier,
 ) {
     // El error de la pantalla (no se pudo resolver el item) ya se pinta aparte.
@@ -571,7 +612,11 @@ private fun PlaybackErrorMessage(
     ) {
         Text(
             text      = stringResource(
-                if (isLive) R.string.player_live_unavailable else R.string.player_vod_failed,
+                when {
+                    reconnects -> R.string.hubtv_reconnecting
+                    isLive     -> R.string.player_live_unavailable
+                    else       -> R.string.player_vod_failed
+                },
             ),
             style     = MaterialTheme.typography.titleMedium,
             color     = Color.White,

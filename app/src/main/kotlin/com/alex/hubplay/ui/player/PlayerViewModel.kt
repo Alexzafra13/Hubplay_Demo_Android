@@ -335,6 +335,28 @@ class PlayerViewModel(
         if (_ui.value.hubTv != null) hubTv.onFinished()
     }
 
+    /** El vídeo en directo falló: HubPlay TV vuelve solo (IPTV espera al OK). */
+    fun onLiveFailed() {
+        if (_ui.value.hubTv != null) hubTv.onVideoFailed()
+    }
+
+    fun onLivePlaying() {
+        if (_ui.value.hubTv != null) hubTv.onVideoPlaying()
+    }
+
+    /** La app deja de verse (Inicio, otra app, la tele apagada): suelta el directo en el servidor. */
+    fun onLiveHidden() {
+        if (_ui.value.hubTv != null) hubTv.pause()
+        currentLiveChannelId?.let { deps.sessions.leaveChannel(it, viewerId) }
+    }
+
+    /** Vuelve a verse. En HubPlay TV, lo que echen ahora; false = es IPTV. */
+    fun onLiveShown(): Boolean {
+        if (_ui.value.hubTv == null) return false
+        hubTv.resume()
+        return true
+    }
+
     /** OK con el canal caído. En HubPlay TV se vuelve a sintonizar; false = es IPTV. */
     fun retryHubTv(): Boolean {
         if (_ui.value.hubTv == null) return false
