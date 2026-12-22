@@ -71,6 +71,7 @@ interface OnlineApi {
         @Query("start") start: Long? = null,
         @Query("any_lang") anyLang: Int? = null,
         @Query("why") why: String? = null,
+        @Query("audio") audio: Int? = null,
     ): OnlinePlayResponse
 
     /** Para la conversión (ffmpeg) de una sesión HLS al dejar de verla. */

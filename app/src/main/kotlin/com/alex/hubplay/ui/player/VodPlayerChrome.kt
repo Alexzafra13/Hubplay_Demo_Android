@@ -82,7 +82,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
 import com.alex.hubplay.R
 import com.alex.hubplay.player.PlayerState
@@ -152,7 +151,8 @@ class VodChromeActions(
 @Composable
 fun VodPlayerLayer(
     info:        VodChromeInfo,
-    exo:         ExoPlayer,
+    /** Posición y saltos en tiempo de película. */
+    clock:       VodClock,
     playerState: PlayerState,
     preparing:   Boolean,
     actions:     VodChromeActions,
@@ -187,12 +187,12 @@ fun VodPlayerLayer(
     val showBackdrop = preparing || !firstFrameShown
 
     val scrub = remember { ScrubState() }
-    val seek = { deltaMs: Long -> scrub.mark(seekBy(exo, deltaMs)) }
-    val togglePlay = { if (exo.isPlaying) exo.pause() else exo.play() }
+    val seek = { deltaMs: Long -> scrub.mark(clock.seekBy(deltaMs)) }
+    val togglePlay = { clock.togglePlay() }
 
-    val skipState = rememberActiveSkip(info, exo)
+    val skipState = rememberActiveSkip(info, clock)
     val skip = { segment: SkipSegment ->
-        if (segment.kind == SkipKind.Outro && info.hasNext) actions.onNextEpisode() else exo.seekTo(segment.endMs)
+        if (segment.kind == SkipKind.Outro && info.hasNext) actions.onNextEpisode() else clock.seekTo(segment.endMs)
         skipState.value = null
     }
 
@@ -221,9 +221,10 @@ fun VodPlayerLayer(
                 )
             },
     ) {
-        LoadingAndBuffering(info = info, showBackdrop = showBackdrop, buffering = playerState.isBuffering, error = info.loadError)
+        val waiting = playerState.isBuffering || clock.pendingMs != null
+        LoadingAndBuffering(info = info, showBackdrop = showBackdrop, buffering = waiting, error = info.loadError)
         SkipPill(segment = skipState.value.takeIf { !visible && !showBackdrop })
-        TrickplayThumb(scrub, info.trickplay, sprite) { exo.duration }
+        TrickplayThumb(scrub, info.trickplay, sprite) { clock.durationMs }
         ChromeOverlay(
             state       = ChromeVisibility(
                 shown     = visible && !showBackdrop,
@@ -232,7 +233,7 @@ fun VodPlayerLayer(
                 onSkip    = skip,
             ),
             info        = info,
-            exo         = exo,
+            clock       = clock,
             playerState = playerState,
             playFocus   = playFocus,
             actions     = actions,
@@ -253,25 +254,17 @@ fun VodPlayerLayer(
 
 /** Tramo saltable en curso (intro, resumen, créditos con siguiente), sondeado cada medio segundo. */
 @Composable
-private fun rememberActiveSkip(info: VodChromeInfo, exo: ExoPlayer): androidx.compose.runtime.MutableState<SkipSegment?> {
+private fun rememberActiveSkip(info: VodChromeInfo, clock: VodClock): androidx.compose.runtime.MutableState<SkipSegment?> {
     val state = remember { mutableStateOf<SkipSegment?>(null) }
-    LaunchedEffect(info.skipSegments, info.hasNext) {
+    LaunchedEffect(info.skipSegments, info.hasNext, clock) {
         state.value = null
         if (info.skipSegments.isEmpty()) return@LaunchedEffect
         while (true) {
-            state.value = PlayerExtras.activeSkip(info.skipSegments, exo.currentPosition, info.hasNext)
+            state.value = PlayerExtras.activeSkip(info.skipSegments, clock.positionMs, info.hasNext)
             delay(SKIP_POLL_MS)
         }
     }
     return state
-}
-
-/** Salta [deltaMs] dentro de la duración y devuelve la posición destino. */
-private fun seekBy(exo: ExoPlayer, deltaMs: Long): Long {
-    val dur = exo.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
-    val target = (exo.currentPosition + deltaMs).coerceIn(0L, dur)
-    exo.seekTo(target)
-    return target
 }
 
 /** OK con un tramo saltable pendiente: salta y consume la tecla. */
@@ -296,7 +289,7 @@ private class ChromeVisibility(
 private fun BoxScope.ChromeOverlay(
     state:       ChromeVisibility,
     info:        VodChromeInfo,
-    exo:         ExoPlayer,
+    clock:       VodClock,
     playerState: PlayerState,
     playFocus:   FocusRequester,
     actions:     VodChromeActions,
@@ -335,7 +328,7 @@ private fun BoxScope.ChromeOverlay(
     ) {
         ControlsBlock(
             info        = info,
-            exo         = exo,
+            clock       = clock,
             playerState = playerState,
             playFocus   = playFocus,
             actions     = actions,
@@ -570,16 +563,16 @@ private fun LoadingShimmerLine(modifier: Modifier = Modifier) {
 
 // ─── Controles ──────────────────────────────────────────────────────────────
 
-/** Posición/duración leídas del ExoPlayer a intervalos mientras el chrome está visible. */
+/** Posición/duración leídas del [VodClock] a intervalos mientras el chrome está visible. */
 private class Playhead {
     var positionMs by mutableLongStateOf(0L)
     var bufferedMs by mutableLongStateOf(0L)
     var durationMs by mutableLongStateOf(0L)
 
-    fun read(exo: ExoPlayer) {
-        positionMs = exo.currentPosition.coerceAtLeast(0L)
-        bufferedMs = exo.bufferedPosition.coerceAtLeast(0L)
-        durationMs = exo.duration.takeIf { it > 0 } ?: 0L
+    fun read(clock: VodClock) {
+        positionMs = clock.positionMs
+        bufferedMs = clock.bufferedMs
+        durationMs = clock.durationMs
     }
 }
 
@@ -593,7 +586,7 @@ private class ControlsCallbacks(
 @Composable
 private fun ControlsBlock(
     info:        VodChromeInfo,
-    exo:         ExoPlayer,
+    clock:       VodClock,
     playerState: PlayerState,
     playFocus:   FocusRequester,
     actions:     VodChromeActions,
@@ -606,9 +599,9 @@ private fun ControlsBlock(
     // ya está visible pero los controles se montan tras el primer frame, y
     // la petición de foco anterior se había perdido en el vacío.
     LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(clock) {
         while (true) {
-            playhead.read(exo)
+            playhead.read(clock)
             delay(PLAYHEAD_POLL_MS)
         }
     }
@@ -628,7 +621,7 @@ private fun ControlsBlock(
             playhead = playhead,
             onSeek   = { delta ->
                 onSeek(delta)
-                playhead.read(exo)
+                playhead.read(clock)
             },
         )
         Spacer(Modifier.height(2.dp))

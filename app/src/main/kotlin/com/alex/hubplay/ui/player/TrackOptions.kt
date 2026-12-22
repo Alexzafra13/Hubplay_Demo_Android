@@ -2,6 +2,7 @@ package com.alex.hubplay.ui.player
 
 import androidx.compose.runtime.Immutable
 import com.alex.hubplay.data.api.dto.MediaStreamDto
+import com.alex.hubplay.data.api.dto.OnlineAudioTrackDto
 import com.alex.hubplay.player.SideloadedSubtitle
 import java.util.Locale
 
@@ -45,21 +46,30 @@ object TrackOptions {
             .filter { it.streamType == "audio" }
             .sortedBy { it.streamIndex }
             .mapIndexed { ordinal, s ->
-                val channels = when (s.channels) {
-                    null, 0              -> null
-                    1                    -> "Mono"
-                    2                    -> "Estéreo"
-                    CHANNELS_SURROUND    -> "5.1"
-                    CHANNELS_SURROUND_71 -> "7.1"
-                    else                 -> "${s.channels} canales"
-                }
-                val name = languageName(s.language) ?: s.title?.takeIf { it.isNotBlank() } ?: "Audio ${ordinal + 1}"
-                AudioTrackOption(
-                    ordinal   = ordinal,
-                    label     = listOfNotNull(name, channels, s.codec?.uppercase()).joinToString(" · "),
-                    isDefault = s.isDefault,
-                )
+                AudioTrackOption(ordinal, audioLabel(ordinal, s.language, s.title, s.channels, s.codec), s.isDefault)
             }
+
+    /** La que suena si no se elige: la marcada por el fichero, o la primera. */
+    fun defaultAudio(tracks: List<AudioTrackOption>): Int = tracks.firstOrNull { it.isDefault }?.ordinal ?: 0
+
+    /** Las de una fuente online, tal como las da `/addons/play`. */
+    fun onlineAudio(tracks: List<OnlineAudioTrackDto>): List<AudioTrackOption> =
+        tracks.map {
+            AudioTrackOption(it.index, audioLabel(it.index, it.language, it.title, it.channels, it.codec), it.default)
+        }
+
+    private fun audioLabel(ordinal: Int, language: String?, title: String?, channels: Int?, codec: String?): String {
+        val layout = when (channels) {
+            null, 0              -> null
+            1                    -> "Mono"
+            2                    -> "Estéreo"
+            CHANNELS_SURROUND    -> "5.1"
+            CHANNELS_SURROUND_71 -> "7.1"
+            else                 -> "$channels canales"
+        }
+        val name = languageName(language) ?: title?.takeIf { it.isNotBlank() } ?: "Audio ${ordinal + 1}"
+        return listOfNotNull(name, layout, codec?.uppercase()).joinToString(" · ")
+    }
 
     /**
      * Subtítulos en el orden que ffmpeg entiende como `0:s:N`. Las

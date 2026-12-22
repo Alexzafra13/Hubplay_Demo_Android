@@ -11,6 +11,21 @@
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
 
+## Lo que la tele sabe reproducir (2026-12-22)
+
+La app lo mandaba en un formato que el servidor no entendía, así que se la
+trataba como a un navegador: HEVC se convertía y todo salía en estéreo,
+también la biblioteca propia. `ClientCapabilities` usa ya el del servidor
+(`video=…; audio=…; container=…; hdr=…; channels=…`) y
+`CapabilitiesInterceptor` lo pone también en las listas HLS y en
+`/addons/play|streams`. HEVC y AV1 solo se declaran si el aparato llega a
+4K. Lo online necesita el backend de la misma fecha; la biblioteca no.
+
+**Qué probar en la TV** (Opciones › Información dice cómo va): un MKV HEVC
+y uno HDR de la biblioteca en directo y con buen color; un Dolby y un DTS
+con la barra o receptor (y sin él); cambiar de audio; una fuente online 4K;
+reanudar una a mitad, saltar muy adelante y muy atrás, y cambiar de fuente.
+
 ## HubPlay TV en la app (2026-12-22)
 
 Canales hechos con la biblioteca del servidor (backend: `internal/hubtv`,
@@ -113,10 +128,13 @@ Contrato y detalles: `docs/ARCHITECTURE.md` → `addons` y
   fila y "Ver todo" como tarjeta final (`RailExtras` en `BaseRail`), filas
   fantasma mientras cargan. El error de carga del reproductor VOD va dentro
   de la pantalla de carga (`VodChromeInfo.loadError`), ya no se solapa.
-- **Falta**: la barra de tiempo del reproductor va en tiempo del HLS
-  (tras reanudar con remux empieza en 0:00, aunque el progreso se guarda
-  bien); elegir fuente a mano / "Convertir igualmente" (NEEDS_TRANSCODE se
-  salta); pistas de audio de la fuente (`?audio=N`); filas online en
+- **Barra, audio y fuente (2026-12-22, sin probar en la TV)**: `VodClock`
+  lleva la barra y los saltos en tiempo de película; un salto fuera de lo
+  convertido pide otra conversión (`OnlinePlayback.restart`; varias
+  pulsaciones, una petición). El audio se elige en el menú de siempre y
+  la fuente en Opciones › Fuente. Al salir también se suelta un torrent
+  en directo.
+- **Falta**: "Convertir igualmente" (NEEDS_TRANSCODE se salta); filas online en
   Inicio y su orden en Ajustes → Inicio; insignias "En tu biblioteca" /
   "Otro idioma" en la tarjeta (el texto está, la tarjeta no lo pinta);
   descargas a la biblioteca (admin). Capturas: `OnlineScreenshots`.

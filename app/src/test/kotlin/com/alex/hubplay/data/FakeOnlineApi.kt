@@ -21,6 +21,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
 import retrofit2.Response
+import java.io.IOException
 
 /** [OnlineApi] en memoria: fuentes por `any_lang` y respuesta de `/addons/play` por clave. */
 class FakeOnlineApi(
@@ -39,7 +40,7 @@ class FakeOnlineApi(
     val saved = mutableListOf<OnlineProgressDto>()
     val streamCalls = mutableListOf<Boolean>()
 
-    data class PlayCall(val key: String, val start: Long?, val anyLang: Boolean, val why: String?)
+    data class PlayCall(val key: String, val start: Long?, val anyLang: Boolean, val why: String?, val audio: Int? = null)
 
     override suspend fun home(lang: String?) = OnlineHomeResponse(home)
 
@@ -55,11 +56,12 @@ class FakeOnlineApi(
         return OnlineStreamsResponse(streams[anyLang == 1])
     }
 
-    override suspend fun play(key: String, lang: String?, start: Long?, anyLang: Int?, why: String?): OnlinePlayResponse {
-        playCalls += PlayCall(key, start, anyLang == 1, why)
+    override suspend fun play(key: String, lang: String?, start: Long?, anyLang: Int?, why: String?, audio: Int?): OnlinePlayResponse {
+        playCalls += PlayCall(key, start, anyLang == 1, why, audio)
         return when (val r = plays[key]) {
             is OnlinePlayDto -> OnlinePlayResponse(r)
             is String -> throw error(r)
+            is IOException -> throw r
             else -> throw error("SOURCE_FAILED")
         }
     }
@@ -86,7 +88,7 @@ class FakeOnlineApi(
     }
 
     companion object {
-        fun candidate(key: String, vararg langs: String, binge: String? = null) =
-            OnlineCandidateDto(key = key, label = key, langs = langs.toList(), bingeGroup = binge)
+        fun candidate(key: String, vararg langs: String, binge: String? = null, torrent: Boolean = false) =
+            OnlineCandidateDto(key = key, label = key, langs = langs.toList(), bingeGroup = binge, torrent = torrent)
     }
 }

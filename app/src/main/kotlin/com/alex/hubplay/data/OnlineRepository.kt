@@ -2,6 +2,7 @@ package com.alex.hubplay.data
 
 import androidx.compose.runtime.Immutable
 import com.alex.hubplay.data.api.OnlineApi
+import com.alex.hubplay.data.api.dto.OnlineAudioTrackDto
 import com.alex.hubplay.data.api.dto.OnlineCandidateDto
 import com.alex.hubplay.data.api.dto.OnlineEpisodeDto
 import com.alex.hubplay.data.api.dto.OnlineListDto
@@ -11,6 +12,7 @@ import com.alex.hubplay.data.api.dto.OnlineTitleDto
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import retrofit2.HttpException
+import java.io.IOException
 import java.util.Locale
 
 /**
@@ -105,7 +107,7 @@ class OnlineRepository(
      * Prepara una fuente. Un fallo no es una excepción: es la señal para
      * pasar a la siguiente, con el código del servidor (WRONG_LANGUAGE…).
      */
-    suspend fun play(key: String, startSec: Long, anyLang: Boolean, why: String?): OnlinePlayResult =
+    suspend fun play(key: String, startSec: Long, anyLang: Boolean, why: String?, audio: Int? = null): OnlinePlayResult =
         try {
             val dto = playApi.play(
                 key     = key,
@@ -113,11 +115,15 @@ class OnlineRepository(
                 start   = startSec.takeIf { it > 0 },
                 anyLang = if (anyLang) 1 else null,
                 why     = why,
+                audio   = audio,
             ).data
             dto?.toDomain() ?: OnlinePlayResult.Failed(code = null, message = null)
         } catch (e: HttpException) {
             val err = parseError(e)
             OnlinePlayResult.Failed(code = err?.code, message = err?.message)
+        } catch (e: IOException) {
+            // Un torrent sin pares puede agotar la espera: la siguiente.
+            OnlinePlayResult.Failed(code = null, message = e.message)
         }
 
     suspend fun stopHls(sessionKey: String) {
@@ -235,6 +241,8 @@ private fun OnlinePlayDto.toDomain() = OnlinePlayResult.Ready(
     durationSec = duration.toLong(),
     startSec   = start.toLong(),
     sequential = sequential,
+    audio      = audio.orEmpty().sortedBy { it.index },
+    audioIndex = audioIndex,
 )
 
 @JsonClass(generateAdapter = true)
@@ -339,11 +347,14 @@ sealed interface OnlinePlayResult {
         /** Ruta en nuestro servidor (`/api/v1/addons/stream/…` o `…/index.m3u8`). */
         val url:         String,
         val isHls:       Boolean,
-        /** Duración del fichero (solo con remux; 0 = no se sabe). */
+        /** Duración del fichero (0 = no se sabe). */
         val durationSec: Long = 0L,
         /** Segundo del fichero en el que empieza el HLS (salto con `?start=`). */
         val startSec:    Long = 0L,
         val sequential:  Boolean = false,
+        /** Pistas de audio del fichero y la que toca (en directo la pone ExoPlayer). */
+        val audio:       List<OnlineAudioTrackDto> = emptyList(),
+        val audioIndex:  Int = 0,
     ) : OnlinePlayResult {
         /** Sesión de conversión del servidor, para pararla al salir. */
         val hlsSession: String?

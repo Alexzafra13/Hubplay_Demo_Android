@@ -160,7 +160,7 @@ data class OnlinePlayDto(
     val url:  String,
     val audio: List<OnlineAudioTrackDto>? = null,
     @Json(name = "audio_index") val audioIndex: Int = 0,
-    /** Solo con remux: duración del fichero (s). */
+    /** Duración del fichero (s); 0 = no se sabe. */
     val duration: Double = 0.0,
     /** Solo con remux: segundo del fichero en el que empieza el HLS. */
     val start:    Double = 0.0,

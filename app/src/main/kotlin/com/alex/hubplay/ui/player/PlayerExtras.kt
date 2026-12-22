@@ -89,6 +89,9 @@ data class PlayerOptionsState(
     /** Aspecto de los subtítulos de texto (la sección sale si [hasSubtitles]). */
     val subtitles:    SubtitleAppearance = SubtitleAppearance(),
     val hasSubtitles: Boolean = false,
+    /** Online: las fuentes del título y la que suena. */
+    val sources:      List<String> = emptyList(),
+    val source:       Int = 0,
 )
 
 /** Rectángulo (px) de una miniatura dentro de la hoja. */

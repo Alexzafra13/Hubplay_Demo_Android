@@ -37,6 +37,7 @@ fun PlayerOptionsSheet(
     onFit:       (VideoFit) -> Unit,
     onSubtitles: (SubtitleAppearance) -> Unit,
     onDismiss:   () -> Unit,
+    onSource:    (Int) -> Unit = {},
 ) {
     var level by remember { mutableStateOf(OptionsLevel.Main) }
     var speed by remember { mutableFloatStateOf(player.playbackParameters.speed) }
@@ -86,6 +87,7 @@ fun PlayerOptionsSheet(
                     onQuality     = { selectedQuality = it },
                     onFit         = onFit,
                     onSubtitles   = onSubtitles,
+                    onSource      = onSource,
                     back          = back,
                     dismiss       = onDismiss,
                 ),
@@ -101,6 +103,7 @@ private class SubLevelActions(
     val onQuality:   (Int?) -> Unit,
     val onFit:       (VideoFit) -> Unit,
     val onSubtitles: (SubtitleAppearance) -> Unit,
+    val onSource:    (Int) -> Unit,
     val back:        () -> Unit,
     val dismiss:     () -> Unit,
 )
@@ -119,6 +122,12 @@ private fun SubLevel(
     val back = actions.back
     when (level) {
         OptionsLevel.Main -> Unit
+        OptionsLevel.Source -> state.sources.forEachIndexed { index, name ->
+            Choice(name, index == state.source, focus) {
+                if (index != state.source) actions.onSource(index)
+                actions.dismiss()
+            }
+        }
         OptionsLevel.Speed -> PlayerExtras.speeds.forEach { value ->
             Choice(speedLabel(value), value == current.speed, focus) {
                 player.setPlaybackSpeed(value)
@@ -173,6 +182,7 @@ private fun SubLevel(
 
 private enum class OptionsLevel(val titleRes: Int) {
     Main(R.string.player_options),
+    Source(R.string.player_section_source),
     Speed(R.string.player_section_speed),
     Quality(R.string.player_section_quality),
     SubSize(R.string.player_sub_size),
@@ -199,6 +209,9 @@ private fun MainLevel(
         onClick  = { onOpen(level) },
         modifier = Modifier.focusRequester(rowFocus.getValue(level)),
     )
+    if (state.sources.size > 1) {
+        Entry(OptionsLevel.Source, stringResource(R.string.player_source_position, state.source + 1, state.sources.size))
+    }
     Entry(OptionsLevel.Speed, speedLabel(speed))
     quality?.let { Entry(OptionsLevel.Quality, it) }
     if (state.hasSubtitles) {

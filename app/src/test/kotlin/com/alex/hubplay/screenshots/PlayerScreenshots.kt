@@ -5,6 +5,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.media3.exoplayer.ExoPlayer
@@ -23,7 +24,9 @@ import com.alex.hubplay.ui.player.TrickplayThumb
 import com.alex.hubplay.ui.player.VideoFit
 import com.alex.hubplay.ui.player.VodChromeActions
 import com.alex.hubplay.ui.player.VodChromeInfo
+import com.alex.hubplay.ui.player.VodClock
 import com.alex.hubplay.ui.player.VodPlayerLayer
+import com.alex.hubplay.ui.player.VodTimeline
 import org.junit.After
 import org.junit.Test
 
@@ -57,7 +60,7 @@ class PlayerScreenshots : ScreenshotTest() {
                 frame()
                 VodPlayerLayer(
                     info = info,
-                    exo = exo,
+                    clock = remember { VodClock(exo) },
                     playerState = PlayerState(isReady = true),
                     preparing = false,
                     actions = VodChromeActions({}, {}, {}),
@@ -68,6 +71,25 @@ class PlayerScreenshots : ScreenshotTest() {
         snap("player_01_chrome_skip")
         press(KEYCODE_BACK, settleMs = 1200)
         snap("player_02_hidden_pill")
+    }
+
+    @Test
+    fun convertedFromTheMiddle() {
+        val clock = VodClock(exo, VodTimeline(offsetMs = 2_400_000, durationMs = 6_000_000, restartable = true))
+        setTvContent {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                frame()
+                VodPlayerLayer(
+                    info = info,
+                    playerState = PlayerState(isReady = true),
+                    preparing = false,
+                    actions = VodChromeActions({}, {}, {}),
+                    clock = clock,
+                )
+            }
+        }
+        settle(1500)
+        snap("player_07_online_resumed")
     }
 
     /** Hoja falsa 10×3 de fotogramas numerados (como la del servidor). */
@@ -107,7 +129,7 @@ class PlayerScreenshots : ScreenshotTest() {
                 frame()
                 VodPlayerLayer(
                     info = withThumbs,
-                    exo = exo,
+                    clock = remember { VodClock(exo) },
                     playerState = PlayerState(isReady = true, isPlaying = true),
                     preparing = false,
                     actions = VodChromeActions({}, {}, {}),
@@ -138,6 +160,12 @@ class PlayerScreenshots : ScreenshotTest() {
                         ),
                         method = "direct_stream",
                         hasSubtitles = true,
+                        sources = listOf(
+                            "Torrentio 1080p · Código Ámbar S03E01 1080p WEB-DL Castellano",
+                            "Torrentio 4k HDR · Código Ámbar S03E01 2160p Dual x265",
+                            "Comet 720p · Código Ámbar 3x01 HDTV",
+                        ),
+                        source = 1,
                     ),
                     onFit = {},
                     onSubtitles = {},
@@ -147,6 +175,10 @@ class PlayerScreenshots : ScreenshotTest() {
         }
         settle(1500)
         snap("player_03_options")
+        focusText("Fuente")
+        press(KEYCODE_DPAD_CENTER, settleMs = 600)
+        snap("player_06_options_source")
+        press(KEYCODE_BACK, settleMs = 600)
         focusText("Velocidad")
         press(KEYCODE_DPAD_CENTER, settleMs = 600)
         snap("player_05_options_speed")

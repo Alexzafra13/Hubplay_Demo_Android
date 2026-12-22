@@ -204,6 +204,8 @@
     <string name="player_skip_recap">Saltar resumen</string>
     <string name="player_skip_credits">Saltar créditos</string>
     <string name="player_options">Opciones</string>
+    <string name="player_section_source">Fuente</string>
+    <string name="player_source_position">%1$d de %2$d</string>
     <string name="player_section_speed">Velocidad</string>
     <string name="player_speed_normal">Normal</string>
     <string name="player_section_fit">Imagen</string>

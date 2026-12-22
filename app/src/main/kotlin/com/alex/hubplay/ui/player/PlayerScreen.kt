@@ -207,9 +207,10 @@ fun PlayerScreen(
             var optionsOpen by remember { mutableStateOf(false) }
             val server = authState.serverUrl
             val info = rememberVodChromeInfo(ui, server)
+            val clock = rememberVodClock(player.exoPlayer, ui.timeline, ui.startParams, viewModel::seekOnline)
             VodPlayerLayer(
                 info        = info,
-                exo         = player.exoPlayer,
+                clock       = clock,
                 playerState = playerState,
                 preparing   = ui.startParams == null,
                 sheetOpen   = trackSection != null || optionsOpen,
@@ -233,6 +234,8 @@ fun PlayerScreen(
                     method       = ui.streamMethod,
                     subtitles    = subtitleLook,
                     hasSubtitles = ui.subtitleTracks.isNotEmpty(),
+                    sources      = ui.sources,
+                    source       = ui.source,
                 ),
                 onFit     = { fit = it },
                 onSubtitles = { look ->
@@ -240,6 +243,7 @@ fun PlayerScreen(
                     look.save(context)
                 },
                 onDismiss = { optionsOpen = false },
+                onSource  = { index -> viewModel.selectSource(index, player.exoPlayer.currentPosition) },
             )
             trackSection?.let { section ->
                 TrackSelectionSheet(
@@ -576,6 +580,7 @@ private fun VodOptions(
     onFit:       (VideoFit) -> Unit,
     onSubtitles: (SubtitleAppearance) -> Unit,
     onDismiss:   () -> Unit,
+    onSource:    (Int) -> Unit,
 ) {
     if (open) {
         PlayerOptionsSheet(
@@ -584,6 +589,7 @@ private fun VodOptions(
             onFit       = onFit,
             onSubtitles = onSubtitles,
             onDismiss   = onDismiss,
+            onSource    = onSource,
         )
     }
 }

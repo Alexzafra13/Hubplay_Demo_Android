@@ -193,6 +193,12 @@ class PlayerViewModel(
                     mode         = PlayerMode.Vod,
                     startParams  = outcome.params,
                     streamMethod = if (outcome.params.isHls) "online · hls" else "online · direct",
+                    timeline     = outcome.timeline,
+                    audioTracks  = outcome.audio,
+                    selectedAudio      = outcome.audioIndex,
+                    directAudioOrdinal = outcome.audioIndex.takeIf { !outcome.params.isHls && outcome.audio.isNotEmpty() },
+                    sources      = outcome.sources,
+                    source       = outcome.source,
                     statusNote   = if (outcome.otherLanguage) "Sin fuentes en tu idioma: puede sonar en otro." else null,
                     error        = null,
                 )
@@ -222,6 +228,27 @@ class PlayerViewModel(
         failoverJob = viewModelScope.launch {
             applyOnline(playback.failover(positionMs / MS_PER_SECOND, ::onTryingSource))
         }
+    }
+
+    /** Salto a un punto sin convertir ([positionMs], tiempo de película). */
+    fun seekOnline(positionMs: Long) = changeOnline { it.restart(positionMs / MS_PER_SECOND, ::onTryingAnother) }
+
+    /** Otra fuente de la lista (Opciones › Fuente), desde donde va ExoPlayer. */
+    fun selectSource(index: Int, positionMs: Long) {
+        val position = onlinePosition(positionMs)
+        changeOnline { it.switchTo(index, position, ::onTryingSource) }
+    }
+
+    /** Un salto o un cambio de audio no avisa mientras siga la misma fuente. */
+    private fun onTryingAnother(index: Int, total: Int) {
+        if (index != _ui.value.source) onTryingSource(index, total)
+    }
+
+    /** Lo pedido por el usuario manda sobre lo que se estuviera probando. */
+    private fun changeOnline(change: suspend (OnlinePlayback) -> OnlinePlayback.Outcome) {
+        val playback = online ?: return
+        failoverJob?.cancel()
+        failoverJob = viewModelScope.launch { applyOnline(change(playback)) }
     }
 
     /** La fuente que suena ya arrancó: fuera el aviso de "probando". */
@@ -271,6 +298,7 @@ class PlayerViewModel(
             TrackOptions.masterUrl(targetItemId, audio = -1, burnSub = -1)
         }
         val subtitleTracks = item?.let { TrackOptions.subtitles(it.mediaStreams) }.orEmpty()
+        val audioTracks    = item?.let { TrackOptions.audio(it.mediaStreams) }.orEmpty()
         progressReporter = ProgressReporter(api, deps.backgroundScope, targetItemId)
         _ui.update {
             it.copy(
@@ -279,11 +307,13 @@ class PlayerViewModel(
                 subtitle           = item?.let(::subtitleFor),
                 backdropUrl        = item?.backdropUrl ?: item?.posterUrl,
                 logoUrl            = item?.logoUrl,
-                audioTracks        = item?.let { d -> TrackOptions.audio(d.mediaStreams) }.orEmpty(),
+                audioTracks        = audioTracks,
                 subtitleTracks     = subtitleTracks,
                 // Otro fichero, otras pistas: las elecciones no se arrastran.
                 selectedAudio      = -1,
-                directAudioOrdinal = null,
+                // El fichero va con todas: sin decirlo, ExoPlayer elegiría por
+                // el idioma del aparato y no la que marca el menú.
+                directAudioOrdinal = TrackOptions.defaultAudio(audioTracks).takeIf { isDirectPlay && audioTracks.size > 1 },
                 selectedSubtitle   = -1,
                 chapters           = item?.let { d -> PlayerExtras.chapters(d.chapters) }.orEmpty(),
                 skipSegments       = item?.let { d -> PlayerExtras.segments(d.segments) }.orEmpty(),
@@ -710,6 +740,15 @@ class PlayerViewModel(
         val current = _ui.value
         if (current.mode != PlayerMode.Vod || ordinal !in current.audioTracks.indices) return
         _ui.update { it.copy(selectedAudio = ordinal) }
+        if (online != null) {
+            if (current.startParams?.isHls == false) {
+                _ui.update { it.copy(directAudioOrdinal = ordinal) }
+            } else {
+                val position = onlinePosition(positionSec * MS_PER_SECOND)
+                changeOnline { it.changeAudio(ordinal, position, ::onTryingAnother) }
+            }
+            return
+        }
         restartVod(positionSec, audio = ordinal, burnSub = current.burnSubtitleOrdinal)
     }
 
@@ -744,7 +783,8 @@ class PlayerViewModel(
         viewModelScope.launch {
             val id = _ui.value.itemId
             val direct = burnSub < 0 && runCatching {
-                api.getStreamInfo(id, ClientCapabilities.probe(), audio = audio.takeIf { it >= 0 }).data
+                val capabilities = withContext(Dispatchers.Default) { ClientCapabilities.probe() }
+                api.getStreamInfo(id, capabilities, audio = audio.takeIf { it >= 0 }).data
             }.getOrNull()?.method == "direct_play"
             _ui.update { state ->
                 val alreadyDirect = direct && state.startParams?.isHls == false
@@ -862,6 +902,11 @@ data class PlayerUiState(
     val chapters:        List<PlayerChapter> = emptyList(),
     /** Intro / resumen / créditos con botón "Saltar". */
     val skipSegments:    List<SkipSegment> = emptyList(),
+    /** Qué parte de la película tiene ExoPlayer (online, puede no ser toda). */
+    val timeline:        VodTimeline = VodTimeline(),
+    /** Fuentes online del título y la que suena (Opciones › Fuente). */
+    val sources:         List<String> = emptyList(),
+    val source:          Int = 0,
     /** direct_play | direct_stream | transcode (Información de reproducción). */
     val streamMethod:    String? = null,
     /** Miniaturas para la barra al avanzar/retroceder; null = sin ellas. */

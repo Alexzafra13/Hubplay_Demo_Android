@@ -6,6 +6,7 @@ import com.alex.hubplay.data.api.AuthApi
 import com.alex.hubplay.data.api.HubplayApi
 import com.alex.hubplay.data.api.NullToEmptyListAdapterFactory
 import com.alex.hubplay.data.api.dto.RefreshRequest
+import com.alex.hubplay.player.ClientCapabilities
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,9 @@ import javax.net.ssl.TrustManager
  * separate "refresh" Retrofit instance with no auth interceptor).
  */
 class AppContainer(context: Context) {
+    init {
+        ClientCapabilities.init(context)
+    }
 
     val tokenStore: TokenStore = TokenStore(context.applicationContext)
 
@@ -118,6 +122,7 @@ class AppContainer(context: Context) {
         OkHttpClient.Builder()
             .addInterceptor(BaseUrlInterceptor(tokenStore))
             .addInterceptor(AuthInterceptor(tokenStore, refreshAuthApi))
+            .addInterceptor(CapabilitiesInterceptor(ClientCapabilities.HEADER, ClientCapabilities::probe))
             .sslSocketFactory(pinnedSslSocketFactory, pinnedTrustManager)
             .hostnameVerifier(pinnedHostnameVerifier)
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -190,7 +195,7 @@ class AppContainer(context: Context) {
         mainOkHttp
         sseOkHttp
         externalOkHttp
-        com.alex.hubplay.player.ClientCapabilities.probe()
+        ClientCapabilities.probe()
     }
 
     val deviceCodeRepository: DeviceCodeRepository = DeviceCodeRepository(

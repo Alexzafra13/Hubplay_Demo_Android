@@ -42,18 +42,32 @@ internal class OnlinePlayback(
     private var found = 0
     private var unreachable: List<String> = emptyList()
     private var index = -1
-    private var hlsSession: String? = null
+
+    /** Lo que hay abierto en el servidor: la conversión, o el torrent en directo. */
+    private var session: String? = null
+
+    /** Pista elegida a mano en esta fuente; null = la del idioma de la app. */
+    private var chosenAudio: Int? = null
 
     /** Segundo del fichero en el que empieza lo que reproduce ExoPlayer. */
     var offsetSec: Long = 0L
         private set
 
-    /** Duración del fichero si la dio el servidor (remux); 0 = la de ExoPlayer. */
+    /** Duración del fichero si la dio el servidor; 0 = la de ExoPlayer. */
     var knownDurationSec: Long = 0L
         private set
 
     sealed interface Outcome {
-        data class Play(val params: PlayerStartParams, val otherLanguage: Boolean) : Outcome
+        data class Play(
+            val params:        PlayerStartParams,
+            val otherLanguage: Boolean,
+            val timeline:      VodTimeline = VodTimeline(),
+            val audio:         List<AudioTrackOption> = emptyList(),
+            val audioIndex:    Int = 0,
+            /** Nombres de las fuentes y cuál suena (menú Opciones). */
+            val sources:       List<String> = emptyList(),
+            val source:        Int = 0,
+        ) : Outcome
 
         /**
          * [nothingFound]: ningún add-on tiene el título (no es que fallaran todas).
@@ -71,6 +85,22 @@ internal class OnlinePlayback(
     /** El vídeo falló en ExoPlayer: la siguiente fuente, desde donde iba. */
     suspend fun failover(positionSec: Long, onTrying: (index: Int, total: Int) -> Unit): Outcome =
         advance(from = index + 1, startSec = offsetSec + positionSec, why = WHY_ERROR, onTrying = onTrying)
+
+    /** La misma fuente desde [positionSec] (tiempo de película): un salto a lo no convertido. */
+    suspend fun restart(positionSec: Long, onTrying: (index: Int, total: Int) -> Unit): Outcome =
+        advance(from = index, startSec = positionSec, why = WHY_SEEK, onTrying = onTrying)
+
+    /** Otra pista de audio de la misma fuente, por donde iba. */
+    suspend fun changeAudio(audio: Int, positionSec: Long, onTrying: (index: Int, total: Int) -> Unit): Outcome {
+        chosenAudio = audio
+        return restart(positionSec, onTrying)
+    }
+
+    /** La fuente [source] de la lista, elegida a mano, por donde iba. */
+    suspend fun switchTo(source: Int, positionSec: Long, onTrying: (index: Int, total: Int) -> Unit): Outcome {
+        chosenAudio = null
+        return advance(from = source, startSec = positionSec, why = WHY_MANUAL, onTrying = onTrying)
+    }
 
     private suspend fun advance(
         from:     Int,
@@ -98,7 +128,8 @@ internal class OnlinePlayback(
         for (i in from until candidates.size) {
             onTrying(i, candidates.size)
             val candidate = candidates[i]
-            val result = repo.play(candidate.key, startSec, anyLang, reason)
+            if (i != index) chosenAudio = null // las pistas de otro fichero son otras
+            val result = repo.play(candidate.key, startSec, anyLang, reason, chosenAudio)
             if (result is OnlinePlayResult.Ready) return begin(i, candidate, result, startSec)
             val failed = result as OnlinePlayResult.Failed
             Log.i(TAG, "fuente ${i + 1}/${candidates.size} no va: ${failed.code} ${failed.message}")
@@ -113,6 +144,7 @@ internal class OnlinePlayback(
             .onFailure { Log.w(TAG, "streams ${request.type}/${request.streamId}: ${it.message}") }
             .getOrNull()
         loaded = true
+        chosenAudio = null
         candidates = sortCandidates(streams?.candidates.orEmpty(), repo.lang, request.preferBinge)
         droppedLanguage = streams?.droppedLanguage ?: 0
         found = maxOf(found, streams?.found ?: 0)
@@ -124,7 +156,7 @@ internal class OnlinePlayback(
 
     private fun begin(i: Int, candidate: OnlineCandidate, play: OnlinePlayResult.Ready, startSec: Long): Outcome {
         index = i
-        hlsSession = play.hlsSession
+        session = play.hlsSession ?: candidate.key.takeIf { candidate.torrent && !play.isHls }
         sink.bingeGroup = candidate.bingeGroup
         knownDurationSec = play.durationSec
         // Con conversión el servidor ya empieza en `start`; si no (directo o
@@ -138,14 +170,23 @@ internal class OnlinePlayback(
         return Outcome.Play(
             params        = PlayerStartParams(streamUrl = play.url, resumePosSec = exoResume, isHls = play.isHls),
             otherLanguage = anyLang,
+            timeline      = VodTimeline(
+                offsetMs    = play.startSec * MS_PER_SECOND,
+                durationMs  = play.durationSec * MS_PER_SECOND,
+                restartable = play.hlsSession != null && !play.sequential,
+            ),
+            audio         = TrackOptions.onlineAudio(play.audio),
+            audioIndex    = play.audioIndex,
+            sources       = candidates.map { it.label },
+            source        = i,
         )
     }
 
-    /** Para la conversión del servidor (ffmpeg) al cambiar de fuente o salir. */
+    /** Para la conversión (ffmpeg) o suelta el torrent al cambiar de fuente o salir. */
     fun stopSession() {
-        val session = hlsSession ?: return
-        hlsSession = null
-        background.launch { repo.stopHls(session) }
+        val open = session ?: return
+        session = null
+        background.launch { repo.stopHls(open) }
     }
 
     /**
@@ -174,6 +215,9 @@ internal class OnlinePlayback(
         private const val TAG = "OnlinePlayback"
         private const val WHY_ERROR = "error"
         private const val WHY_DOWN = "caida"
+        private const val WHY_SEEK = "salto"
+        private const val WHY_MANUAL = "manual"
+        private const val MS_PER_SECOND = 1_000L
         private const val WHY_LANGUAGE = "idioma"
         private const val FINISHED_NUM = 9
         private const val FINISHED_DEN = 10
