@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.alex.hubplay.R
+import com.alex.hubplay.data.PlaybackMethod
 import com.alex.hubplay.data.api.dto.ChapterDto
 import com.alex.hubplay.data.api.dto.SegmentDto
 import com.alex.hubplay.data.api.dto.TrickplayManifestDto
@@ -84,8 +85,8 @@ enum class VideoFit(@StringRes val labelRes: Int, val resizeMode: Int) {
 data class PlayerOptionsState(
     val fit:      VideoFit,
     val chapters: List<PlayerChapter>,
-    /** direct_play | direct_stream | transcode */
-    val method:   String?,
+    /** Cómo llega el vídeo; null = no se sabe (HLS online). */
+    val method:   PlaybackMethod?,
     /** Aspecto de los subtítulos de texto (la sección sale si [hasSubtitles]). */
     val subtitles:    SubtitleAppearance = SubtitleAppearance(),
     val hasSubtitles: Boolean = false,

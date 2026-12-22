@@ -27,14 +27,19 @@ object LiveFailure {
         }
     }
 
+    /** El aparato no puede con el fichero (contenedor, códec o salida de audio); la red no cuenta. */
+    fun isUndecodable(errorCode: Int?): Boolean =
+        errorCode in PARSING_RANGE || errorCode in DECODING_RANGE || errorCode in AUDIO_RANGE
+
     const val KIND_MANIFEST = "manifest"
     const val KIND_NETWORK = "network"
     const val KIND_MEDIA = "media"
     const val KIND_TIMEOUT = "timeout"
     const val KIND_UNKNOWN = "unknown"
 
-    /** Familias de `PlaybackException.errorCode` (2xxx red, 4xxx decodificación, 5xxx audio). */
+    /** Familias de `PlaybackException.errorCode` (2xxx red, 3xxx contenedor, 4xxx decodificación, 5xxx audio). */
     private val IO_RANGE = 2000..2999
+    private val PARSING_RANGE = 3000..3999
     private val DECODING_RANGE = 4000..4999
     private val AUDIO_RANGE = 5000..5999
 }

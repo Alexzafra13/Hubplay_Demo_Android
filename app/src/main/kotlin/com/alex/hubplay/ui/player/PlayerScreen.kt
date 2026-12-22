@@ -151,7 +151,7 @@ fun PlayerScreen(
     // Fallo del stream: el directo avisa al servidor (salud del canal) una
     // vez por canal; el mensaje y "OK para reintentar" valen para los dos.
     ReportLiveFailure(playerState, isLive, ui.liveChannel?.id, viewModel::reportLiveFailure)
-    OnlineFailover(viewModel, player, playerState)
+    VodFailover(viewModel, player, playerState)
 
     Box(
         modifier         = Modifier
@@ -502,7 +502,7 @@ private fun PlayWhatTheViewModelSays(
         if (state.isEnded) viewModel.onLiveEnded()
     }
     LaunchedEffect(state.error) {
-        if (state.error != null) viewModel.onLiveFailed()
+        if (state.error != null) viewModel.onLiveFailed(state.errorCode)
     }
     LaunchedEffect(state.isPlaying) {
         if (state.isPlaying) viewModel.onLivePlaying()
@@ -641,16 +641,23 @@ private fun PlaybackErrorMessage(
 }
 
 /**
- * Online: si ExoPlayer no puede con la fuente, el ViewModel pasa a la
- * siguiente desde el punto por el que iba; al arrancar, quita el aviso.
+ * Si ExoPlayer no puede con el vídeo, el ViewModel sigue por otro camino
+ * desde el punto por el que iba: la siguiente fuente (online, que al
+ * arrancar quita el aviso) o el servidor convirtiéndolo (catálogo propio).
  */
 @OptIn(UnstableApi::class)
 @Composable
-private fun OnlineFailover(viewModel: PlayerViewModel, player: HubplayPlayer, state: PlayerState) {
-    if (!viewModel.isOnline) return
+private fun VodFailover(viewModel: PlayerViewModel, player: HubplayPlayer, state: PlayerState) {
     LaunchedEffect(state.error) {
-        if (state.error != null) viewModel.onOnlinePlayerError(player.exoPlayer.currentPosition)
+        if (state.error == null) return@LaunchedEffect
+        val positionMs = player.exoPlayer.currentPosition
+        if (viewModel.isOnline) {
+            viewModel.onOnlinePlayerError(positionMs)
+        } else {
+            viewModel.onVodPlayerError(state.errorCode, positionMs)
+        }
     }
+    if (!viewModel.isOnline) return
     LaunchedEffect(state.isPlaying) {
         if (state.isPlaying) viewModel.onOnlinePlaybackStarted()
     }

@@ -171,6 +171,26 @@ class ProgressReporterTest {
         scope.cancel()
     }
 
+    @Test
+    fun `once watched the credits do not write a position that would undo it`() = runTest(UnconfinedTestDispatcher()) {
+        val api = FakeApi()
+        val time = MutableTimeSource(initialMs = 1_000_000L)
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val reporter = ProgressReporter(api, scope, "item-8", time)
+        reporter.reportPosition(positionSec = 96, durationSec = 100, isPlaying = true)
+
+        time.advanceMs(11_000L)
+        reporter.reportPosition(positionSec = 98, durationSec = 100, isPlaying = true)
+        reporter.flush(positionSec = 99)
+        assertThat(api.updateProgressCalls.get()).isEqualTo(0)
+
+        // Volver atrás es volver a verlo: ahí sí se guarda por dónde vas.
+        time.advanceMs(11_000L)
+        reporter.reportPosition(positionSec = 20, durationSec = 100, isPlaying = true)
+        assertThat(api.lastPositionTicks).isEqualTo(20L * TICKS_PER_SECOND)
+        scope.cancel()
+    }
+
     // ─── Throttle window tests (require a controllable clock) ──────────────
     //
     // Previously these couldn't exist because the Reporter read

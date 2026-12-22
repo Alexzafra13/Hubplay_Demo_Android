@@ -18,8 +18,7 @@ import com.squareup.moshi.JsonClass
  *   4. Runtime is `runtime_minutes` (int), not seconds.
  *   5. Continue Watching's resume timestamp is `position_seconds`
  *      (float) on the entry itself, not nested in user_data.
- *   6. StreamInfo uses `strategy` (direct_play|direct_stream|transcode)
- *      and exposes `master_playlist_url` + `direct_url`.
+ *   6. StreamInfo solo trae `method`; las URL las construye la app.
  */
 
 // ─── Item summary / detail ───────────────────────────────────────────────────
@@ -204,7 +203,6 @@ data class MediaStreamDto(
     val width:                                     Int?    = null,
     val height:                                    Int?    = null,
     /** Solo audio: "5.1", "7.1"… cuando el servidor lo sabe. */
-    @Json(name = "channel_layout") val channelLayout: String? = null,
 )
 
 @JsonClass(generateAdapter = true)
@@ -250,7 +248,7 @@ data class HomeSectionDto(
 // Ground truth: internal/api/handlers/stream.go::Info() writes
 //   { "data": {
 //     "item_id":     ...,
-//     "method":      "direct_play" | "direct_stream" | "transcode",
+//     "method":      "DirectPlay" | "DirectStream" | "Transcode",
 //     "video_codec": "h264", "audio_codec": "aac", "container": "mp4",
 //     "profiles":    ["1080p","720p",...]
 //   } }
@@ -262,7 +260,7 @@ data class HomeSectionDto(
 
 @JsonClass(generateAdapter = true)
 data class StreamInfoDto(
-    /** direct_play | direct_stream | transcode */
+    /** Ver [com.alex.hubplay.data.PlaybackMethod]. */
     val method: String? = null,
     @Json(name = "item_id")     val itemId:     String? = null,
     @Json(name = "video_codec") val videoCodec: String? = null,
@@ -299,26 +297,12 @@ data class StreamInfoResponse(
 // genres, etc. So the hero can render rich without a follow-up
 // /items/{id} fetch when a card is focused.
 
-@JsonClass(generateAdapter = true)
-data class TrendingItemDto(
-    val id:    String,
-    val type:  String?  = null,
-    val title: String?  = null,
-    val year:  Int?     = null,
-    @Json(name = "community_rating") val communityRating: Float? = null,
-    @Json(name = "library_id")       val libraryId:       String? = null,
-    @Json(name = "play_count")       val playCount:       Int? = null,
-    @Json(name = "poster_url")       val posterUrl:       String? = null,
-    @Json(name = "backdrop_url")     val backdropUrl:     String? = null,
-    @Json(name = "logo_url")         val logoUrl:         String? = null,
-    @Json(name = "poster_blurhash")  val posterBlurhash:  String? = null,
-    val overview: String? = null,
-    val genres:   List<String> = emptyList(),
-)
+// Tendencias, recomendados y "porque viste" mandan además el motivo o las
+// reproducciones; la app no los pinta y usa la forma común.
 
 @JsonClass(generateAdapter = true)
 data class TrendingPayload(
-    val items: List<TrendingItemDto> = emptyList(),
+    val items: List<ItemSummaryDto> = emptyList(),
     val total: Int = 0,
 )
 
@@ -327,40 +311,9 @@ data class TrendingResponse(
     val data: TrendingPayload? = null,
 )
 
-/**
- * /me/home/recommended response — genre-affinity picks seeded from the
- * user's watch history. Same fields as TrendingItemDto plus the
- * `recommended_because` block carrying the matched genres (e.g. ["Acción",
- * "Drama"]) so the hero chip can show "Porque te gusta Acción y Drama"
- * instead of a generic "Recomendado".
- *
- * Verified against me_home.go::Recommended().
- */
-@JsonClass(generateAdapter = true)
-data class RecommendedBecauseDto(
-    val genres: List<String> = emptyList(),
-)
-
-@JsonClass(generateAdapter = true)
-data class RecommendedItemDto(
-    val id:    String,
-    val type:  String?  = null,
-    val title: String?  = null,
-    val year:  Int?     = null,
-    @Json(name = "community_rating")    val communityRating:    Float? = null,
-    @Json(name = "library_id")          val libraryId:          String? = null,
-    @Json(name = "poster_url")          val posterUrl:          String? = null,
-    @Json(name = "backdrop_url")        val backdropUrl:        String? = null,
-    @Json(name = "logo_url")            val logoUrl:            String? = null,
-    @Json(name = "poster_blurhash")     val posterBlurhash:     String? = null,
-    @Json(name = "recommended_because") val recommendedBecause: RecommendedBecauseDto? = null,
-    val overview: String? = null,
-    val genres:   List<String> = emptyList(),
-)
-
 @JsonClass(generateAdapter = true)
 data class RecommendedPayload(
-    val items: List<RecommendedItemDto> = emptyList(),
+    val items: List<ItemSummaryDto> = emptyList(),
     val total: Int = 0,
 )
 
@@ -808,7 +761,7 @@ data class BecauseSeedDto(
 @JsonClass(generateAdapter = true)
 data class BecauseYouWatchedPayload(
     val seed:  BecauseSeedDto? = null,
-    val items: List<RecommendedItemDto> = emptyList(),
+    val items: List<ItemSummaryDto> = emptyList(),
 )
 
 @JsonClass(generateAdapter = true)

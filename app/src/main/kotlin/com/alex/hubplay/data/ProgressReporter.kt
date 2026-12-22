@@ -18,7 +18,8 @@ import kotlinx.coroutines.sync.withLock
  *    writes when the position hasn't moved meaningfully (paused video).
  *  - When the position crosses [COMPLETION_THRESHOLD] of duration, it
  *    fires `markPlayed` once (idempotent + guarded so it doesn't repeat
- *    if the user seeks back and replays the last 5 %).
+ *    if the user seeks back and replays the last 5 %). De ahí al final no
+ *    se guarda posición: en los items de un amigo la dejaría a medias.
  *  - `flush()` forces a final write — call it from the screen's
  *    DisposableEffect onDispose so the last position survives the user
  *    backing out before the throttle window elapses.
@@ -72,16 +73,15 @@ class ProgressReporter(
         if (positionSec < 0) return
         if (durationSec > 0) lastDurationSec = durationSec
 
-        if (durationSec > 0 && !markedPlayed) {
-            val ratio = positionSec.toDouble() / durationSec.toDouble()
-            if (ratio >= COMPLETION_THRESHOLD) {
+        if (atTheEnd(positionSec)) {
+            if (!markedPlayed) {
                 markedPlayed = true
                 launchUnique {
-                    runCatching { sink.markPlayed(durationSec) }
+                    runCatching { sink.markPlayed(lastDurationSec) }
                         .onFailure { Log.w(TAG, "markPlayed($itemId) failed", it) }
                 }
-                return
             }
+            return
         }
 
         if (!isPlaying) return
@@ -106,10 +106,14 @@ class ProgressReporter(
     fun flush(positionSec: Long, completed: Boolean = false) {
         if (positionSec < 0) return
         if (positionSec == lastWrittenPositionSec && !completed) return
+        if (markedPlayed && atTheEnd(positionSec)) return
         lastWrittenPositionSec = positionSec
         lastWrittenAtMs        = timeSource.nowMs()
         launchUnique { writePosition(positionSec, completed) }
     }
+
+    private fun atTheEnd(positionSec: Long): Boolean =
+        lastDurationSec > 0 && positionSec >= lastDurationSec * COMPLETION_THRESHOLD
 
     private suspend fun writePosition(positionSec: Long, completed: Boolean) {
         runCatching { sink.write(positionSec, lastDurationSec, completed) }

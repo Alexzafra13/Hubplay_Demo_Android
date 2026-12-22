@@ -7,6 +7,7 @@ import com.alex.hubplay.data.api.dto.PeerDto
 import com.alex.hubplay.data.api.dto.PeerHits
 import com.alex.hubplay.data.api.dto.PeerHitsResponse
 import com.alex.hubplay.data.api.dto.PeerItemDto
+import com.alex.hubplay.data.api.dto.PeerItemResponse
 import com.alex.hubplay.data.api.dto.PeerItemsPage
 import com.alex.hubplay.data.api.dto.PeerItemsResponse
 import com.alex.hubplay.data.api.dto.PeerLibrariesResponse
@@ -35,6 +36,9 @@ internal class FakePeersApi(
     var pages: Map<String, List<PeerItemDto>> = emptyMap()
     var subtitles: List<PeerSubtitleDto> = emptyList()
 
+    /** Lo que responde `GET …/items/{itemId}`. */
+    var items: List<PeerItemDto> = emptyList()
+
     /** Hijos por item (`itemId` → temporadas o episodios); null = el amigo falla. */
     var children: Map<String, List<PeerItemDto>>? = emptyMap()
 
@@ -47,6 +51,7 @@ internal class FakePeersApi(
         val items = pages[libraryId] ?: page
         return PeerItemsResponse(PeerItemsPage(items = items, total = items.size))
     }
+    override suspend fun item(peerId: String, itemId: String) = PeerItemResponse(items.firstOrNull { it.id == itemId })
     override suspend fun recent(perPeer: Int) = PeerHitsResponse(PeerHits(recent))
     override suspend fun search(query: String, perPeer: Int) = PeerHitsResponse(PeerHits(emptyList()))
     override suspend fun continueWatching(limit: Int) = PeerContinueResponse(continueWatching)

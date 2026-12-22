@@ -64,6 +64,21 @@ class DetailViewModelTest {
     }
 
     @Test
+    fun `coming back from the player shows the new position`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val repo = FakeDetailRepository(item = movie("m1"))
+        val vm = DetailViewModel(repo, "m1")
+        advanceUntilIdle()
+
+        repo.item = movie("m1", resumePosSec = 600)
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertThat((vm.ui.value.item as? Content.Movie)?.resumePosSec).isEqualTo(600)
+        assertThat(vm.ui.value.isLoading).isFalse()
+    }
+
+    @Test
     fun `toggleWatched flips optimistically and persists`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val repo = FakeDetailRepository(item = movie("m1", watched = false))
@@ -141,7 +156,7 @@ class DetailViewModelTest {
      * new dependency surfaces loudly in a test rather than silently passing.
      */
     private class FakeDetailRepository(
-        private val item:           Content?       = null,
+        var item:                   Content?       = null,
         private val related:        List<Content>  = emptyList(),
         private val favoriteResult: Boolean        = false,
         private val failDetail:     Boolean        = false,

@@ -30,7 +30,7 @@ class HubTvPlaybackTest {
     private val late = movie("m2", "2026-12-23T00:00:00Z", "2026-12-23T02:00:00Z")
     private val screens = mutableListOf<HubTvScreen>()
     private val stopped = mutableListOf<String>()
-    private var method = "direct_play"
+    private var method = "DirectPlay"
     private var tracks = emptyList<MediaStreamDto>()
     private var nanos = 0L
 
@@ -72,7 +72,7 @@ class HubTvPlaybackTest {
 
     @Test
     fun `asks for the audio track in the app language`() = runTest {
-        method = "transcode"
+        method = "Transcode"
         tracks = listOf(
             MediaStreamDto(streamIndex = 1, streamType = "audio", language = "eng", isDefault = true),
             MediaStreamDto(streamIndex = 2, streamType = "audio", language = "spa"),
@@ -278,6 +278,18 @@ class HubTvPlaybackTest {
         assertThat(screens.last().isGap).isTrue()
         advanceTimeBy(2_000)
         assertThat(screens.last().params?.streamUrl).contains("m1")
+    }
+
+    @Test
+    fun `a file the device cannot decode comes back converted by the server`() = runTest {
+        val playback = playback(FakeHubTvApi(nows = listOf(HubTvNowDto(film, offsetS = 100.0))))
+        playback.tune("hubtv:a")
+        assertThat(screens.last().params?.isHls).isFalse()
+
+        playback.onVideoFailed(undecodable = true)
+        advanceTimeBy(3_100)
+
+        assertThat(screens.last().params?.isHls).isTrue()
     }
 
     @Test

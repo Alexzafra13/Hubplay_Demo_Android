@@ -18,6 +18,15 @@ class LiveFailureTest {
     }
 
     @Test
+    fun `only what the device cannot decode asks the server to convert`() {
+        assertThat(LiveFailure.isUndecodable(PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED)).isTrue()
+        assertThat(LiveFailure.isUndecodable(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED)).isTrue()
+        assertThat(LiveFailure.isUndecodable(PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED)).isTrue()
+        assertThat(LiveFailure.isUndecodable(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)).isFalse()
+        assertThat(LiveFailure.isUndecodable(null)).isFalse()
+    }
+
+    @Test
     fun `anything else is unknown, which the server always accepts`() {
         assertThat(LiveFailure.kindOf(null)).isEqualTo("unknown")
         assertThat(LiveFailure.kindOf(PlaybackException.ERROR_CODE_UNSPECIFIED)).isEqualTo("unknown")
