@@ -137,6 +137,75 @@ class HubTvPlaybackTest {
     }
 
     @Test
+    fun `tuning in is silent and between programmes the short tune plays`() = runTest {
+        val api = FakeHubTvApi(nows = listOf(HubTvNowDto(film, offsetS = 7000.0), HubTvNowDto(late)))
+        val playback = playback(api)
+        playback.tune("hubtv:a")
+        val entry = screens.last().ident
+        assertThat(entry?.tune).isNull()
+
+        playback.onFinished()
+
+        assertThat(screens.last().ident?.tune).isEqualTo(HubTvTune.Short)
+        assertThat(screens.last().ident?.id).isNotEqualTo(entry?.id)
+    }
+
+    @Test
+    fun `a gap before a session ends with the full tune, then the film without another`() = runTest {
+        val hole = gap("2026-12-22T21:50:00Z", "2026-12-22T22:00:00Z")
+        val prime = film.copy(session = "prime")
+        val waiting = HubTvNowDto(hole, 540.0, prime, promos = listOf(prime, late))
+        val api = FakeHubTvApi(nows = listOf(waiting, HubTvNowDto(prime)))
+        playback(api).tune("hubtv:a")
+        assertThat(screens.last().promos.map { it.itemId }).containsExactly("m1", "m2").inOrder()
+
+        advanceTimeBy(50_900)
+        assertThat(screens.last().isGap).isTrue()
+        advanceTimeBy(200)
+
+        val presenting = screens.last()
+        assertThat(presenting.isGap).isFalse()
+        assertThat(presenting.ident?.tune).isEqualTo(HubTvTune.Full)
+        assertThat(presenting.ident?.session).isEqualTo("prime")
+        advanceTimeBy(10_000)
+        assertThat(screens.last().params?.streamUrl).contains("m1")
+        assertThat(screens.last().ident?.id).isEqualTo(presenting.ident?.id)
+    }
+
+    @Test
+    fun `tuning in with seconds left of the gap goes straight to the film`() = runTest {
+        val hole = gap("2026-12-22T21:50:00Z", "2026-12-22T22:00:00Z")
+        val prime = film.copy(session = "prime")
+        val api = FakeHubTvApi(nows = listOf(HubTvNowDto(hole, 596.0, prime), HubTvNowDto(prime)))
+        playback(api).tune("hubtv:a")
+        advanceTimeBy(5_000)
+
+        assertThat(screens.last().ident?.tune).isEqualTo(HubTvTune.Short)
+        // La cita se presenta igual, con tiempo para leerla.
+        assertThat(screens.last().ident?.session).isEqualTo("prime")
+        assertThat(screens.last().ident?.minMs).isEqualTo(5_000)
+    }
+
+    @Test
+    fun `half way through a session it is no longer presented`() = runTest {
+        playback(FakeHubTvApi(nows = listOf(HubTvNowDto(film.copy(session = "prime"), offsetS = 1800.0)))).tune("hubtv:a")
+
+        assertThat(screens.last().ident?.session).isNull()
+    }
+
+    @Test
+    fun `chained programmes start from the beginning, tuning in does not`() = runTest {
+        val api = FakeHubTvApi(nows = listOf(HubTvNowDto(film, offsetS = 5.0), HubTvNowDto(late, offsetS = 4.0)))
+        val playback = playback(api)
+        playback.tune("hubtv:a")
+        assertThat(screens.last().params?.resumePosSec).isEqualTo(8)
+
+        playback.onFinished()
+
+        assertThat(screens.last().params?.resumePosSec).isEqualTo(0)
+    }
+
+    @Test
     fun `a failed tune says so and retry recovers`() = runTest {
         val playback = playback(FakeHubTvApi(nows = listOf(null, HubTvNowDto(film))))
         playback.tune("hubtv:a")

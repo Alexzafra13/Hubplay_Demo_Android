@@ -45,8 +45,8 @@ class HubTvRepositoryTest {
         assertThat(hole.description).isEqualTo("Película m1")
         // La hora del servidor llega con su desfase.
         assertThat(film.startTime).isEqualTo(Instant.parse("2026-12-22T21:00:00Z"))
-        assertThat(film.iconUrl).isEqualTo("$SERVER/api/v1/images/p-m1")
-        assertThat(film.backdropUrl).isEqualTo("$SERVER/api/v1/images/b-m1")
+        assertThat(film.iconUrl).isEqualTo("$SERVER/api/v1/images/p-m1?w=400")
+        assertThat(film.backdropUrl).isEqualTo("$SERVER/api/v1/images/b-m1?w=1280")
         assertThat(schedule.getValue("hubtv:b")).isEmpty()
     }
 

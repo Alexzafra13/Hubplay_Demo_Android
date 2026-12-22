@@ -22,18 +22,27 @@ necesita el backend de `main` del 2026-12-22 (sin él no salen, y ya).
   `hubtv:` delante) y `LiveTvRepository` los mezcla. En el reproductor
   `HubTvPlayback` pregunta `/now`, arranca el fichero por donde va, con el
   audio en el idioma de la app, y encadena lo siguiente al acabar.
-  `HubTvCover` tapa el vídeo al sintonizar y en los huecos. No guarda
+  No guarda
   progreso ni tiene favoritos; en la lista no hay vista previa en vídeo
   (imagen del programa).
-- **Paso 2**: logo arriba a la izquierda, "A continuación" arriba a la
-  derecha, cortinilla con la sintonía (`web/public/hubtv/*.mp3`), sesiones
-  ("Cine de noche") y el cartel de la noche.
+- **Paso 2, hecho**: mismas reglas que la web (`web/src/components/hubtv`).
+  Cortinilla (`HubTvIdent.kt`) hasta que haya vídeo: al entrar o zapear,
+  sin música y mínimo 1,5 s; entre programas, con el corte de la sintonía
+  (`res/raw/hubtv_ident_short.mp3`); si abre una cita ("Cine de noche")
+  tras un hueco, los 9 últimos segundos la presentan con la entera.
+  `HubTvPlayback` decide cuál toca (`IdentCue`); el vídeo espera en pausa
+  detrás. Encadenando, si el programa lleva ≤ 30 s empieza desde el
+  principio. `HubTvGraphics.kt`: logo arriba a la izquierda y "A
+  continuación" arriba a la derecha (película, últimos 3 min, sin mandos).
+  `HubTvGap.kt` + `HubTvGapPlan.kt`: lo que viene, las de más tarde y el
+  cartel de la noche.
 - **Paso 3**: promos con tráiler y estrenos en los huecos (`/now` →
   `promos`, `/premieres`).
 - **Qué probar en la TV**: entrar en 0-1 (empieza a mitad), ↑/↓ entre
   0-1, 0-2 y los IPTV, que al acabar un programa entre el siguiente, un
   hueco, salir y volver, y cuánto tarda en arrancar un fichero que
-  convierta.
+  convierta. De la cortinilla: que vaya fluida, que la sintonía suene al
+  volumen del vídeo y que se corte al zapear.
 
 ## Explorar: lo online de los add-ons (2026-12-20)
 

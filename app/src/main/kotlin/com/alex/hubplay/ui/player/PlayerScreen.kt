@@ -102,7 +102,8 @@ fun PlayerScreen(
         onDispose { idleController.setSuspended(false) }
     }
 
-    PlayWhatTheViewModelSays(ui, player, playerState, onLiveEnded = viewModel::onLiveEnded)
+    val identOn = rememberIdentOn(ui.hubTv, playerState)
+    PlayWhatTheViewModelSays(ui, player, playerState, hold = identOn, onLiveEnded = viewModel::onLiveEnded)
 
     // 5s polling loop that feeds the VM's ProgressReporter. The reporter
     // does its own throttling/dedup — we just need to push positions
@@ -181,10 +182,12 @@ fun PlayerScreen(
         )
 
         if (isLive) {
-            HubTvCover(screen = ui.hubTv, isPlaying = playerState.isPlaying)
+            HubTvGap(ui.hubTv, channelName = ui.title.orEmpty())
+            HubTvIdentLayer(ui.hubTv, ui.liveChannel, visible = identOn)
             LiveLayer(
-                viewModel = viewModel,
-                onBack    = onBack,
+                viewModel   = viewModel,
+                identOn     = identOn,
+                remainingMs = { player.exoPlayer.duration - player.exoPlayer.currentPosition },
             )
         } else {
             // Salir con Back: se compone ANTES del chrome para que el
@@ -370,8 +373,10 @@ private fun applySubtitleSelection(exo: androidx.media3.exoplayer.ExoPlayer, wan
  */
 @Composable
 private fun LiveLayer(
-    viewModel: PlayerViewModel,
-    onBack:    () -> Unit,
+    viewModel:   PlayerViewModel,
+    /** La cortinilla de HubPlay TV ya dice el canal y el programa: sin rótulos encima. */
+    identOn:     Boolean,
+    remainingMs: () -> Long,
 ) {
     val ui by viewModel.ui.collectAsState()
 
@@ -438,8 +443,10 @@ private fun LiveLayer(
                 }
             },
     ) {
+        val chrome = chromeState != ChromeState.Hidden && !identOn
+        ui.hubTv?.takeIf { it.params != null && !identOn }?.let { HubTvGraphics(it, chrome, remainingMs) }
         LivePlayerChrome(
-            visible           = chromeState != ChromeState.Hidden,
+            visible           = chrome,
             channel           = ui.liveChannel,
             title             = ui.title,
             nowProgram        = ui.nowProgram(),
@@ -462,6 +469,8 @@ private fun PlayWhatTheViewModelSays(
     ui:          PlayerUiState,
     player:      HubplayPlayer,
     state:       PlayerState,
+    /** HubPlay TV: el vídeo espera listo detrás de la cortinilla. */
+    hold:        Boolean,
     onLiveEnded: () -> Unit,
 ) {
     LaunchedEffect(ui.startParams) {
@@ -473,6 +482,9 @@ private fun PlayWhatTheViewModelSays(
             // Hueco o cambio de canal: que no siga sonando lo anterior.
             player.stop()
         }
+    }
+    LaunchedEffect(ui.startParams, hold) {
+        if (ui.hubTv?.params != null) player.exoPlayer.playWhenReady = !hold
     }
     LaunchedEffect(state.isEnded) {
         if (state.isEnded) onLiveEnded()

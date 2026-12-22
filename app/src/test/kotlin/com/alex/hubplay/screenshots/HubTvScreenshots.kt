@@ -5,9 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.alex.hubplay.BuildConfig
 import com.alex.hubplay.R
 import com.alex.hubplay.data.AuthState
@@ -16,14 +17,16 @@ import com.alex.hubplay.data.HubTvSlot
 import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.ui.livetv.EpgRow
 import com.alex.hubplay.ui.livetv.LiveHero
-import com.alex.hubplay.ui.player.HubTvCover
+import com.alex.hubplay.ui.player.HubTvGap
+import com.alex.hubplay.ui.player.HubTvGraphics
 import com.alex.hubplay.ui.player.HubTvScreen
+import com.alex.hubplay.ui.player.Ident
 import com.alex.hubplay.ui.player.LivePlayerChrome
 import okhttp3.OkHttpClient
 import org.junit.Test
 import java.time.Instant
 
-/** HubPlay TV: el canal en la lista de TV en directo, sintonizando y en un hueco. */
+/** HubPlay TV: el canal en la lista de TV en directo, la cortinilla, los huecos y el grafismo. */
 class HubTvScreenshots : ScreenshotTest() {
 
     private val now = Instant.parse("2026-12-22T21:10:00Z")
@@ -52,18 +55,6 @@ class HubTvScreenshots : ScreenshotTest() {
         iconUrl = posterUrl, backdropUrl = backdropUrl,
     )
 
-    @Composable
-    private fun player(screen: HubTvScreen, chrome: Boolean) {
-        Box(Modifier.fillMaxSize()) {
-            HubTvCover(screen = screen, isPlaying = false)
-            LivePlayerChrome(
-                visible = chrome, channel = cine, title = cine.name, nowProgram = film.program(),
-                nextProgram = next.program(), nowInstant = now, channelPosition = 1, totalChannels = 40,
-                isFavorite = false,
-            )
-        }
-    }
-
     @Test
     fun list() {
         setTvContent {
@@ -86,17 +77,63 @@ class HubTvScreenshots : ScreenshotTest() {
         snap("hubtv_01_list")
     }
 
-    @Test
-    fun tuning() {
-        setTvContent { player(HubTvScreen(program = film, next = next), chrome = true) }
-        settle(1500)
-        snap("hubtv_02_tuning")
+    private val prime = next.copy(session = "prime")
+    private val tonight = slot("Mareas del Norte", 215, 330)
+    private val green = cine.copy(logoBg = "#22c55e")
+
+    private fun ident(channel: LiveChannel, session: String?, name: String) {
+        setTvContent { Ident(channel, if (session != null) prime else film, session, quick = false) }
+        settle(2600)
+        snap(name)
     }
 
     @Test
-    fun gap() {
-        setTvContent { player(HubTvScreen(program = film, next = next, isGap = true), chrome = false) }
-        settle(1500)
-        snap("hubtv_03_gap")
+    fun ident() = ident(cine, null, "hubtv_02_ident")
+
+    @Test
+    fun identSession() = ident(green, "prime", "hubtv_03_ident_session")
+
+    private fun gap(turnMs: Long, name: String) {
+        val screen = HubTvScreen(
+            program = film.copy(kind = "filler"), next = prime, isGap = true, promos = listOf(prime, tonight, film),
+            gapEndNanos = System.nanoTime() + 12 * 60_000_000_000L,
+        )
+        setTvContent { HubTvGap(screen, cine.name) }
+        settle(turnMs)
+        snap(name)
+    }
+
+    @Test
+    fun gapNext() = gap(2_000, "hubtv_04_gap_next")
+
+    @Test
+    fun gapBoard() = gap(27_500, "hubtv_05_gap_board")
+
+    @Test
+    fun onAir() {
+        setTvContent {
+            Box(Modifier.fillMaxSize()) {
+                AsyncImage(film.backdropUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                HubTvGraphics(HubTvScreen(program = film, next = prime), chrome = false, remainingMs = { 90_000 })
+            }
+        }
+        settle(12_500)
+        snap("hubtv_06_on_air")
+    }
+
+    @Test
+    fun onAirWithChrome() {
+        setTvContent {
+            Box(Modifier.fillMaxSize()) {
+                HubTvGraphics(HubTvScreen(program = film, next = prime), chrome = true, remainingMs = { 90_000 })
+                LivePlayerChrome(
+                    visible = true, channel = cine, title = cine.name, nowProgram = film.program(),
+                    nextProgram = next.program(), nowInstant = now, channelPosition = 1, totalChannels = 40,
+                    isFavorite = false,
+                )
+            }
+        }
+        settle(12_500)
+        snap("hubtv_07_on_air_chrome")
     }
 }

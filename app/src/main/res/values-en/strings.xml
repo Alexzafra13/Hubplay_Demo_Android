@@ -328,7 +328,18 @@
     <string name="continue_remove_confirm">Remove</string>
     <string name="player_live_unavailable">This channel is not available right now</string>
     <string name="player_live_retry_hint">OK to retry · ↑ ↓ to change channel</string>
-    <string name="hubtv_next_at">Up next · %1$s</string>
+    <string name="hubtv_next">Up next</string>
+    <string name="hubtv_later">Later</string>
+    <string name="hubtv_tonight">Tonight</string>
+    <string name="hubtv_tonight_on">Tonight on %1$s</string>
+    <string name="hubtv_next_on">Up next on %1$s</string>
+    <string name="hubtv_session_afternoon">Matinee</string>
+    <string name="hubtv_session_prime">Movie night</string>
+    <string name="hubtv_session_family">Family movie</string>
+    <plurals name="hubtv_in_minutes">
+        <item quantity="one">In %1$d minute</item>
+        <item quantity="other">In %1$d minutes</item>
+    </plurals>
     <string name="player_vod_failed">Playback failed</string>
     <string name="player_retry_hint">OK to retry · Back to exit</string>
     <string name="player_sub_size">Subtitle size</string>

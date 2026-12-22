@@ -2,7 +2,6 @@ package com.alex.hubplay.ui.player
 
 import android.util.Log
 import androidx.compose.runtime.Immutable
-import com.alex.hubplay.data.HubTvNow
 import com.alex.hubplay.data.HubTvRepository
 import com.alex.hubplay.data.HubTvSlot
 import com.alex.hubplay.data.StreamSessions
@@ -38,6 +37,8 @@ class HubTvPlayback(
     private var channelId: String? = null
     private var playing: HubTvSlot? = null
 
+    private var cues = 0
+
     /** Sintoniza [id]. [settleMs]: al zapear rápido, los canales de paso no llegan a pedirse. */
     fun tune(id: String, settleMs: Long = 0L) {
         stop()
@@ -68,14 +69,13 @@ class HubTvPlayback(
 
     private fun start(id: String, settleMs: Long, finished: Instant?) {
         job?.cancel()
-        onChange(HubTvScreen())
+        // Al entrar o zapear, breve y sin música; entre programas, con su corte.
+        val first = if (finished == null) IdentCue(++cues, TUNE_IDENT_MS) else betweenProgrammes()
+        onChange(HubTvScreen(ident = first))
         job = scope.launch {
             delay(settleMs)
             try {
-                while (true) {
-                    val gapMs = playNow(id, finished) ?: break
-                    delay(gapMs + GAP_MARGIN_MS)
-                }
+                run(id, first, finished)
             } catch (e: CancellationException) {
                 throw e
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
@@ -85,23 +85,64 @@ class HubTvPlayback(
         }
     }
 
-    /** Pone lo que echan. Si es un hueco, devuelve cuánto le queda (ms). */
-    private suspend fun playNow(id: String, finished: Instant?): Long? {
+    private fun betweenProgrammes() = IdentCue(++cues, BREAK_IDENT_MS, HubTvTune.Short)
+
+    /** Pone lo que toque; en un hueco espera a su final y vuelve a preguntar. */
+    private suspend fun run(id: String, first: IdentCue, finished: Instant?) {
+        var cue = first
+        var following = finished != null
+        while (true) {
+            val gap = playNow(id, cue, finished, following) ?: return
+            val left = (gap.gapEndNanos - nanoTime()) / NANOS_PER_MS
+            val session = gap.next?.takeIf { it.session != null && left >= FULL_TUNE_MS }
+            if (session != null) {
+                // Una cita ("Cine de noche"): los últimos segundos son para
+                // presentarla con la sintonía entera.
+                delay(left - FULL_TUNE_MS)
+                cue = IdentCue(++cues, FULL_TUNE_MS, HubTvTune.Full, session.session)
+                onChange(HubTvScreen(program = session, ident = cue))
+                delay(FULL_TUNE_MS + GAP_MARGIN_MS)
+            } else {
+                delay(left + GAP_MARGIN_MS)
+                cue = betweenProgrammes()
+                onChange(HubTvScreen(ident = cue))
+            }
+            following = true
+        }
+    }
+
+    /** Pone lo que echan ([following]: viene de lo anterior del canal). Si es un hueco, lo devuelve. */
+    private suspend fun playNow(id: String, cue: IdentCue, finished: Instant?, following: Boolean): HubTvScreen? {
         val askedAt = nanoTime()
         val tuned = sources.hubTv.now(id)
         val slot = tuned.now
         // Un fichero que dura algo menos de lo previsto: lo que falta es
         // hueco, no volver a poner su final.
         if (slot.isGap || slot.start == finished) {
-            onChange(HubTvScreen(program = slot, next = tuned.next, isGap = true))
-            return Duration.between(slot.start, slot.end).toMillis() - tuned.offsetSec * MS_PER_SECOND
+            val leftMs = Duration.between(slot.start, slot.end).toMillis() - tuned.offsetSec * MS_PER_SECOND
+            val gap = HubTvScreen(
+                program     = slot,
+                next        = tuned.next,
+                promos      = tuned.promos.ifEmpty { listOfNotNull(tuned.next) },
+                isGap       = true,
+                gapEndNanos = nanoTime() + leftMs * NANOS_PER_MS,
+                ident       = cue,
+            )
+            onChange(gap)
+            return gap
         }
-        onChange(HubTvScreen(program = slot, next = tuned.next))
+        // Entrando más tarde, la cita ya ha pasado.
+        val opens = slot.session != null && tuned.offsetSec < SESSION_START_S
+        val ident = if (opens) cue.copy(minMs = maxOf(cue.minMs, SESSION_IDENT_MS), session = slot.session) else cue
+        val screen = HubTvScreen(program = slot, next = tuned.next, ident = ident)
+        onChange(screen)
         val stream = resolve(slot.itemId)
         playing = slot
         // Lo que tardó el servidor en contestar también ha pasado en el canal.
-        val waited = (nanoTime() - askedAt) / NANOS_PER_SECOND
-        onChange(tuned.toScreen(stream.copy(resumePosSec = tuned.offsetSec + waited)))
+        val at = tuned.offsetSec + (nanoTime() - askedAt) / NANOS_PER_SECOND
+        // Encadenando, los segundos de la cortinilla no se comen el principio.
+        val from = if (following && at <= FROM_START_S) 0L else at
+        onChange(screen.copy(params = stream.copy(resumePosSec = from)))
         return null
     }
 
@@ -120,24 +161,53 @@ class HubTvPlayback(
         )
     }
 
-    private fun HubTvNow.toScreen(params: PlayerStartParams) =
-        HubTvScreen(program = now, next = next, params = params)
+    companion object {
+        private const val TAG = "HubTvPlayback"
+        private const val GAP_MARGIN_MS = 500L
+        private const val MS_PER_SECOND = 1_000L
+        private const val NANOS_PER_MS = 1_000_000L
+        private const val NANOS_PER_SECOND = 1_000_000_000L
+        private const val SESSION_START_S = 60L
+        private const val FROM_START_S = 30L
 
-    private companion object {
-        const val TAG = "HubTvPlayback"
-        const val GAP_MARGIN_MS = 500L
-        const val MS_PER_SECOND = 1_000L
-        const val NANOS_PER_SECOND = 1_000_000_000L
+        /** Al sintonizar: lo justo para leer el canal (o hasta que haya vídeo). */
+        private const val TUNE_IDENT_MS = 1_500L
+
+        /** Entre programas: lo que dura el corte de la sintonía. */
+        private const val BREAK_IDENT_MS = 3_300L
+
+        /** Con cita hay que leer su nombre. */
+        private const val SESSION_IDENT_MS = 5_000L
+
+        /** La sintonía entera: empieza esto antes de la hora en punto. */
+        const val FULL_TUNE_MS = 9_000L
     }
 }
 
-/** Lo que enseña un canal de HubPlay TV. Todo vacío = sintonizando. */
+enum class HubTvTune { Short, Full }
+
+/** Una cortinilla. [id] nuevo = empieza otra; tapa hasta que haya vídeo y al menos [minMs]. */
+@Immutable
+data class IdentCue(
+    val id:      Int,
+    val minMs:   Long,
+    val tune:    HubTvTune? = null,
+    /** La cita que presenta ("prime"…); null = la del canal. */
+    val session: String? = null,
+)
+
+/** Lo que enseña un canal de HubPlay TV. */
 @Immutable
 data class HubTvScreen(
     val program: HubTvSlot? = null,
     val next:    HubTvSlot? = null,
     val params:  PlayerStartParams? = null,
+    val ident:   IdentCue? = null,
     val isGap:   Boolean = false,
+    /** En un hueco, lo que se anuncia (lo siguiente, lo primero). */
+    val promos:  List<HubTvSlot> = emptyList(),
+    /** Final del hueco en `System.nanoTime` (la hora de la tele puede ir mal). */
+    val gapEndNanos: Long = 0L,
     /** No se pudo sintonizar (OK reintenta). */
     val failed:  Boolean = false,
 )

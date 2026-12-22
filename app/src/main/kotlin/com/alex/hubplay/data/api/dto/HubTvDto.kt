@@ -27,6 +27,8 @@ data class HubTvNowDto(
     val now:                            HubTvSlotDto,
     @Json(name = "offset_s") val offsetS: Double = 0.0,
     val next:                           HubTvSlotDto? = null,
+    /** Solo en los huecos: lo que se anuncia, lo siguiente lo primero. */
+    val promos:                         List<HubTvSlotDto> = emptyList(),
 )
 
 /** Un programa: `movie`, `episode` o `filler` (el hueco hasta lo siguiente). */
@@ -41,4 +43,6 @@ data class HubTvSlotDto(
     @Json(name = "poster_url")   val posterUrl:   String? = null,
     @Json(name = "backdrop_url") val backdropUrl: String? = null,
     @Json(name = "logo_url")     val logoUrl:     String? = null,
+    /** La cita del canal que abre: `afternoon`, `prime` o `family`. */
+    val session:                                 String? = null,
 )

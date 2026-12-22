@@ -55,6 +55,7 @@ class HubTvRepository(
             now       = dto.now.toDomain(server),
             offsetSec = dto.offsetS.toLong(),
             next      = dto.next?.toDomain(server),
+            promos    = dto.promos.map { it.toDomain(server) },
         )
     }
 
@@ -104,22 +105,26 @@ class HubTvRepository(
         itemId      = itemId.orEmpty(),
         title       = title.orEmpty(),
         subtitle    = subtitle.orEmpty(),
-        posterUrl   = absolutize(posterUrl, server),
-        backdropUrl = absolutize(backdropUrl, server),
-        logoUrl     = absolutize(logoUrl, server),
+        posterUrl   = imageUrl(posterUrl, server, IMG_W_POSTER),
+        backdropUrl = imageUrl(backdropUrl, server, IMG_W_BACKDROP),
+        logoUrl     = imageUrl(logoUrl, server, IMG_W_LOGO),
+        session     = session,
     )
 
-    private fun absolutize(path: String?, server: String): String? = when {
+    /** Al ancho que se pinta: el fondo original puede venir en 4K. */
+    private fun imageUrl(path: String?, server: String, width: Int): String? = when {
         path.isNullOrBlank()    -> null
         path.startsWith("http") -> path
-        else                    -> server + path
+        else                    -> "$server$path?w=$width"
     }
 
     private companion object {
         const val TAG = "HubTvRepository"
         const val GROUP = "HubPlay TV"
-        const val KIND_MOVIE = "movie"
         const val KIND_EPISODE = "episode"
+        const val IMG_W_POSTER = 400
+        const val IMG_W_BACKDROP = 1280
+        const val IMG_W_LOGO = 640
 
         /** El mando de HubPlay, que ya va en la app. */
         val LOGO = "android.resource://${BuildConfig.APPLICATION_ID}/${R.drawable.brand_mark}"
@@ -127,6 +132,7 @@ class HubTvRepository(
 }
 
 const val HUBTV_PREFIX = "hubtv:"
+private const val KIND_MOVIE = "movie"
 
 fun isHubTv(channelId: String): Boolean = channelId.startsWith(HUBTV_PREFIX)
 
@@ -136,6 +142,7 @@ data class HubTvNow(
     val now:       HubTvSlot,
     val offsetSec: Long,
     val next:      HubTvSlot?,
+    val promos:    List<HubTvSlot> = emptyList(),
 )
 
 @Immutable
@@ -149,7 +156,11 @@ data class HubTvSlot(
     val posterUrl:   String?,
     val backdropUrl: String?,
     val logoUrl:     String?,
+    /** La cita del canal que abre ("prime": cine de noche). */
+    val session:     String? = null,
 ) {
+    val isMovie: Boolean get() = kind == KIND_MOVIE
+
     /** Hueco entre programas: no hay nada que reproducir. */
     val isGap: Boolean get() = itemId.isEmpty()
 }

@@ -538,7 +538,7 @@ private fun LoadingCenter(info: VodChromeInfo, error: String?, modifier: Modifie
  * animación en la fase de dibujo: no recompone nada mientras carga.
  */
 @Composable
-internal fun LoadingShimmerLine(modifier: Modifier = Modifier) {
+private fun LoadingShimmerLine(modifier: Modifier = Modifier) {
     val sweep by rememberInfiniteTransition(label = "loading-sweep").animateFloat(
         initialValue  = 0f,
         targetValue   = 1f,
