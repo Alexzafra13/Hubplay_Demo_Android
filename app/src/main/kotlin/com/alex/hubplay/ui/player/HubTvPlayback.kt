@@ -6,6 +6,7 @@ import com.alex.hubplay.data.HubTvNow
 import com.alex.hubplay.data.HubTvPremiere
 import com.alex.hubplay.data.HubTvRepository
 import com.alex.hubplay.data.HubTvSlot
+import com.alex.hubplay.data.PlaybackMethod
 import com.alex.hubplay.data.StreamSessions
 import com.alex.hubplay.data.api.HubplayApi
 import kotlinx.coroutines.CancellationException
@@ -40,6 +41,9 @@ class HubTvPlayback(
     private var channelId: String? = null
     private var playing: HubTvSlot? = null
 
+    /** Ficheros que el aparato no pudo reproducir en directo. */
+    private val noDirect = mutableSetOf<String>()
+
     private var cues = 0
 
     /** Intentos seguidos sin señal, y fallos seguidos del programa que toca. */
@@ -67,10 +71,15 @@ class HubTvPlayback(
         channelId?.let { start(it, settleMs = 0L, finished = null) }
     }
 
-    /** El vídeo falló: se reconecta solo, y si es siempre el mismo programa se da por roto. */
-    fun onVideoFailed() {
+    /**
+     * El vídeo falló: se reconecta solo, y si es siempre el mismo programa se
+     * da por roto. [undecodable]: el aparato no puede con el fichero tal cual;
+     * el siguiente intento lo pide convertido.
+     */
+    fun onVideoFailed(undecodable: Boolean = false) {
         val id = channelId ?: return
         val failed = playing ?: return
+        if (undecodable) noDirect += failed.itemId
         val broken = strike(failed.start)
         stop()
         channelId = id
@@ -248,9 +257,9 @@ class HubTvPlayback(
         val streams = sources.api.getItem(itemId).data?.mediaStreams.orEmpty()
         val audio = TrackOptions.audioOrdinalFor(streams, lang)
         val info = sources.api.getStreamInfo(itemId, capabilities(), audio.takeIf { it >= 0 }).data
-        val direct = info?.method == "direct_play"
+        val direct = itemId !in noDirect && PlaybackMethod.from(info?.method) == PlaybackMethod.DirectPlay
         return PlayerStartParams(
-            streamUrl     = if (direct) "/api/v1/stream/$itemId/direct" else TrackOptions.masterUrl(itemId, audio, burnSub = -1),
+            streamUrl     = if (direct) TrackOptions.directUrl(itemId) else TrackOptions.masterUrl(itemId, audio, burnSub = -1),
             resumePosSec  = 0L,
             isHls         = !direct,
             audioLanguage = lang,

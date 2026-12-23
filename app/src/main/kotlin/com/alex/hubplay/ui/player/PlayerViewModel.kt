@@ -5,11 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.alex.hubplay.data.EpgProgram
-import com.alex.hubplay.data.HubTvRepository
 import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.data.LiveTvRepository
-import com.alex.hubplay.data.OnlineRepository
-import com.alex.hubplay.data.PeersRepository
+import com.alex.hubplay.data.PlaybackMethod
 import com.alex.hubplay.data.ProgressReporter
 import com.alex.hubplay.data.StreamSessions
 import com.alex.hubplay.data.api.HubplayApi
@@ -17,9 +15,6 @@ import com.alex.hubplay.data.api.dto.ItemDetailDto
 import com.alex.hubplay.data.api.dto.ItemSummaryDto
 import com.alex.hubplay.data.api.dto.StreamInfoDto
 import com.alex.hubplay.data.isHubTv
-import com.alex.hubplay.player.ClientCapabilities
-import com.alex.hubplay.player.SideloadedSubtitle
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -32,7 +27,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
-import java.time.Instant
 
 /**
  * Resolves playback for an itemId and — when the id points to a TV
@@ -85,7 +79,7 @@ class PlayerViewModel(
         HubTvPlayback(
             sources      = HubTvPlayback.Sources(api, deps.hubTv, deps.sessions),
             scope        = viewModelScope,
-            capabilities = ClientCapabilities::probe,
+            capabilities = deps.capabilities,
         ) { screen -> _ui.update { it.copy(hubTv = screen, startParams = screen.params) } }
     }
 
@@ -100,6 +94,9 @@ class PlayerViewModel(
 
     /** Título online (add-ons del servidor): fuentes, salto entre ellas y progreso. */
     private var online: OnlinePlayback? = null
+
+    /** Título propio que ExoPlayer no pudo abrir en directo: el resto, por HLS. */
+    private var undecodable: String? = null
 
     /** Paso a otra fuente tras un fallo de ExoPlayer (uno a la vez). */
     private var failoverJob: Job? = null
@@ -192,7 +189,7 @@ class PlayerViewModel(
                 it.copy(
                     mode         = PlayerMode.Vod,
                     startParams  = outcome.params,
-                    streamMethod = if (outcome.params.isHls) "online · hls" else "online · direct",
+                    streamMethod = PlaybackMethod.DirectPlay.takeIf { !outcome.params.isHls },
                     timeline     = outcome.timeline,
                     audioTracks  = outcome.audio,
                     selectedAudio      = outcome.audioIndex,
@@ -259,7 +256,7 @@ class PlayerViewModel(
     val isOnline: Boolean get() = request.onlineToken != null
 
     private suspend fun resolve(targetItemId: String, resumeSec: Long) {
-        val capabilities = withContext(Dispatchers.Default) { ClientCapabilities.probe() }
+        val capabilities = withContext(Dispatchers.Default) { deps.capabilities() }
         Log.d(TAG, "resolve itemId=$targetItemId resume=$resumeSec")
 
         // En paralelo: `/info` puede esperar hasta 3 s al índice de keyframes
@@ -291,12 +288,8 @@ class PlayerViewModel(
 
     /** Item de nuestro catálogo (película / episodio) con la decisión de `/info`. */
     private fun startVod(targetItemId: String, item: ItemDetailDto?, info: StreamInfoDto, resumeSec: Long) {
-        val isDirectPlay   = info.method == "direct_play"
-        val streamUrl      = if (isDirectPlay) {
-            "/api/v1/stream/$targetItemId/direct"
-        } else {
-            TrackOptions.masterUrl(targetItemId, audio = -1, burnSub = -1)
-        }
+        val method         = PlaybackMethod.from(info.method)
+        val isDirectPlay   = method == PlaybackMethod.DirectPlay
         val subtitleTracks = item?.let { TrackOptions.subtitles(it.mediaStreams) }.orEmpty()
         val audioTracks    = item?.let { TrackOptions.audio(it.mediaStreams) }.orEmpty()
         progressReporter = ProgressReporter(api, deps.backgroundScope, targetItemId)
@@ -317,13 +310,8 @@ class PlayerViewModel(
                 selectedSubtitle   = -1,
                 chapters           = item?.let { d -> PlayerExtras.chapters(d.chapters) }.orEmpty(),
                 skipSegments       = item?.let { d -> PlayerExtras.segments(d.segments) }.orEmpty(),
-                streamMethod       = info.method,
-                startParams        = PlayerStartParams(
-                    streamUrl    = streamUrl,
-                    resumePosSec = resumeSec,
-                    isHls        = !isDirectPlay,
-                    subtitles    = TrackOptions.sideloaded(targetItemId, subtitleTracks),
-                ),
+                streamMethod       = method,
+                startParams        = vodParams(targetItemId, isDirectPlay, resumeSec, subtitleTracks),
                 error              = null,
             )
         }
@@ -366,8 +354,8 @@ class PlayerViewModel(
     }
 
     /** El vídeo en directo falló: HubPlay TV vuelve solo (IPTV espera al OK). */
-    fun onLiveFailed() {
-        if (_ui.value.hubTv != null) hubTv.onVideoFailed()
+    fun onLiveFailed(errorCode: Int?) {
+        if (_ui.value.hubTv != null) hubTv.onVideoFailed(undecodable = LiveFailure.isUndecodable(errorCode))
     }
 
     fun onLivePlaying() {
@@ -415,7 +403,7 @@ class PlayerViewModel(
                 backdropUrl = shared?.backdropUrl,
             )
         }
-        val capabilities = withContext(Dispatchers.Default) { ClientCapabilities.probe() }
+        val capabilities = withContext(Dispatchers.Default) { deps.capabilities() }
         val result = runCatching { deps.peers.startStream(peerId, itemId, capabilities) }
         val stream = result.getOrNull()
         if (stream == null) {
@@ -782,25 +770,57 @@ class PlayerViewModel(
     private fun restartVod(positionSec: Long, audio: Int, burnSub: Int) {
         viewModelScope.launch {
             val id = _ui.value.itemId
-            val direct = burnSub < 0 && runCatching {
-                val capabilities = withContext(Dispatchers.Default) { ClientCapabilities.probe() }
-                api.getStreamInfo(id, capabilities, audio = audio.takeIf { it >= 0 }).data
-            }.getOrNull()?.method == "direct_play"
+            val method = when {
+                burnSub >= 0      -> PlaybackMethod.Transcode
+                id == undecodable -> null
+                else              -> runCatching {
+                    val capabilities = withContext(Dispatchers.Default) { deps.capabilities() }
+                    api.getStreamInfo(id, capabilities, audio = audio.takeIf { it >= 0 }).data?.method
+                }.getOrNull().let(PlaybackMethod::from)
+            }
+            val direct = method == PlaybackMethod.DirectPlay
             _ui.update { state ->
                 val alreadyDirect = direct && state.startParams?.isHls == false
-                val streamUrl = if (direct) "/api/v1/stream/$id/direct" else TrackOptions.masterUrl(id, audio, burnSub)
-                val restarted = PlayerStartParams(
-                    streamUrl    = streamUrl,
-                    resumePosSec = positionSec,
-                    isHls        = !direct,
-                    subtitles    = TrackOptions.sideloaded(id, state.subtitleTracks),
-                )
                 state.copy(
                     directAudioOrdinal = audio.takeIf { direct && it >= 0 },
-                    startParams        = if (alreadyDirect) state.startParams else restarted,
+                    streamMethod       = method,
+                    startParams        = if (alreadyDirect) {
+                        state.startParams
+                    } else {
+                        vodParams(id, direct, positionSec, state.subtitleTracks, audio, burnSub)
+                    },
                 )
             }
         }
+    }
+
+    /** Item propio desde [positionSec]: el fichero tal cual, o HLS con esa pista y subtítulo quemado. */
+    private fun vodParams(
+        itemId:      String,
+        direct:      Boolean,
+        positionSec: Long,
+        subtitles:   List<SubtitleTrackOption>,
+        audio:       Int = -1,
+        burnSub:     Int = -1,
+    ) = PlayerStartParams(
+        streamUrl    = if (direct) TrackOptions.directUrl(itemId) else TrackOptions.masterUrl(itemId, audio, burnSub),
+        resumePosSec = positionSec,
+        isHls        = !direct,
+        subtitles    = TrackOptions.sideloaded(itemId, subtitles),
+    )
+
+    /**
+     * El aparato no pudo con el fichero en directo (dice que sabe y no, o el
+     * contenedor viene mal): sigue por HLS desde [positionMs]. Una vez por
+     * título; un corte de red no cuenta, eso lo arregla reintentar.
+     */
+    fun onVodPlayerError(errorCode: Int?, positionMs: Long) {
+        val state = _ui.value
+        val direct = state.mode == PlayerMode.Vod && online == null && state.startParams?.isHls == false
+        if (!direct || !LiveFailure.isUndecodable(errorCode)) return
+        Log.w(TAG, "direct play of ${state.itemId} failed ($errorCode), falling back to HLS")
+        undecodable = state.itemId
+        restartVod(positionMs / MS_PER_SECOND, audio = state.selectedAudio, burnSub = -1)
     }
 
     /** "Serie · T1 · E3" para episodios; nada para el resto (bajo el logo solo va el logo). */
@@ -847,160 +867,3 @@ class PlayerViewModel(
             }
     }
 }
-
-/** Qué reproducir (argumentos de la ruta del reproductor). */
-data class PlayerRequest(
-    val itemId:       String,
-    val resumePosSec: Long = 0L,
-    /** La navegación sabe que es un canal: se salta `/items` + `/info`. */
-    val live:         Boolean = false,
-    /** Item de un servidor amigo (federación); null = nuestro catálogo. */
-    val peerId:       String? = null,
-    /** Título online ([OnlineRepository.stage]); null = no es online. */
-    val onlineToken:  String? = null,
-)
-
-/** Dependencias del reproductor (DI manual desde [com.alex.hubplay.data.AppContainer]). */
-class PlayerDeps(
-    val api:             HubplayApi,
-    val liveTvRepo:      LiveTvRepository,
-    val sessions:        StreamSessions,
-    val peers:           PeersRepository,
-    val online:          OnlineRepository,
-    val hubTv:           HubTvRepository,
-    /** Scope de la app: el guardado final de progreso sobrevive al ViewModel. */
-    val backgroundScope: CoroutineScope,
-)
-
-enum class PlayerMode { Unknown, Vod, Live }
-
-@androidx.compose.runtime.Immutable
-data class PlayerUiState(
-    val itemId:          String,
-    val mode:            PlayerMode = PlayerMode.Unknown,
-    val title:           String? = null,
-    /** Bajo el título: "Serie · T1 · E3" en episodios, el año en películas. */
-    val subtitle:        String? = null,
-    /** Imágenes del item (rutas del backend, sin absolutizar). La pantalla de carga usa el backdrop. */
-    val backdropUrl:     String? = null,
-    val logoUrl:         String? = null,
-    val startParams:     PlayerStartParams? = null,
-    val error:           String? = null,
-    /** Pistas de audio del fichero (todas, aunque el HLS solo lleve una). */
-    val audioTracks:     List<AudioTrackOption> = emptyList(),
-    /** Ordinal elegido por el usuario; -1 = la pista por defecto del fichero. */
-    val selectedAudio:   Int = -1,
-    /** En direct play, ordinal de audio a aplicar en ExoPlayer (la pantalla lo hace). */
-    val directAudioOrdinal: Int? = null,
-    /** Subtítulos del fichero (texto y de imagen). */
-    val subtitleTracks:  List<SubtitleTrackOption> = emptyList(),
-    /** Ordinal del subtítulo elegido; -1 = desactivados (también al empezar). */
-    val selectedSubtitle: Int = -1,
-    /** Episode to auto-play when this one ends. Null = end of series / not an episode. */
-    val nextEpisode:     NextEpisodeInfo? = null,
-    /** Capítulos del fichero (menú Opciones). */
-    val chapters:        List<PlayerChapter> = emptyList(),
-    /** Intro / resumen / créditos con botón "Saltar". */
-    val skipSegments:    List<SkipSegment> = emptyList(),
-    /** Qué parte de la película tiene ExoPlayer (online, puede no ser toda). */
-    val timeline:        VodTimeline = VodTimeline(),
-    /** Fuentes online del título y la que suena (Opciones › Fuente). */
-    val sources:         List<String> = emptyList(),
-    val source:          Int = 0,
-    /** direct_play | direct_stream | transcode (Información de reproducción). */
-    val streamMethod:    String? = null,
-    /** Miniaturas para la barra al avanzar/retroceder; null = sin ellas. */
-    val trickplay:       TrickplayInfo? = null,
-    /** Aviso pasajero del reproductor online ("Probando otra fuente…"). */
-    val statusNote:      String? = null,
-    // ── Live-mode extras ─────────────────────────────────────────────────
-    /** Canal de HubPlay TV en curso; null = IPTV o VOD. */
-    val hubTv:           HubTvScreen? = null,
-    val liveChannel:     LiveChannel? = null,
-    /** Every channel in the library the current live channel belongs to. */
-    val libraryChannels: List<LiveChannel> = emptyList(),
-    /** Bulk EPG keyed by channelId — covers every channel in libraryChannels. */
-    val scheduleByChannel: Map<String, List<EpgProgram>> = emptyMap(),
-    /** User's favourite channel ids. Drives the chrome's star indicator. */
-    val favorites:       Set<String> = emptySet(),
-    /** Bumped by the 15s ticker so the chrome's progress bar advances. */
-    val nowEpoch:        Long = System.currentTimeMillis(),
-) {
-    /** True when the currently playing live channel is in the user's favourites. */
-    val isCurrentChannelFavorite: Boolean
-        get() = liveChannel?.id?.let { it in favorites } == true
-
-    /** El subtítulo elegido, si hay. */
-    private val selectedSubtitleTrack: SubtitleTrackOption?
-        get() = subtitleTracks.firstOrNull { it.ordinal == selectedSubtitle }
-
-    /** Ordinal del subtítulo quemado por el servidor en el stream actual; -1 = ninguno. */
-    val burnSubtitleOrdinal: Int
-        get() = selectedSubtitleTrack?.takeIf { it.burnIn }?.ordinal ?: -1
-
-    /**
-     * `Format.id` de la pista de texto que ExoPlayer debe activar; null =
-     * texto apagado (sin subtítulo, o uno quemado que ya va en el vídeo).
-     */
-    val activeSubtitleId: String?
-        get() = selectedSubtitleTrack?.takeIf { !it.burnIn }?.let { TrackOptions.sideloadId(it.streamIndex) }
-
-    /**
-     * 1-based position of the current channel in the library list,
-     * for the "channel number badge" in the chrome. Falls back to 0
-     * when the channel hasn't loaded yet.
-     */
-    val currentChannelPosition: Int
-        get() {
-            val id = liveChannel?.id ?: return 0
-            val idx = libraryChannels.indexOfFirst { it.id == id }
-            return if (idx >= 0) idx + 1 else 0
-        }
-
-    /** Program airing right now on the live channel, if any. */
-    fun nowProgram(): EpgProgram? = nowProgramFor(liveChannel?.id)
-
-    /** First program starting after the current one. */
-    fun nextProgram(): EpgProgram? = nextProgramFor(liveChannel?.id)
-
-    fun nowProgramFor(channelId: String?): EpgProgram? {
-        val id = channelId ?: return null
-        val now = Instant.ofEpochMilli(nowEpoch)
-        return scheduleByChannel[id]?.firstOrNull { it.isLiveAt(now) }
-    }
-
-    fun nextProgramFor(channelId: String?): EpgProgram? {
-        val id = channelId ?: return null
-        val now = Instant.ofEpochMilli(nowEpoch)
-        return scheduleByChannel[id]?.firstOrNull { it.startTime.isAfter(now) }
-    }
-
-    /**
-     * Helper for [com.alex.hubplay.ui.player.MiniEpgRail] — neighbour
-     * window centered on the current channel.
-     *
-     * @param radius how many channels to take to either side. 3 ⇒ up
-     *               to 7 cards total (3 + current + 3), clamped at the
-     *               ends of the list.
-     */
-    fun channelNeighbourhood(radius: Int = 3): List<LiveChannel> {
-        val list = libraryChannels
-        if (list.isEmpty()) return emptyList()
-        val current = liveChannel ?: return list.take(2 * radius + 1)
-        val idx = list.indexOfFirst { it.id == current.id }.takeIf { it >= 0 }
-            ?: return list.take(2 * radius + 1)
-        val from = (idx - radius).coerceAtLeast(0)
-        val to   = (idx + radius + 1).coerceAtMost(list.size)
-        return list.subList(from, to)
-    }
-}
-
-data class PlayerStartParams(
-    val streamUrl:    String,
-    val resumePosSec: Long,
-    val isHls:        Boolean,
-    /** Subtítulos de texto que ExoPlayer carga aparte (solo VOD). */
-    val subtitles:    List<SideloadedSubtitle> = emptyList(),
-    /** HubPlay TV: idioma del audio, sin subtítulos (no hay menú de pistas). */
-    val audioLanguage: String? = null,
-)

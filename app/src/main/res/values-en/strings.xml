@@ -148,6 +148,7 @@
     <string name="series_episodes_action">Episodes</string>
     <string name="series_season_format">Season %1$d</string>
     <string name="series_episode_label">Episode %1$s</string>
+    <string name="series_episode_watched">Watched</string>
     <string name="series_episode_duration_short">(%1$dm)</string>
 
     <!-- Live TV -->

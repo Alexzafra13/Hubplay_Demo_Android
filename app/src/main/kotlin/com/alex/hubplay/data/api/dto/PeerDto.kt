@@ -58,6 +58,10 @@ data class PeerItemDto(
     @Json(name = "duration_ticks") val durationTicks: Long  = 0L,
 )
 
+/** `GET /me/peers/{peer}/items/{item}`. */
+@JsonClass(generateAdapter = true)
+data class PeerItemResponse(val data: PeerItemDto? = null)
+
 /** `GET /me/peers/{peer}/libraries/{lib}/items` → `{data:{items,total,from_cache}}`. */
 @JsonClass(generateAdapter = true)
 data class PeerItemsPage(
@@ -104,7 +108,7 @@ data class PeerContinueResponse(val data: List<PeerContinueDto>? = null)
 /** `POST /me/peers/{peer}/stream/{item}/session`. */
 @JsonClass(generateAdapter = true)
 data class PeerStreamSessionDto(
-    /** direct_play | direct_stream | transcode (decidido por el amigo con nuestras capacidades). */
+    /** Lo decide el amigo con nuestras capacidades; ver [com.alex.hubplay.data.PlaybackMethod]. */
     val strategy: String? = null,
     /** Ruta de NUESTRO servidor al master HLS (las variantes son relativas). */
     @Json(name = "master_playlist_url") val masterPlaylistUrl: String? = null,

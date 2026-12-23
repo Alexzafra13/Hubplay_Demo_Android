@@ -217,7 +217,7 @@ class HomeViewModel(
             return
         }
         viewModelScope.launch {
-            val info = runCatching {
+            val result = runCatching {
                 // Only movies and series carry a trailer pair on the
                 // /items/{id} response — episodes and live channels never
                 // populate it. We pattern-match instead of using a nullable
@@ -231,14 +231,13 @@ class HomeViewModel(
                 if (key != null && site != null) {
                     TrailerInfo(itemId = item.id, key = key, site = site)
                 } else null
-            }.getOrElse { err ->
-                Log.w("HomeViewModel", "trailer fetch failed for ${item.id}: ${err.message}")
-                null
             }
-            if (info != null) {
-                trailerCache[item.id] = info
-            } else {
-                noTrailerItems.add(item.id)
+            val info = result.getOrNull()
+            when {
+                info != null     -> trailerCache[item.id] = info
+                result.isSuccess -> noTrailerItems.add(item.id)
+                // Un corte no dice que no tenga: se vuelve a pedir al enfocarla.
+                else             -> Log.w("HomeViewModel", "trailer fetch failed for ${item.id}", result.exceptionOrNull())
             }
             if (_focusedItem.value?.id == item.id) {
                 _trailerInfo.value = info
@@ -250,11 +249,13 @@ class HomeViewModel(
         refreshJob?.cancel()
         _ui.value = _ui.value.copy(isLoading = true, error = null)
         refreshJob = viewModelScope.launch {
+            var serverAnswers = true
             val data = supervisorScope {
                 val layoutDef = async {
                     runCatching { repository.fetchHomeLayout() }
                         .getOrElse {
                             Log.w("HomeViewModel", "home layout fetch failed: ${it.message}")
+                            serverAnswers = false
                             emptyList()
                         }
                 }
@@ -318,20 +319,23 @@ class HomeViewModel(
                     latestByRailId   = latestByRailId,
                 ).withExtras(extras.await().copy(recommended = recommendedItems))
             }
-            val hasContent = data.trending.isNotEmpty() || data.continueWatching.isNotEmpty()
-                || data.nextUp.isNotEmpty() || data.liveNow.isNotEmpty()
-                || data.latestByRailId.values.any { it.isNotEmpty() }
-                || data.rails.any { it.type in CLIENT_RAILS }
-            _ui.value = if (hasContent) {
-                HomeUiState(isLoading = false, data = data)
-            } else {
-                HomeUiState(
-                    isLoading = false,
-                    data = data,
-                    error = "No se pudo cargar el contenido. Comprueba tu conexión e inténtalo de nuevo.",
-                )
-            }
+            _ui.value = HomeUiState(
+                isLoading = false,
+                data      = data,
+                error     = if (data.hasContent()) null else nothingToShow(serverAnswers),
+            )
         }
+    }
+
+    private fun HomeData.hasContent(): Boolean = trending.isNotEmpty() || continueWatching.isNotEmpty()
+        || nextUp.isNotEmpty() || liveNow.isNotEmpty()
+        || latestByRailId.values.any { it.isNotEmpty() }
+        || rails.any { it.type in CLIENT_RAILS }
+
+    private fun nothingToShow(serverAnswers: Boolean): String = if (serverAnswers) {
+        "Tu servidor aún no tiene nada que ver. Añade una biblioteca desde la web de HubPlay."
+    } else {
+        "No se pudo cargar el contenido. Comprueba tu conexión e inténtalo de nuevo."
     }
 
     /**

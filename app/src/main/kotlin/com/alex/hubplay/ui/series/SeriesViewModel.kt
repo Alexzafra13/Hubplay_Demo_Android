@@ -1,11 +1,13 @@
 package com.alex.hubplay.ui.series
 
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.HomeRepository
+import com.alex.hubplay.ui.friendlyError
 import com.alex.hubplay.ui.metadata.ItemMetadataController
 import com.alex.hubplay.ui.metadata.MetadataToolsState
 import kotlinx.coroutines.async
@@ -13,17 +15,13 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 
 /**
- * Drives the Series screen. Owns:
- *   - The series metadata (`/items/{seriesId}`).
- *   - The seasons (`/items/{seriesId}/children`).
- *   - The episodes for the currently-selected season
- *     (`/items/{seasonId}/children`, lazy on first selection).
- *   - The resume target (Resume / Next-Up / Start / None) — derived from
- *     CW + Next-Up + first season episodes.
+ * Ficha de serie: datos (`/items/{id}`), temporadas y sus episodios
+ * (`/items/{id}/children`) y qué pone Reproducir ([SeriesResumeResolver]).
  */
 class SeriesViewModel(
     private val repository: HomeRepository,
@@ -58,105 +56,98 @@ class SeriesViewModel(
     private fun loadRelated() {
         viewModelScope.launch {
             runCatching { repository.fetchRecommendations(seriesId) }
-                .onSuccess { related -> _ui.value = _ui.value.copy(related = related) }
+                .onSuccess { related -> _ui.update { it.copy(related = related) } }
         }
     }
 
     fun load() {
-        _ui.value = _ui.value.copy(isLoading = true, error = null)
+        _ui.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
-            val data = supervisorScope {
-                val seriesDef   = async { runCatching { repository.fetchItemDetail(seriesId) }
-                                            .onFailure { Log.w(TAG, "fetchItemDetail($seriesId)", it) }
-                                            .getOrNull() }
-                val seasonsDef  = async { runCatching { repository.fetchChildren(seriesId) }
-                                            .onFailure { Log.w(TAG, "fetchChildren($seriesId)", it) }
-                                            .getOrElse { emptyList() } }
-                val cwDef       = async { runCatching { repository.fetchContinueWatching() }
-                                            .onFailure { Log.w(TAG, "fetchContinueWatching", it) }
-                                            .getOrElse { emptyList() } }
-                val nextUpDef   = async { runCatching { repository.fetchNextUp() }
-                                            .onFailure { Log.w(TAG, "fetchNextUp", it) }
-                                            .getOrElse { emptyList() } }
-
-                // /items/{seriesId} should return a Series; tolerate other
-                // variants (e.g. a deep link to a Movie id) by falling back
-                // to null instead of crashing.
-                val series  = seriesDef.await() as? Content.Series
-                val seasons = seasonsDef.await()
-                    .filterIsInstance<Content.Season>()
-                    .sortedBy { it.seasonNumber ?: Int.MAX_VALUE }
-                val cw      = cwDef.await()
-                val nextUp  = nextUpDef.await()
-
-                // Fetch episodes for the first season up-front so the
-                // resume resolver has a cold-start fallback ready, and
-                // the screen can paint episode rows immediately.
-                val firstSeasonId = seasons.firstOrNull()?.id
-                val firstEpisodes = firstSeasonId?.let { sid ->
-                    runCatching { repository.fetchChildren(sid) }
-                        .onFailure { Log.w(TAG, "fetchChildren($sid) season episodes", it) }
-                        .getOrElse { emptyList() }
-                        .filterIsInstance<Content.Episode>()
-                        .sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
-                } ?: emptyList()
-
-                val resume = SeriesResumeResolver.resolve(
-                    seriesId            = seriesId,
-                    continueWatching    = cw,
-                    nextUp              = nextUp,
-                    firstSeasonEpisodes = firstEpisodes,
-                )
-
-                SeriesData(
-                    series             = series,
-                    seasons            = seasons,
-                    episodesBySeasonId = if (firstSeasonId != null) mapOf(firstSeasonId to firstEpisodes) else emptyMap(),
-                    selectedSeasonId   = firstSeasonId,
-                    resume             = resume,
-                )
-            }
-            _ui.value = _ui.value.copy(isLoading = false, data = data, error = null)
+            fetch()
             loadRelated()
-
-            // Phase 3 — background pre-fetch of every OTHER season's
-            // episodes so the SeasonRow can show "Y episodios" next to
-            // each entry, not just the currently-selected one. Runs
-            // after the initial paint so the user sees the hero +
-            // selected season immediately; counts trickle in as the
-            // fetches resolve. Failures degrade gracefully (the row
-            // stays count-less).
-            prefetchRemainingSeasonEpisodes()
         }
     }
 
-    private fun prefetchRemainingSeasonEpisodes() {
-        viewModelScope.launch {
-            val current = _ui.value.data ?: return@launch
-            val pending = current.seasons.filter { !current.episodesBySeasonId.containsKey(it.id) }
-            if (pending.isEmpty()) return@launch
+    /**
+     * Al volver del reproductor: por dónde vas y qué has visto ha cambiado.
+     * Sin spinner; si falla se queda lo que había. La primera vez (aún sin
+     * datos) no hace nada: ya está cargando.
+     */
+    fun refresh() {
+        if (_ui.value.data == null) return
+        viewModelScope.launch { fetch() }
+    }
 
-            supervisorScope {
-                pending.map { season ->
-                    async {
-                        val episodes = runCatching { repository.fetchChildren(season.id) }
-                            .onFailure { Log.w(TAG, "prefetch fetchChildren(${season.id})", it) }
-                            .getOrElse { emptyList() }
-                            .filterIsInstance<Content.Episode>()
-                            .sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
-                        season.id to episodes
-                    }
-                }.awaitAll().forEach { (id, episodes) ->
-                    val data = _ui.value.data ?: return@forEach
-                    _ui.value = _ui.value.copy(
-                        data = data.copy(
-                            episodesBySeasonId = data.episodesBySeasonId + (id to episodes),
-                        ),
-                    )
-                }
+    /** Serie, temporadas y por dónde vas; se abre en la temporada que toca. */
+    private suspend fun fetch(): Unit = supervisorScope {
+        val seriesDef  = async { runCatching { repository.fetchItemDetail(seriesId) } }
+        val seasonsDef = async { runCatching { repository.fetchChildren(seriesId) } }
+        val cwDef      = async { optional("continueWatching") { repository.fetchContinueWatching() } }
+        val nextUpDef  = async { optional("nextUp") { repository.fetchNextUp() } }
+
+        val failure = seriesDef.await().exceptionOrNull() ?: seasonsDef.await().exceptionOrNull()
+        if (failure != null) {
+            Log.w(TAG, "load $seriesId", failure)
+            _ui.update {
+                it.copy(
+                    isLoading = false,
+                    error     = if (it.data == null) friendlyError(failure, "No se pudo cargar la serie") else null,
+                )
             }
+            return@supervisorScope
         }
+
+        val seasons = seasonsDef.await().getOrDefault(emptyList())
+            .filterIsInstance<Content.Season>()
+            .sortedBy { it.seasonNumber ?: Int.MAX_VALUE }
+        val current = SeriesResumeResolver.current(seriesId, cwDef.await(), nextUpDef.await())
+        val season = seasons.firstOrNull { it.seasonNumber != null && it.seasonNumber == current?.seasonNumber }
+            ?: firstRegularSeason(seasons)
+        val episodes = season?.let { episodesOf(it.id) }.orEmpty()
+        _ui.update { ui ->
+            ui.copy(
+                isLoading = false,
+                error     = null,
+                data      = SeriesData(
+                    series             = seriesDef.await().getOrNull() as? Content.Series,
+                    seasons            = seasons,
+                    episodesBySeasonId = ui.data?.episodesBySeasonId.orEmpty() + episodes,
+                    selectedSeasonId   = season?.id,
+                    resume             = current ?: SeriesResumeResolver.start(episodes.values.flatten()),
+                ),
+            )
+        }
+        fetchOtherSeasons(seasons.filter { it.id != season?.id })
     }
+
+    /**
+     * Los episodios del resto, con la ficha ya pintada: el selector de
+     * temporadas dice cuántos tiene cada una. Una que falle se queda sin
+     * número y se vuelve a pedir al abrirla.
+     */
+    private suspend fun fetchOtherSeasons(seasons: List<Content.Season>) = supervisorScope {
+        seasons.map { season -> async { episodesOf(season.id) } }.awaitAll().forEach(::addEpisodes)
+    }
+
+    /** Los episodios de una temporada, en orden y bajo su id; vacío si no se pudieron pedir. */
+    private suspend fun episodesOf(seasonId: String): Map<String, List<Content.Episode>> =
+        runCatching { repository.fetchChildren(seasonId) }
+            .onFailure { Log.w(TAG, "episodes of $seasonId", it) }
+            .map { children ->
+                val episodes = children.filterIsInstance<Content.Episode>()
+                mapOf(seasonId to episodes.sortedBy { it.episodeNumber ?: Int.MAX_VALUE })
+            }
+            .getOrDefault(emptyMap())
+
+    private fun addEpisodes(episodes: Map<String, List<Content.Episode>>) = _ui.update { ui ->
+        ui.copy(data = ui.data?.let { it.copy(episodesBySeasonId = it.episodesBySeasonId + episodes) })
+    }
+
+    /** Lo que mejora la ficha pero no hace falta para pintarla. */
+    private suspend fun <T> optional(label: String, block: suspend () -> List<T>): List<T> =
+        runCatching { block() }
+            .onFailure { Log.w(TAG, label, it) }
+            .getOrDefault(emptyList())
 
     /**
      * Toggle the favourite flag on the series itself. Episodes and
@@ -201,20 +192,13 @@ class SeriesViewModel(
 
         if (current.episodesBySeasonId.containsKey(seasonId)) return
 
-        viewModelScope.launch {
-            val episodes = runCatching { repository.fetchChildren(seasonId) }
-                .onFailure { Log.w(TAG, "fetchChildren($seasonId)", it) }
-                .getOrElse { emptyList() }
-                .filterIsInstance<Content.Episode>()
-                .sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
-            val updated = _ui.value.data ?: return@launch
-            _ui.value = _ui.value.copy(
-                data = updated.copy(
-                    episodesBySeasonId = updated.episodesBySeasonId + (seasonId to episodes),
-                ),
-            )
-        }
+        // Si falla se da por vacía: la pantalla lo dice en vez de esperar siempre.
+        viewModelScope.launch { addEpisodes(mapOf(seasonId to emptyList<Content.Episode>()) + episodesOf(seasonId)) }
     }
+
+    /** La temporada que se abre por defecto: la 1 (o la primera "normal"), no Especiales. */
+    private fun firstRegularSeason(seasons: List<Content.Season>): Content.Season? =
+        seasons.firstOrNull { (it.seasonNumber ?: 0) >= 1 } ?: seasons.firstOrNull()
 
     companion object {
         private const val TAG = "SeriesViewModel"
@@ -229,7 +213,7 @@ class SeriesViewModel(
     }
 }
 
-@androidx.compose.runtime.Immutable
+@Immutable
 data class SeriesUiState(
     val isLoading: Boolean       = false,
     val data:      SeriesData?   = null,
@@ -238,7 +222,7 @@ data class SeriesUiState(
     val related:   List<Content> = emptyList(),
 )
 
-@androidx.compose.runtime.Immutable
+@Immutable
 data class SeriesData(
     val series:             Content.Series?,
     val seasons:            List<Content.Season>,

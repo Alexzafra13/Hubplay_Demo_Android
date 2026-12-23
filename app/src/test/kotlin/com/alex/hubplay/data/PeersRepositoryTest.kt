@@ -87,20 +87,18 @@ class PeersRepositoryTest {
     }
 
     @Test
-    fun `find falls back to the library first page when the item is not cached`() = runTest {
-        val api = FakePeersApi(
-            peers = listOf(PeerDto(id = "p1", name = "Pedro", status = "paired")),
-            page  = listOf(PeerItemDto(id = "m1", type = "movie", title = "Dune")),
-        )
+    fun `find asks the friend for the item when it is not cached`() = runTest {
+        val api = FakePeersApi(peers = listOf(PeerDto(id = "p1", name = "Pedro", status = "paired"))).apply {
+            items = listOf(PeerItemDto(id = "m1", type = "movie", title = "Dune"))
+        }
         val repo = PeersRepository(api) { server }
 
         val found = repo.find("p1", "lib1", "m1")
 
         assertThat(found?.title).isEqualTo("Dune")
         assertThat(found?.peerName).isEqualTo("Pedro")
-        assertThat(repo.find("p1", "lib1", "missing")).isNull()
-        // Sin biblioteca no hay dónde buscar.
-        assertThat(repo.find("p1", null, "other")).isNull()
+        assertThat(found?.libraryId).isEqualTo("lib1")
+        assertThat(repo.find("p1", null, "missing")).isNull()
     }
 
     @Test
@@ -117,13 +115,13 @@ class PeersRepositoryTest {
     @Test
     fun `start stream returns the master on our server and null without url`() = runTest {
         val repo = PeersRepository(
-            FakePeersApi(stream = PeerStreamSessionDto("direct_stream", "/api/v1/me/peers/p1/stream/session/s1/master.m3u8", "s1")),
+            FakePeersApi(stream = PeerStreamSessionDto("DirectStream", "/api/v1/me/peers/p1/stream/session/s1/master.m3u8", "s1")),
         ) { server }
         val stream = repo.startStream("p1", "m1", "h264/mp4")
         assertThat(stream?.masterPath).isEqualTo("/api/v1/me/peers/p1/stream/session/s1/master.m3u8")
-        assertThat(stream?.method).isEqualTo("direct_stream")
+        assertThat(stream?.method).isEqualTo(PlaybackMethod.DirectStream)
 
-        val empty = PeersRepository(FakePeersApi(stream = PeerStreamSessionDto("transcode", null, null))) { server }
+        val empty = PeersRepository(FakePeersApi(stream = PeerStreamSessionDto("Transcode", null, null))) { server }
         assertThat(empty.startStream("p1", "m1", "")).isNull()
     }
 
@@ -136,7 +134,8 @@ class PeersRepositoryTest {
             )
         }
         val repo = PeersRepository(api) { server }
-        val stream = SharedStream("/api/v1/me/peers/p1/stream/session/s1/master.m3u8", "direct_stream", "s1")
+        val master = "/api/v1/me/peers/p1/stream/session/s1/master.m3u8"
+        val stream = SharedStream(master, PlaybackMethod.DirectStream, "s1")
 
         val tracks = TrackOptions.subtitles(repo.subtitles("p1", stream))
         val sideloaded = TrackOptions.sideloadedFrom(stream.subtitlesPath, tracks)

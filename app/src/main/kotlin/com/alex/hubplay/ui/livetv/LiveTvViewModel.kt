@@ -253,7 +253,7 @@ class LiveTvViewModel(
     }
 
     /**
-     * Sibling devices of the same user push a `channel.order.updated`
+     * Sibling devices of the same user push a `user.channel.order.updated`
      * event via /me/events when they edit ordering or visibility — we
      * refetch on receipt so this device's Live TV reflects the change
      * without waiting for a manual reload. The own-device path already

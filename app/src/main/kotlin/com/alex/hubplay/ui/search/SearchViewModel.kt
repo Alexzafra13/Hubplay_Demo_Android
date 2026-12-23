@@ -54,11 +54,13 @@ class SearchViewModel(
     }
 
     fun onQueryChange(text: String) {
+        val tooShort = text.trim().length < MIN_QUERY_LEN
+        if (tooShort) dropPending()
         _ui.update {
-            if (text.trim().length < MIN_QUERY_LEN) {
+            if (tooShort) {
                 it.copy(
                     query = text, results = emptyList(), sharedResults = emptyList(),
-                    isSearching = false, error = null, canLoadMore = false,
+                    isSearching = false, isLoadingMore = false, error = null, canLoadMore = false,
                 )
             } else {
                 it.copy(query = text, isSearching = true, error = null)
@@ -67,9 +69,15 @@ class SearchViewModel(
     }
 
     fun clear() {
+        dropPending()
+        _ui.value = SearchUiState()
+    }
+
+    /** Lo que siga en vuelo es de otra búsqueda: al llegar se descarta. */
+    private fun dropPending() {
+        requestSeq++
         currentOffset = 0
         hasMore = false
-        _ui.value = SearchUiState()
     }
 
     fun loadMore() {
@@ -77,21 +85,26 @@ class SearchViewModel(
         val query = _ui.value.query.trim()
         if (query.length < MIN_QUERY_LEN) return
 
+        val rid = requestSeq
         _ui.update { it.copy(isLoadingMore = true) }
         viewModelScope.launch {
             runCatching { repository.searchItems(query, limit = PAGE_SIZE, offset = currentOffset) }
                 .onSuccess { newItems ->
+                    if (rid != requestSeq) return@onSuccess
                     currentOffset += newItems.size
                     hasMore = newItems.size >= PAGE_SIZE
                     _ui.update {
                         it.copy(
-                            results = it.results + newItems,
+                            // La rejilla usa `id` como key: uno repetido entre
+                            // páginas cerraría la app.
+                            results = (it.results + newItems).distinctBy { item -> item.id },
                             isLoadingMore = false,
                             canLoadMore = hasMore,
                         )
                     }
                 }
                 .onFailure {
+                    if (rid != requestSeq) return@onFailure
                     Log.w(TAG, "loadMore search failed", it)
                     _ui.update { it.copy(isLoadingMore = false) }
                 }
@@ -99,9 +112,9 @@ class SearchViewModel(
     }
 
     private fun runSearch(text: String) {
-        val rid = ++requestSeq
-        currentOffset = 0
-        hasMore = false
+        dropPending()
+        val rid = requestSeq
+        _ui.update { it.copy(isLoadingMore = false) }
         searchPeers(text, rid)
         viewModelScope.launch {
             runCatching { repository.searchItems(text, limit = PAGE_SIZE) }

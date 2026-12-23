@@ -86,24 +86,19 @@ class HubplayPlayer(
         .setDataSourceFactory(httpFactory)
 
     /**
-     * Aggressive buffer config tuned for fast channel switching on
-     * live IPTV. Defaults:  minBuffer 50 s, bufferForPlayback 2.5 s,
-     * bufferForPlaybackAfterRebuffer 5 s — those are great for VOD
-     * over flaky mobile networks but they mean ~3-5 s of black screen
-     * every time the user D-pads UP / DOWN.
-     *
-     * Trade-off: on a poor network this triggers more rebuffers; on
-     * a TV box hard-wired or on solid Wi-Fi it makes zap feel close
-     * to satellite-receiver responsive.
+     * Arranca con medio segundo (los de fábrica, 2,5 s, eran negro al
+     * zapear) y luego llena hasta 30 s. Tope en memoria: 30 s de un 4K sin
+     * convertir no caben en una caja de TV.
      */
     private val loadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(
-            /* minBufferMs                  = */ 2_000,
-            /* maxBufferMs                  = */ 15_000,
+            /* minBufferMs                  = */ BUFFER_MS,
+            /* maxBufferMs                  = */ BUFFER_MS,
             /* bufferForPlaybackMs          = */ 500,
             /* bufferForPlaybackAfterRebufferMs = */ 1_500,
         )
-        .setPrioritizeTimeOverSizeThresholds(true)
+        .setTargetBufferBytes(BUFFER_BYTES)
+        .setPrioritizeTimeOverSizeThresholds(false)
         .build()
 
     val exoPlayer: ExoPlayer = ExoPlayer.Builder(context, LegacyTextRenderersFactory(context))
@@ -151,6 +146,8 @@ class HubplayPlayer(
     private companion object {
         const val TAG = "HubplayPlayer"
         const val SUBTITLE_READ_TIMEOUT_S = 180L
+        const val BUFFER_MS = 30_000
+        const val BUFFER_BYTES = 80 * 1024 * 1024
     }
 
     init {

@@ -20,10 +20,13 @@ import java.time.format.DateTimeParseException
  * the ViewModel will repoll bulk schedule on a timer).
  */
 class LiveTvRepository(
-    private val api:        HubplayApi,
-    private val tokenStore: TokenStore,
-    private val hubTv:      HubTvRepository,
+    private val api:       HubplayApi,
+    private val hubTv:     HubTvRepository,
+    /** URL del servidor emparejado (sin `/` final); lambda para los tests. */
+    private val serverUrl: suspend () -> String,
 ) {
+    constructor(api: HubplayApi, tokenStore: TokenStore, hubTv: HubTvRepository) :
+        this(api, hubTv, { tokenStore.snapshot().serverUrl?.trimEnd('/').orEmpty() })
 
     /** Los canales de HubPlay TV (van delante de los IPTV). */
     suspend fun fetchHubTvChannels(): List<LiveChannel> = hubTv.channels()
@@ -157,9 +160,6 @@ class LiveTvRepository(
         // Los de HubPlay TV no son canales de la base de datos.
         if (!isHubTv(channelId)) api.recordChannelWatch(channelId)
     }
-
-    private suspend fun serverUrl(): String =
-        tokenStore.snapshot().serverUrl?.trimEnd('/').orEmpty()
 
     // ─── DTO → domain mappers ────────────────────────────────────────────
 

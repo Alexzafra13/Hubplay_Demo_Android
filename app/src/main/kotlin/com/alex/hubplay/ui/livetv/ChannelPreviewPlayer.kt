@@ -11,12 +11,16 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withStarted
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -71,17 +75,16 @@ fun ChannelPreviewPlayer(
         onDispose { controller.release() }
     }
     val state by controller.state.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val returns = rememberReturns(controller, lifecycle)
 
-    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val active = enabled && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
-
-    LaunchedEffect(channel?.id, active) {
-        if (!active || channel == null) {
+    LaunchedEffect(channel?.id, enabled, returns) {
+        if (!enabled || channel == null) {
             controller.stop()
             return@LaunchedEffect
         }
         delay(DEBOUNCE_MS)
-        controller.play(channel)
+        lifecycle.withStarted { controller.play(channel) }
     }
 
     Box(modifier = modifier) {
@@ -108,6 +111,32 @@ fun ChannelPreviewPlayer(
             )
         }
     }
+}
+
+/**
+ * Para la vista previa cuando la pantalla deja de verse y cuenta las veces
+ * que vuelve, para arrancarla otra vez. Suelta el canal con margen: también
+ * pasa por aquí al abrir el reproductor, que hereda la sesión.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun rememberReturns(controller: PreviewController, lifecycle: Lifecycle): Int {
+    var returns by remember { mutableIntStateOf(0) }
+    DisposableEffect(controller, lifecycle) {
+        var hidden = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                hidden = true
+                controller.stop(StreamSessions.LEAVE_GRACE_MS)
+            } else if (event == Lifecycle.Event.ON_START && hidden) {
+                hidden = false
+                returns++
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return returns
 }
 
 // ─── Controller ──────────────────────────────────────────────────────────────
@@ -177,8 +206,8 @@ private class PreviewController(
         exoPlayer.prepare()
     }
 
-    fun stop() {
-        currentChannelId?.let { sessions?.leaveChannel(it, viewerId) }
+    fun stop(leaveDelayMs: Long = 0L) {
+        currentChannelId?.let { sessions?.leaveChannel(it, viewerId, leaveDelayMs) }
         currentChannelId = null
         exoPlayer.stop()
         exoPlayer.clearMediaItems()

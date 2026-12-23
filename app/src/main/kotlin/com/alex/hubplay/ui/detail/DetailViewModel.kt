@@ -67,6 +67,18 @@ class DetailViewModel(
         }
     }
 
+    /**
+     * Al volver del reproductor: la posición y el "visto" han cambiado. La
+     * primera vez (aún sin item) no hace nada: ya está cargando.
+     */
+    fun refresh() {
+        if (_ui.value.item == null) return
+        viewModelScope.launch {
+            runCatching { repository.fetchItemDetail(itemId) }
+                .onSuccess { item -> _ui.update { it.copy(item = item) } }
+        }
+    }
+
     /** Recarga silenciosa del item (sin spinner) tras cambiar sus metadatos. */
     private fun reloadItem() {
         viewModelScope.launch {

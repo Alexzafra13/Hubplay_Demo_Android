@@ -30,22 +30,17 @@
     <ID>FunctionStartOfBodySpacing:ProgressReporterTest.kt$ProgressReporterTest.FakeApi$override suspend fun listFavoriteChannelIds(): FavoriteIdsResponse</ID>
     <ID>FunctionStartOfBodySpacing:ProgressReporterTest.kt$ProgressReporterTest.FakeApi$override suspend fun listProfiles(): ProfilesResponse</ID>
     <ID>ImportOrdering:ChannelOrderScreen.kt$import androidx.compose.foundation.background import androidx.compose.foundation.border import androidx.compose.foundation.clickable import androidx.compose.foundation.focusable import androidx.compose.foundation.interaction.MutableInteractionSource import androidx.compose.foundation.layout.Arrangement import androidx.compose.foundation.layout.Box import androidx.compose.foundation.layout.Column import androidx.compose.foundation.layout.PaddingValues import androidx.compose.foundation.layout.Row import androidx.compose.foundation.layout.Spacer import androidx.compose.foundation.layout.fillMaxSize import androidx.compose.foundation.layout.fillMaxWidth import androidx.compose.foundation.layout.height import androidx.compose.foundation.layout.padding import androidx.compose.foundation.layout.size import androidx.compose.foundation.layout.width import androidx.compose.foundation.horizontalScroll import androidx.compose.foundation.lazy.LazyColumn import androidx.compose.foundation.lazy.itemsIndexed import androidx.compose.foundation.rememberScrollState import androidx.compose.foundation.shape.RoundedCornerShape import androidx.compose.material.icons.Icons import androidx.compose.material.icons.automirrored.filled.ArrowBack import androidx.compose.material.icons.filled.ArrowDownward import androidx.compose.material.icons.filled.ArrowUpward import androidx.compose.material.icons.outlined.Refresh import androidx.compose.material.icons.outlined.Visibility import androidx.compose.material.icons.outlined.VisibilityOff import androidx.compose.material3.CircularProgressIndicator import androidx.compose.material3.Icon import androidx.compose.material3.IconButton import androidx.compose.material3.MaterialTheme import androidx.compose.material3.Surface import androidx.compose.material3.Text import androidx.compose.material3.TextButton import androidx.compose.runtime.Composable import androidx.compose.runtime.collectAsState import androidx.compose.runtime.getValue import androidx.compose.runtime.mutableStateOf import androidx.compose.runtime.remember import androidx.compose.runtime.setValue import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.draw.clip import androidx.compose.ui.focus.onFocusChanged import androidx.compose.ui.graphics.Color import androidx.compose.ui.input.key.Key import androidx.compose.ui.input.key.KeyEventType import androidx.compose.ui.input.key.key import androidx.compose.ui.input.key.onPreviewKeyEvent import androidx.compose.ui.input.key.type import androidx.compose.ui.input.key.utf16CodePoint import androidx.compose.ui.res.stringResource import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.text.style.TextAlign import androidx.compose.ui.text.style.TextOverflow import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import com.alex.hubplay.R import com.alex.hubplay.data.LiveChannel import com.alex.hubplay.ui.theme.Accent import com.alex.hubplay.ui.theme.BgBase import com.alex.hubplay.ui.theme.OnAccent import com.alex.hubplay.ui.theme.TextPrimary import com.alex.hubplay.ui.theme.TextSecondary</ID>
-    <ID>ImportOrdering:ChannelPreviewPlayer.kt$import androidx.compose.animation.AnimatedVisibility import androidx.compose.animation.fadeIn import androidx.compose.animation.fadeOut import androidx.compose.animation.core.tween import androidx.compose.foundation.layout.Box import androidx.compose.foundation.layout.fillMaxSize import androidx.compose.runtime.Composable import androidx.compose.runtime.DisposableEffect import androidx.compose.runtime.LaunchedEffect import androidx.compose.runtime.collectAsState import androidx.compose.runtime.getValue import androidx.compose.runtime.mutableStateOf import androidx.compose.runtime.remember import androidx.compose.runtime.setValue import androidx.compose.ui.Modifier import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.viewinterop.AndroidView import androidx.media3.common.MediaItem import androidx.media3.common.PlaybackException import androidx.media3.common.Player import androidx.media3.common.util.UnstableApi import androidx.media3.datasource.okhttp.OkHttpDataSource import androidx.media3.exoplayer.ExoPlayer import androidx.media3.exoplayer.hls.HlsMediaSource import androidx.media3.ui.AspectRatioFrameLayout import androidx.media3.ui.PlayerView import com.alex.hubplay.data.AuthState import com.alex.hubplay.data.LiveChannel import kotlinx.coroutines.delay import kotlinx.coroutines.flow.MutableStateFlow import kotlinx.coroutines.flow.asStateFlow import okhttp3.OkHttpClient</ID>
     <ID>ImportOrdering:DeviceCodeRepository.kt$import com.alex.hubplay.data.api.AuthApi import com.alex.hubplay.data.api.dto.DeviceStartRequest import com.alex.hubplay.data.api.dto.DevicePollRequest import kotlinx.coroutines.delay import kotlinx.coroutines.flow.Flow import kotlinx.coroutines.flow.flow</ID>
     <ID>ImportOrdering:MeEventsStream.kt$import android.util.Log import com.squareup.moshi.JsonAdapter import com.squareup.moshi.JsonClass import com.squareup.moshi.Moshi import kotlinx.coroutines.channels.awaitClose import kotlinx.coroutines.delay import kotlinx.coroutines.flow.Flow import kotlinx.coroutines.flow.callbackFlow import kotlinx.coroutines.flow.flow import kotlinx.coroutines.flow.flowOn import kotlinx.coroutines.Dispatchers import okhttp3.OkHttpClient import okhttp3.Request import okhttp3.Response import okhttp3.sse.EventSource import okhttp3.sse.EventSourceListener import okhttp3.sse.EventSources</ID>
     <ID>ImportOrdering:TokenStore.kt$import android.content.Context import androidx.datastore.preferences.core.edit import androidx.datastore.preferences.core.stringPreferencesKey import androidx.datastore.preferences.preferencesDataStore import kotlinx.coroutines.CoroutineScope import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.flow.Flow import kotlinx.coroutines.flow.MutableStateFlow import kotlinx.coroutines.flow.StateFlow import kotlinx.coroutines.flow.asStateFlow import kotlinx.coroutines.flow.first import kotlinx.coroutines.flow.launchIn import kotlinx.coroutines.flow.map import kotlinx.coroutines.flow.onEach import kotlinx.coroutines.flow.update import kotlinx.coroutines.launch import kotlinx.coroutines.runBlocking import kotlinx.coroutines.SupervisorJob</ID>
-    <ID>ImportOrdering:TrackSelectionSheet.kt$import androidx.compose.foundation.clickable import androidx.compose.foundation.layout.Arrangement import androidx.compose.foundation.layout.Column import androidx.compose.foundation.layout.Spacer import androidx.compose.foundation.layout.fillMaxWidth import androidx.compose.foundation.layout.height import androidx.compose.foundation.layout.padding import androidx.compose.material.icons.Icons import androidx.compose.material.icons.outlined.Check import androidx.compose.material3.ExperimentalMaterial3Api import androidx.compose.material3.Icon import androidx.compose.material3.ListItem import androidx.compose.material3.ListItemDefaults import androidx.compose.material3.MaterialTheme import androidx.compose.material3.ModalBottomSheet import androidx.compose.material3.Text import androidx.compose.material3.rememberModalBottomSheetState import androidx.compose.runtime.Composable import androidx.compose.runtime.getValue import androidx.compose.runtime.remember import androidx.compose.runtime.setValue import androidx.compose.runtime.mutableStateOf import androidx.compose.ui.Modifier import androidx.compose.ui.res.stringResource import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.unit.dp import androidx.media3.common.C import androidx.media3.common.TrackSelectionOverride import androidx.media3.common.util.UnstableApi import androidx.media3.exoplayer.ExoPlayer import com.alex.hubplay.R</ID>
     <ID>LongMethod:CertTrustDialog.kt$@Composable fun CertTrustDialog( challenge: CertChallenge, onTrust: (CertChallenge) -&gt; Unit, onCancel: () -&gt; Unit, )</ID>
     <ID>LongMethod:ChannelOrderScreen.kt$@Composable private fun ChannelOrderRow( channel: LiveChannel, position: Int, isFirst: Boolean, isLast: Boolean, isHidden: Boolean, /** Active digits-buffer for this row, or null if no pending move targets us. */ pendingDigits: String?, onMoveUp: () -&gt; Unit, onMoveDown: () -&gt; Unit, onToggleHidden: () -&gt; Unit, onAppendDigit: (Char) -&gt; Unit, onPopDigit: () -&gt; Unit, onCommitMove: () -&gt; Unit, onCancelMove: () -&gt; Unit, )</ID>
     <ID>LongMethod:HeroInfo.kt$@Composable fun HeroInfo( item: Content?, onPlay: (Content?) -&gt; Unit, onDetails: (Content?) -&gt; Unit, showControls: Boolean, /** Si false, HeroInfo NO pelea por el foco inicial — útil cuando hay * un foco previo guardado en otro sitio (p.ej. un rail tras back-nav) * que debe ganar la carrera. */ requestInitialFocus: Boolean = true, /** Total de slots del carousel (5 trending). 0 = no mostrar dots. */ carouselSize: Int = 0, /** Índice del slot que rinde actualmente. Solo se muestran dots si * el carousel realmente está activo (focusedItem null upstream). * Driven por HomeViewModel.heroSlideIndex. */ carouselIndex: Int = 0, /** Callback al pulsar ←/→ con foco en el botón Play. ±1 normalmente. */ onShiftSlide: (Int) -&gt; Unit = {}, /** True cuando cualquier botón del hero (Play o Detalles) tiene foco * — usado por HomeScreen para decidir si el hero ocupa toda la * pantalla (true) o se reduce dejando ver los rails (false). */ onHeroFocusedChange: (Boolean) -&gt; Unit = {}, /** FocusRequester del botón Play, hoisted al caller (HomeScreen) * para que el primer rail pueda apuntarlo en `focusProperties.up` * y la navegación ↑ desde un card vuelva al hero. Si es null * HeroInfo crea uno interno y la navegación ↑ depende del focus * engine por defecto. */ playFocusRequester: FocusRequester? = null, modifier: Modifier = Modifier, )</ID>
-    <ID>LongMethod:HomeRepository.kt$HomeRepositoryImpl$override suspend fun fetchItemDetail(itemId: String): Content</ID>
-    <ID>LongMethod:HomeRepository.kt$HomeRepositoryImpl$private fun ItemSummaryDto.toContent(server: String): Content</ID>
     <ID>LongMethod:HomeScreen.kt$@OptIn(ExperimentalComposeUiApi::class) @Composable fun HomeScreen( viewModel: HomeViewModel, actions: HomeActions, profileName: String? = null, authState: AuthState? = null, okHttpClient: okhttp3.OkHttpClient? = null, idleController: IdleController? = null, )</ID>
     <ID>LongMethod:HubplayNavGraph.kt$@Composable fun HubplayNavGraph( navController: NavHostController, startRoute: Route, container: AppContainer, )</ID>
     <ID>LongMethod:LivePlayerChrome.kt$@Composable private fun InfoColumn( channel: LiveChannel?, title: String?, nowProgram: EpgProgram?, nextProgram: EpgProgram?, nowInstant: Instant, showInlinePosition: Boolean, channelPosition: Int, totalChannels: Int, modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:MiniEpgRail.kt$@Composable private fun MiniEpgCard( channel: LiveChannel, nowProgram: EpgProgram?, nowInstant: Instant, isCurrent: Boolean, onClick: () -&gt; Unit, listState: LazyListState, indexInRail: Int, focusRequester: FocusRequester?, )</ID>
     <ID>LongMethod:PlayerScreen.kt$@OptIn(UnstableApi::class) @Composable fun PlayerScreen( viewModel: PlayerViewModel, authState: AuthState, okHttpClient: OkHttpClient, idleController: com.alex.hubplay.data.IdleController, onBack: () -&gt; Unit, )</ID>
-    <ID>LongMethod:SeriesScreen.kt$@Composable private fun EpisodeRow( episode: Content.Episode, onClick: () -&gt; Unit, )</ID>
     <ID>LongMethod:SettingsScreen.kt$@Composable fun SettingsScreen( viewModel: SettingsViewModel, actions: SettingsActions, )</ID>
     <ID>LongMethod:TrailerHostOverlay.kt$@Composable fun TrailerHostOverlay(modifier: Modifier = Modifier)</ID>
     <ID>LongMethod:TrailerHostOverlay.kt$private fun buildIframeHtml(videoKey: String, startAtSec: Long): String</ID>
@@ -60,18 +55,14 @@
     <ID>LongParameterList:LivePlayerChrome.kt$( channel: LiveChannel?, title: String?, nowProgram: EpgProgram?, nextProgram: EpgProgram?, nowInstant: Instant, showInlinePosition: Boolean, channelPosition: Int, totalChannels: Int, modifier: Modifier = Modifier, )</ID>
     <ID>LongParameterList:LivePlayerChrome.kt$( visible: Boolean, channel: LiveChannel?, title: String?, nowProgram: EpgProgram?, nextProgram: EpgProgram?, nowInstant: Instant, channelPosition: Int, totalChannels: Int, isFavorite: Boolean, modifier: Modifier = Modifier, )</ID>
     <ID>LongParameterList:MiniEpgRail.kt$( channel: LiveChannel, nowProgram: EpgProgram?, nowInstant: Instant, isCurrent: Boolean, onClick: () -&gt; Unit, listState: LazyListState, indexInRail: Int, focusRequester: FocusRequester?, )</ID>
-    <ID>MagicNumber:AuthInterceptor.kt$AuthInterceptor$401</ID>
     <ID>MagicNumber:ChannelPreviewPlayer.kt$160</ID>
     <ID>MagicNumber:ChannelPreviewPlayer.kt$220</ID>
     <ID>MagicNumber:CollectionDetailScreen.kt$0.55f</ID>
     <ID>MagicNumber:CollectionDetailScreen.kt$0.5f</ID>
-    <ID>MagicNumber:DetailScreen.kt$60</ID>
     <ID>MagicNumber:DeviceCodeRepository.kt$DeviceCodeRepository$1000L</ID>
     <ID>MagicNumber:HeroComponents.kt$180</ID>
     <ID>MagicNumber:HeroInfo.kt$180</ID>
     <ID>MagicNumber:HeroInfo.kt$60</ID>
-    <ID>MagicNumber:HomeRepository.kt$HomeRepositoryImpl$100f</ID>
-    <ID>MagicNumber:HomeRepository.kt$HomeRepositoryImpl$10_000_000L</ID>
     <ID>MagicNumber:HomeScreen.kt$0.20f</ID>
     <ID>MagicNumber:HomeScreen.kt$0.50f</ID>
     <ID>MagicNumber:HomeScreen.kt$0.55f</ID>
@@ -143,12 +134,6 @@
     <ID>MagicNumber:ScreensaverOverlay.kt$24f</ID>
     <ID>MagicNumber:ScreensaverOverlay.kt$60</ID>
     <ID>MagicNumber:SearchScreen.kt$8</ID>
-    <ID>MagicNumber:SeriesScreen.kt$0.18f</ID>
-    <ID>MagicNumber:SeriesScreen.kt$10f</ID>
-    <ID>MagicNumber:SeriesScreen.kt$16f</ID>
-    <ID>MagicNumber:SeriesScreen.kt$180</ID>
-    <ID>MagicNumber:SeriesScreen.kt$60</ID>
-    <ID>MagicNumber:SeriesScreen.kt$9f</ID>
     <ID>MagicNumber:TrackSelectionSheet.kt$6</ID>
     <ID>MagicNumber:TrackSelectionSheet.kt$8</ID>
     <ID>MagicNumber:TrailerHostOverlay.kt$100</ID>
@@ -161,11 +146,9 @@
     <ID>MatchingDeclarationName:MediaCard.kt$CardStyle</ID>
     <ID>MatchingDeclarationName:Routes.kt$Route</ID>
     <ID>MaxLineLength:HomeRepository.kt$HomeRepository$suspend fun fetchCatalogue(type: String, limit: Int = 60, offset: Int = 0, sortBy: String = "added_at", sortOrder: String = "desc"): List&lt;Content&gt;</ID>
-    <ID>MaxLineLength:SeriesScreen.kt$text = episode.title.ifBlank { stringResource(R.string.series_episode_label, episode.episodeNumber?.toString() ?: "") }</ID>
     <ID>MaxLineLength:SettingsScreen.kt$InfoRow(label = stringResource(R.string.settings_label_package), value = stringResource(R.string.settings_package_value))</ID>
     <ID>MaxLineLength:SettingsScreen.kt$InfoRow(label = stringResource(R.string.settings_label_url), value = ui.serverUrl ?: stringResource(R.string.settings_value_unknown))</ID>
     <ID>MaximumLineLength:HomeRepository.kt$HomeRepository$ </ID>
-    <ID>MaximumLineLength:SeriesScreen.kt$ </ID>
     <ID>MaximumLineLength:SettingsScreen.kt$ </ID>
     <ID>MultiLineIfElse:CertTrustDialog.kt$Icons.Default.KeyboardArrowDown</ID>
     <ID>MultiLineIfElse:CertTrustDialog.kt$Icons.Default.KeyboardArrowUp</ID>
@@ -181,15 +164,7 @@
     <ID>MultiLineIfElse:ChannelOrderViewModel.kt$ChannelOrderViewModel$channels.toMutableList().apply { add(index - 1, removeAt(index)) }</ID>
     <ID>MultiLineIfElse:HeroComponents.kt$Modifier</ID>
     <ID>MultiLineIfElse:HeroComponents.kt$Modifier.border(2.dp, Accent, RoundedCornerShape(8.dp))</ID>
-    <ID>MultiLineIfElse:HomeRepository.kt$HomeRepositoryImpl$"S$s · E$e · ${title.orEmpty()}".trimEnd(' ', '·')</ID>
-    <ID>MultiLineIfElse:HomeRepository.kt$HomeRepositoryImpl$(resumeSec.toFloat() / totalSec).coerceIn(0f, 1f)</ID>
-    <ID>MultiLineIfElse:HomeRepository.kt$HomeRepositoryImpl$0f</ID>
-    <ID>MultiLineIfElse:HomeRepository.kt$HomeRepositoryImpl$title</ID>
     <ID>MultiLineIfElse:HomeViewModel.kt$HomeViewModel$null</ID>
-    <ID>MultiLineIfElse:HubplayApp.kt$Tab.entries.toSet()</ID>
-    <ID>MultiLineIfElse:HubplayApp.kt$Tab.entries.toSet() - Tab.Collections</ID>
-    <ID>MultiLineIfElse:HubplayNavGraph.kt$Route.Detail.route(itemId)</ID>
-    <ID>MultiLineIfElse:HubplayNavGraph.kt$Route.Series.route(itemId)</ID>
     <ID>MultiLineIfElse:LiveChannelCard.kt$Modifier</ID>
     <ID>MultiLineIfElse:LiveChannelCard.kt$Modifier.border(3.dp, Color.White, shape)</ID>
     <ID>MultiLineIfElse:LiveTvViewModel.kt$LiveTvViewModel$it.favorites + channelId</ID>
@@ -198,11 +173,8 @@
     <ID>MultiLineIfElse:LiveTvViewModel.kt$LiveTvViewModel$repository.removeFavorite(channelId)</ID>
     <ID>MultiLineIfElse:LoginViewModel.kt$LoginViewModel$state</ID>
     <ID>MultiLineIfElse:LoginViewModel.kt$LoginViewModel$state.copy(lanDiscovery = state.lanDiscovery + entry)</ID>
-    <ID>MultiLineIfElse:MediaCard.kt$Modifier</ID>
     <ID>MultiLineIfElse:PlayerScreen.kt$ChromeState.Hidden</ID>
     <ID>MultiLineIfElse:PlayerScreen.kt$ChromeState.Visible</ID>
-    <ID>MultiLineIfElse:PlayerViewModel.kt$PlayerViewModel$"/api/v1/stream/$targetItemId/direct"</ID>
-    <ID>MultiLineIfElse:PlayerViewModel.kt$PlayerViewModel$"/api/v1/stream/$targetItemId/master.m3u8"</ID>
     <ID>MultiLineIfElse:PlayerViewModel.kt$PlayerViewModel$emptyMap()</ID>
     <ID>MultiLineIfElse:PlayerViewModel.kt$PlayerViewModel$it.favorites + channelId</ID>
     <ID>MultiLineIfElse:PlayerViewModel.kt$PlayerViewModel$it.favorites - channelId</ID>
@@ -210,9 +182,6 @@
     <ID>MultiLineIfElse:PlayerViewModel.kt$PlayerViewModel$liveTvRepo.removeFavorite(channelId)</ID>
     <ID>MultiLineIfElse:ProfileRepository.kt$ProfileRepository$ProfileListResult.Failed(e.message())</ID>
     <ID>MultiLineIfElse:ProfileRepository.kt$ProfileRepository$ProfileListResult.Unauthorized</ID>
-    <ID>MultiLineIfElse:SeriesScreen.kt$Modifier</ID>
-    <ID>MultiLineIfElse:SeriesScreen.kt$Modifier.border(2.dp, Accent, RoundedCornerShape(10.dp))</ID>
-    <ID>MultiLineIfElse:SeriesScreen.kt$Modifier.border(2.dp, Accent, RoundedCornerShape(8.dp))</ID>
     <ID>NoConsecutiveBlankLines:CertTrustDialog.kt$ </ID>
     <ID>NoConsecutiveBlankLines:ChannelOrderScreen.kt$ </ID>
     <ID>NoConsecutiveBlankLines:CollectionDetailScreen.kt$ </ID>
@@ -220,8 +189,6 @@
     <ID>NoConsecutiveBlankLines:QrCode.kt$ </ID>
     <ID>NoConsecutiveBlankLines:SeriesScreen.kt$ </ID>
     <ID>NoConsecutiveBlankLines:WhoIsWatchingScreen.kt$ </ID>
-    <ID>NoEmptyFirstLineInMethodBlock:HomeScreen.kt$ </ID>
-    <ID>ReturnCount:AuthInterceptor.kt$AuthInterceptor$override fun intercept(chain: Interceptor.Chain): Response</ID>
     <ID>ReturnCount:ChannelOrderViewModel.kt$ChannelOrderViewModel$private fun commitPendingMoveInternal()</ID>
     <ID>ReturnCount:MeEventsStream.kt$MeEventsStream$private fun parse(eventType: String?, rawJson: String): MeEvent?</ID>
     <ID>ReturnCount:PinnedCertTrustManager.kt$PinnedCertTrustManager$private fun classify(failure: CertificateException, leaf: X509Certificate): CertFailureReason</ID>
@@ -252,16 +219,12 @@
     <ID>TooGenericExceptionThrown:HomeViewModelTest.kt$HomeViewModelTest.FakeHomeRepository$throw RuntimeException("not found")</ID>
     <ID>TooGenericExceptionThrown:HomeViewModelTest.kt$HomeViewModelTest.FakeHomeRepository$throw RuntimeException("unused")</ID>
     <ID>TooGenericExceptionThrown:ProfileRepositoryTest.kt$ProfileRepositoryTest.FakeApi$throw RuntimeException("network")</ID>
-    <ID>UnusedParameter:HomeScreen.kt$onLogOut: () -&gt; Unit</ID>
     <ID>UnusedParameter:HomeScreen.kt$profileName: String? = null</ID>
     <ID>UnusedParameter:LivePlayerChrome.kt$now: Instant</ID>
-    <ID>UnusedParameter:PlayerScreen.kt$onBack: () -&gt; Unit</ID>
     <ID>UnusedPrivateMember:LivePlayerChrome.kt$private fun initialsFromName(name: String): String</ID>
     <ID>Wrapping:CertPinStore.kt$CertPinStore$(</ID>
     <ID>Wrapping:CertPinStore.kt$CertPinStore$(host, Pin( host = host, fingerprint = o.getString("fingerprint"), derBase64 = o.getString("der_base64"), subject = o.optString("subject"), issuer = o.optString("issuer"), notBefore = o.optLong("not_before"), notAfter = o.optLong("not_after"), addedAt = o.optLong("added_at"), ))</ID>
     <ID>Wrapping:ChannelOrderScreen.kt$;</ID>
-    <ID>Wrapping:HomeRepository.kt$HomeRepositoryImpl$;</ID>
-    <ID>Wrapping:HomeScreen.kt$it?.let { item -&gt; val resumeSec = (item as? Content.Resumable)?.resumePosSec ?: 0L onPlayItem(item.id, resumeSec) }</ID>
     <ID>Wrapping:HomeViewModelTest.kt$HomeViewModelTest$(</ID>
     <ID>Wrapping:HubplayNavGraph.kt$;</ID>
     <ID>Wrapping:LanDiscovery.kt$LanDiscovery.&lt;no name provided&gt;$(</ID>
@@ -269,11 +232,5 @@
     <ID>Wrapping:PinnedCertTrustManager.kt$PinnedCertTrustManager$-&gt;</ID>
     <ID>Wrapping:ProfileRepositoryTest.kt$ProfileRepositoryTest$(</ID>
     <ID>Wrapping:ScreensaverImageSource.kt$ScreensaverImageSource$;</ID>
-    <ID>Wrapping:SeriesResumeResolver.kt$SeriesResumeResolver$;</ID>
-    <ID>Wrapping:SeriesScreen.kt$stringResource(R.string.series_episode_label, episode.episodeNumber?.toString() ?: "")</ID>
-    <ID>Wrapping:SeriesViewModel.kt$SeriesViewModel$runCatching { repository.fetchChildren(seriesId) } .onFailure { Log.w(TAG, "fetchChildren($seriesId)", it) } .getOrElse { emptyList() }</ID>
-    <ID>Wrapping:SeriesViewModel.kt$SeriesViewModel$runCatching { repository.fetchContinueWatching() } .onFailure { Log.w(TAG, "fetchContinueWatching", it) } .getOrElse { emptyList() }</ID>
-    <ID>Wrapping:SeriesViewModel.kt$SeriesViewModel$runCatching { repository.fetchItemDetail(seriesId) } .onFailure { Log.w(TAG, "fetchItemDetail($seriesId)", it) } .getOrNull()</ID>
-    <ID>Wrapping:SeriesViewModel.kt$SeriesViewModel$runCatching { repository.fetchNextUp() } .onFailure { Log.w(TAG, "fetchNextUp", it) } .getOrElse { emptyList() }</ID>
   </CurrentIssues>
 </SmellBaseline>
