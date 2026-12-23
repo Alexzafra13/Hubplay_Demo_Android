@@ -70,9 +70,9 @@ Canales hechos con la biblioteca del servidor (backend: `internal/hubtv`,
 `docs/ARCHITECTURE.md`). En main desde el 2026-12-22; necesita el backend de
 `main` del 2026-12-22 (sin él no salen, y ya).
 
-**Tras la primera prueba en la tele (2026-12-23)**, en la rama
-`claude/intelligent-lovelace-z802hn`, **sin probar**; va con el servidor de la
-rama del mismo nombre:
+**Tras la primera prueba en la tele (2026-12-23)**, en `main`, **sin
+probar**, con el servidor de `main` del mismo día (lo marcado "en la rama"
+está en `claude/intelligent-lovelace-z802hn` de los dos repos):
 - "A continuación" sale la última media hora (`NEXT_MS`; eran 3 min).
 - `HubTvCut.kt`: al llegar al final de la franja (en una película, 10 s
   después de empezar los créditos; lo calcula el servidor) funde imagen y
@@ -84,6 +84,8 @@ rama del mismo nombre:
   saca lo que viene, estrenos de TMDb y, al final, el tráiler de la película
   que empieza (se le guardan 2:30). Con una pausa corta, solo ese. La
   duración la elige el admin en cada canal y la da el servidor.
+- **Conversión compartida** (en la rama, sin probar): los canales piden el
+  vídeo con `shared=1` y quienes ven el mismo usan una sola conversión.
 - **Probar**: el corte en los créditos (desde el día siguiente a actualizar el
   servidor), que el aviso no moleste media hora fijo, y un tráiler entero
   hasta la tarjeta y la película, sin gris.
@@ -107,14 +109,13 @@ rama del mismo nombre:
   continuación" arriba a la derecha (película, última media hora, sin mandos).
   `HubTvGap.kt` + `HubTvGapPlan.kt`: lo que viene, las de más tarde y el
   cartel de la noche.
-- **Paso 3, hecho**: tráileres en los huecos. `HubTvGapPlan.item` da el
-  orden (igual que `nextGapTurn` en la web): promos y estrenos de cine
-  (`/premieres`, si el canal los lleva) alternados, cada uno con su
-  tráiler una vez, si quedan ≥ 90 s y cabe entero. Se usa el `TrailerHost` de la
+- **Paso 3, hecho**: tráileres en los huecos. `HubTvGapPlan.next` da
+  el orden (igual que `nextGapTurn` en la web); cada tráiler sale una vez,
+  si quedan ≥ 90 s y cabe entero. Se usa el `TrailerHost` de la
   app, que pinta **debajo** de las pantallas: en un hueco el reproductor
   va sin fondo y con la vista del vídeo escondida (su superficie lo
   taparía). Si en 8 s no arranca, la tarjeta o lo siguiente.
-- **Cortes** (en la rama, sin probar en la TV): `HubTvPlayback` se
+- **Cortes** (en `main`, sin probar en la TV): `HubTvPlayback` se
   reconecta solo (3 a 30 s); un programa que falla 3 veces seguidas pasa a
   hueco y se reintenta a los 5 min. Con la app detrás (`StopWhileHidden`)
   se para todo: un canal, al volver, sigue por donde vaya (también IPTV);

@@ -259,7 +259,11 @@ class HubTvPlayback(
         val info = sources.api.getStreamInfo(itemId, capabilities(), audio.takeIf { it >= 0 }).data
         val direct = itemId !in noDirect && PlaybackMethod.from(info?.method) == PlaybackMethod.DirectPlay
         return PlayerStartParams(
-            streamUrl     = if (direct) TrackOptions.directUrl(itemId) else TrackOptions.masterUrl(itemId, audio, burnSub = -1),
+            streamUrl     = if (direct) {
+                TrackOptions.directUrl(itemId)
+            } else {
+                TrackOptions.masterUrl(itemId, audio, burnSub = -1, shared = true)
+            },
             resumePosSec  = 0L,
             isHls         = !direct,
             audioLanguage = lang,
