@@ -286,7 +286,9 @@ class PlayerViewModel(
 
     /** Item de nuestro catálogo (película / episodio) con la decisión de `/info`. */
     private fun startVod(targetItemId: String, item: ItemDetailDto?, info: StreamInfoDto, resumeSec: Long) {
-        val method         = PlaybackMethod.from(info.method)
+        // La calidad elegida se queda al pasar de episodio: la conexión es la misma.
+        val quality        = _ui.value.quality?.takeIf { it in info.profiles }
+        val method         = if (quality != null) PlaybackMethod.Transcode else PlaybackMethod.from(info.method)
         val isDirectPlay   = method == PlaybackMethod.DirectPlay
         val subtitleTracks = item?.let { TrackOptions.subtitles(it.mediaStreams) }.orEmpty()
         val audioTracks    = item?.let { TrackOptions.audio(it.mediaStreams) }.orEmpty()
@@ -308,8 +310,10 @@ class PlayerViewModel(
                 selectedSubtitle   = -1,
                 chapters           = item?.let { d -> PlayerExtras.chapters(d.chapters) }.orEmpty(),
                 skipSegments       = item?.let { d -> PlayerExtras.segments(d.segments) }.orEmpty(),
+                qualities          = info.profiles,
+                quality            = quality,
                 streamMethod       = method,
-                startParams        = vodParams(targetItemId, isDirectPlay, resumeSec, subtitleTracks),
+                startParams        = vodParams(targetItemId, isDirectPlay, resumeSec, subtitleTracks, quality = quality),
                 error              = null,
             )
         }
@@ -756,10 +760,18 @@ class PlayerViewModel(
         if (burnNow >= 0 || wasBurned) restartVod(positionSec, audio = current.selectedAudio, burnSub = burnNow)
     }
 
+    /** Pasa a la calidad [quality] (null = automática) y sigue desde [positionSec]. */
+    fun selectQuality(quality: String?, positionSec: Long) {
+        val current = _ui.value
+        if (quality == current.quality) return
+        _ui.update { it.copy(quality = quality) }
+        restartVod(positionSec, audio = current.selectedAudio, burnSub = current.burnSubtitleOrdinal)
+    }
+
     /**
-     * Recalcula cómo reproducir con la pista de audio [audio] y el subtítulo
-     * quemado [burnSub] (-1 = ninguno) y sigue desde [positionSec]. Con
-     * burn-in siempre HLS (el servidor transcodifica). Sin él se repide
+     * Recalcula cómo reproducir con la pista de audio [audio], el subtítulo
+     * quemado [burnSub] (-1 = ninguno) y la calidad elegida, y sigue desde
+     * [positionSec]. Con calidad fija o burn-in siempre HLS (el servidor transcodifica). Sin él se repide
      * /info porque la decisión depende de la pista de audio (una DTS fuerza
      * transcode aunque la default fuese AAC); si sale direct play y ya se
      * estaba en direct play no se recarga nada: la pista se elige en
@@ -768,15 +780,18 @@ class PlayerViewModel(
     private fun restartVod(positionSec: Long, audio: Int, burnSub: Int) {
         viewModelScope.launch {
             val id = _ui.value.itemId
+            val quality = _ui.value.quality
             val method = when {
-                burnSub >= 0      -> PlaybackMethod.Transcode
-                id == undecodable -> null
-                else              -> runCatching {
+                burnSub >= 0 || quality != null -> PlaybackMethod.Transcode
+                id == undecodable               -> null
+                else                            -> runCatching {
                     val capabilities = deps.capabilities()
                     api.getStreamInfo(id, capabilities, audio = audio.takeIf { it >= 0 }).data?.method
                 }.getOrNull().let(PlaybackMethod::from)
             }
             val direct = method == PlaybackMethod.DirectPlay
+            // Al volver al fichero el servidor no se entera y seguía convirtiendo.
+            if (direct && _ui.value.startParams?.isHls == true) deps.sessions.stopVod(id)
             _ui.update { state ->
                 val alreadyDirect = direct && state.startParams?.isHls == false
                 state.copy(
@@ -785,7 +800,7 @@ class PlayerViewModel(
                     startParams        = if (alreadyDirect) {
                         state.startParams
                     } else {
-                        vodParams(id, direct, positionSec, state.subtitleTracks, audio, burnSub)
+                        vodParams(id, direct, positionSec, state.subtitleTracks, audio, burnSub, quality)
                     },
                 )
             }
@@ -800,8 +815,9 @@ class PlayerViewModel(
         subtitles:   List<SubtitleTrackOption>,
         audio:       Int = -1,
         burnSub:     Int = -1,
+        quality:     String? = null,
     ) = PlayerStartParams(
-        streamUrl    = if (direct) TrackOptions.directUrl(itemId) else TrackOptions.masterUrl(itemId, audio, burnSub),
+        streamUrl    = if (direct) TrackOptions.directUrl(itemId) else TrackOptions.masterUrl(itemId, audio, burnSub, quality = quality),
         resumePosSec = positionSec,
         isHls        = !direct,
         subtitles    = TrackOptions.sideloaded(itemId, subtitles),

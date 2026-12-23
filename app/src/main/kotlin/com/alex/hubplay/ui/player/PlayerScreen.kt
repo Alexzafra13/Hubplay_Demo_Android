@@ -233,14 +233,19 @@ fun PlayerScreen(
                     hasSubtitles = ui.subtitleTracks.isNotEmpty(),
                     sources      = ui.sources,
                     source       = ui.source,
+                    qualities    = ui.qualities,
+                    quality      = ui.quality,
                 ),
-                onFit     = { fit = it },
-                onSubtitles = { look ->
-                    subtitleLook = look
-                    look.save(context)
-                },
-                onDismiss = { optionsOpen = false },
-                onSource  = { index -> viewModel.selectSource(index, player.exoPlayer.currentPosition) },
+                actions   = PlayerOptionsActions(
+                    onFit       = { fit = it },
+                    onSubtitles = { look ->
+                        subtitleLook = look
+                        look.save(context)
+                    },
+                    onSource    = { index -> viewModel.selectSource(index, player.exoPlayer.currentPosition) },
+                    onQuality   = { viewModel.selectQuality(it, positionSec = player.exoPlayer.currentPosition / MS_PER_SECOND) },
+                    onDismiss   = { optionsOpen = false },
+                ),
             )
             trackSection?.let { section ->
                 TrackSelectionSheet(
@@ -571,24 +576,12 @@ private fun screenErrorText(ui: PlayerUiState, isLive: Boolean): String? =
 /** Menú Opciones del VOD, solo mientras está abierto. */
 @Composable
 private fun VodOptions(
-    open:        Boolean,
-    player:      androidx.media3.exoplayer.ExoPlayer,
-    state:       PlayerOptionsState,
-    onFit:       (VideoFit) -> Unit,
-    onSubtitles: (SubtitleAppearance) -> Unit,
-    onDismiss:   () -> Unit,
-    onSource:    (Int) -> Unit,
+    open:    Boolean,
+    player:  androidx.media3.exoplayer.ExoPlayer,
+    state:   PlayerOptionsState,
+    actions: PlayerOptionsActions,
 ) {
-    if (open) {
-        PlayerOptionsSheet(
-            player      = player,
-            state       = state,
-            onFit       = onFit,
-            onSubtitles = onSubtitles,
-            onDismiss   = onDismiss,
-            onSource    = onSource,
-        )
-    }
+    if (open) PlayerOptionsSheet(player = player, state = state, actions = actions)
 }
 
 /**

@@ -11,11 +11,10 @@ import androidx.media3.exoplayer.ExoPlayer
 data class QualityOption(val trackIndex: Int, val height: Int, val bitrate: Int)
 
 /**
- * Calidad del vídeo en HLS con variantes (el master del servidor anuncia
- * 1080p/720p/480p/360p sin escalar por encima de la fuente). "Auto" deja
- * que ExoPlayer elija por ancho de banda; una calidad fija la variante (en
- * el servidor es otro transcode y para la sesión de la anterior). En direct
- * play no hay variantes y la sección no sale.
+ * Calidad de un HLS con variantes que no es de nuestro servidor (un amigo,
+ * una fuente online). "Auto" deja que ExoPlayer elija por ancho de banda. Lo
+ * nuestro va por `PlayerViewModel.selectQuality`: fijar una variante no
+ * bajaba nada cuando el vídeo se sirve copiado.
  */
 object QualityOptions {
 

@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -31,6 +32,8 @@ import org.junit.Test
 /** Un título propio: el fichero tal cual si el aparato puede, y si no, convertido por el servidor. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerViewModelTest {
+
+    private val stopped = mutableListOf<String>()
 
     @After
     fun tearDown() = Dispatchers.resetMain()
@@ -75,12 +78,32 @@ class PlayerViewModelTest {
         assertThat(vm.ui.value.startParams?.isHls).isFalse()
     }
 
+    @Test
+    fun `choosing a quality converts even a file the device can open`() = runTest {
+        val vm = play("DirectPlay")
+        vm.ui.first { it.startParams != null }
+
+        vm.selectQuality("720p", positionSec = 600)
+
+        assertThat(vm.ui.value.startParams?.streamUrl).isEqualTo("/api/v1/stream/m1/master.m3u8?quality=720p")
+        assertThat(vm.ui.value.startParams?.resumePosSec).isEqualTo(600)
+        assertThat(vm.ui.value.streamMethod).isEqualTo(PlaybackMethod.Transcode)
+
+        vm.selectQuality(null, positionSec = 700)
+
+        assertThat(vm.ui.value.startParams?.streamUrl).isEqualTo("/api/v1/stream/m1/direct")
+        assertThat(vm.ui.value.startParams?.resumePosSec).isEqualTo(700)
+        runCurrent()
+        assertThat(stopped).containsExactly("m1")
+    }
+
     private fun TestScope.play(method: String): PlayerViewModel {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val api = fakeHubplayApi { name, _ ->
             when (name) {
                 "getItem"       -> ItemDetailResponse(ItemDetailDto(id = "m1", type = "movie", title = "Dune"))
-                "getStreamInfo" -> StreamInfoResponse(StreamInfoDto(method = method))
+                "getStreamInfo" -> StreamInfoResponse(StreamInfoDto(method = method, profiles = listOf("1080p", "720p")))
+                "stopStreamSession" -> Unit.also { stopped += "m1" }
                 else            -> error("no esperado: $name")
             }
         }
