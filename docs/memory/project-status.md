@@ -390,7 +390,7 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   orden lo fija la app); `HomeRepository.layoutVersion` hace recargar
   Inicio al guardar desde Ajustes → Inicio.
 - **Ficha** (`ui/components/HeroDetail.kt` y `HeroPanel`/`HeroButtons`/`HeroRails`/
-  `HeroBackdrop`, Detalle y Series): backdrop +
+  `HeroBackdrop`/`PreviewMode`, Detalle y Series): backdrop +
   tráiler fijos, hero de un viewport y rails con alto mínimo de un viewport.
   Hero estilo "Cine" (2026-11-29, `HeroPanel`): sin carátula, una columna
   abajo a la izquierda (logo, meta + insignias de `data/MediaBadges.kt`,
