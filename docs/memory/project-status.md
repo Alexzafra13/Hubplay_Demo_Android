@@ -42,11 +42,11 @@ con la app abierta y seguir sin emparejar; una serie con Especiales; ver
 un episodio entero y volver (marca de visto y el siguiente en el botón); en
 TV en directo, con la vista previa sonando, pulsar Inicio (se calla) y volver.
 
-**Queda de la auditoría** (funciona, sin prisa): ficheros grandes
-(`HeroDetail` 1600 líneas, `VodPlayerChrome` 1000, `LoginScreen` 820,
-`ExploreScreen`, `HubplayNavGraph`, `PlayerScreen`); el orden de
-canales se pierde si se sale antes de 300 ms; "¿Quién está viendo?" enseña el error técnico; textos de error
-de los ViewModels solo en español.
+**Queda de la auditoría** (funciona, sin prisa): ficheros grandes con una
+sola función larga (`HubplayNavGraph` 725 líneas, `HomeScreen` 750,
+`PlayerScreen` 700, `PlayerViewModel` 880); el orden de canales se pierde si
+se sale antes de 300 ms; "¿Quién está viendo?" enseña el error técnico;
+textos de error de los ViewModels solo en español.
 
 ## Lo que la tele sabe reproducir (2026-12-22)
 
@@ -389,7 +389,8 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   usuario (= por perfil), solo para mostrar/ocultar los principales (el
   orden lo fija la app); `HomeRepository.layoutVersion` hace recargar
   Inicio al guardar desde Ajustes → Inicio.
-- **Ficha** (`ui/components/HeroDetail.kt`, Detalle y Series): backdrop +
+- **Ficha** (`ui/components/HeroDetail.kt` y `HeroPanel`/`HeroButtons`/`HeroRails`/
+  `HeroBackdrop`, Detalle y Series): backdrop +
   tráiler fijos, hero de un viewport y rails con alto mínimo de un viewport.
   Hero estilo "Cine" (2026-11-29, `HeroPanel`): sin carátula, una columna
   abajo a la izquierda (logo, meta + insignias de `data/MediaBadges.kt`,
