@@ -42,7 +42,7 @@ data class NextEpisodeInfo(
 /**
  * Pure "which episode comes next?" arithmetic, deterministic on the
  * client so auto-play never races the server's next-up bookkeeping
- * (markPlayed fires at 95% — at the moment the credits end, /me/next-up
+ * (markPlayed fires at 90% — at the moment the credits end, /me/next-up
  * may or may not have advanced yet).
  *
  * Ordering rule everywhere: sort by the number when present, push

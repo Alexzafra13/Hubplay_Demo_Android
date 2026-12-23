@@ -143,13 +143,13 @@ class ProgressReporterTest {
     }
 
     @Test
-    fun `crossing 95 percent fires markPlayed and skips the position write`() = runTest(UnconfinedTestDispatcher()) {
+    fun `crossing 90 percent fires markPlayed and skips the position write`() = runTest(UnconfinedTestDispatcher()) {
         val api = FakeApi()
         val scope = CoroutineScope(Dispatchers.Unconfined)
         val reporter = ProgressReporter(api, scope, "item-4")
 
-        // duration = 100s; position 95s = 95% → triggers markPlayed branch.
-        reporter.reportPosition(positionSec = 95, durationSec = 100, isPlaying = true)
+        // duration = 100s; position 90s = 90% → triggers markPlayed branch.
+        reporter.reportPosition(positionSec = 90, durationSec = 100, isPlaying = true)
 
         assertThat(api.markPlayedCalls.get()).isEqualTo(1)
         // The branch returns BEFORE calling updateProgress.

@@ -474,7 +474,7 @@ class PlayerViewModel(
      *
      * @param finalPositionSec where the finished episode ended. Flushed
      *        with `completed = true` so continue-watching / next-up
-     *        advance server-side even if the 95% markPlayed trigger
+     *        advance server-side even if the 90% markPlayed trigger
      *        never fired (think short post-credits stingers).
      */
     fun playNextEpisode(finalPositionSec: Long) {
@@ -543,7 +543,7 @@ class PlayerViewModel(
     //
     // The screen drives this with a 5s polling loop over the ExoPlayer's
     // current position. The reporter handles its own throttling (10s
-    // between writes) and the 95 % markPlayed trigger. We expose two
+    // between writes) and the 90 % markPlayed trigger. We expose two
     // entry points so the screen doesn't need to know about ticks units,
     // throttle windows, or completion semantics.
 

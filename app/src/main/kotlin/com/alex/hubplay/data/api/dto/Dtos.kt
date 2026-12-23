@@ -572,7 +572,7 @@ data class WatchBeaconResponse(
  *
  * `completed` is set to true on natural end-of-stream — the server keeps
  * the row but flips the played flag. The client also POSTs
- * `/me/progress/{id}/played` separately on 95%+ so the play count bumps
+ * `/me/progress/{id}/played` separately on 90%+ so the play count bumps
  * even when the user navigates away before EOF.
  */
 @JsonClass(generateAdapter = true)

@@ -66,7 +66,7 @@ class ProgressReporter(
      *   - the previous write was <[WRITE_INTERVAL_MS] ago.
      *
      * Always evaluates the completion threshold so a one-shot markPlayed
-     * fires the moment the user crosses 95 %, even if the throttle window
+     * fires the moment the user crosses 90 %, even if the throttle window
      * would otherwise suppress the write.
      */
     fun reportPosition(positionSec: Long, durationSec: Long, isPlaying: Boolean) {
@@ -134,7 +134,8 @@ class ProgressReporter(
     companion object {
         private const val TAG               = "ProgressReporter"
         private const val WRITE_INTERVAL_MS = 10_000L
-        private const val COMPLETION_THRESHOLD = 0.95
+        /** El mismo que el servidor (`user_data.sql`): se suele salir en los créditos. */
+        private const val COMPLETION_THRESHOLD = 0.90
     }
 }
 
@@ -152,7 +153,7 @@ interface ProgressSink {
     /** Guarda la posición; [durationSec] 0 = aún desconocida. */
     suspend fun write(positionSec: Long, durationSec: Long, completed: Boolean)
 
-    /** Marca como visto al pasar el 95 %. */
+    /** Marca como visto al pasar el 90 %. */
     suspend fun markPlayed(durationSec: Long)
 }
 
