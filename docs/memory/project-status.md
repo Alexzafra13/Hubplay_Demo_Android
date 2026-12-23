@@ -259,7 +259,8 @@ que casi todo es nuevo allí. Lo prueba el usuario con Claude Code en su PC.
      créditos y tráileres enteros (sección "HubPlay TV en la app").
    - [ ] **Explorar / online**: reproducir, cambiar de fuente, reanudar.
    - [ ] **Buscar**: escribir, bajar y cambiar la búsqueda a media carga.
-   - [ ] **De noviembre, sin probar aún**: Opciones → Calidad y Subtítulos;
+   - [ ] **De noviembre, sin probar aún**: Opciones → Calidad (720p convierte y
+     sigue en el mismo punto; necesita el servidor al día) y Subtítulos;
      cortar la red y reintentar con OK; Guía completa; Dispositivos
      conectados (cerrar otra sesión); Compartido con un amigo (película y
      serie; su servidor también al día); mantener OK en Continuar viendo.

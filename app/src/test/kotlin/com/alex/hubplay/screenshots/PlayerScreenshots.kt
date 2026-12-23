@@ -14,6 +14,7 @@ import coil3.compose.AsyncImage
 import com.alex.hubplay.data.PlaybackMethod
 import com.alex.hubplay.player.PlayerState
 import com.alex.hubplay.ui.player.PlayerChapter
+import com.alex.hubplay.ui.player.PlayerOptionsActions
 import com.alex.hubplay.ui.player.PlayerOptionsSheet
 import com.alex.hubplay.ui.player.PlayerOptionsState
 import com.alex.hubplay.ui.player.ScrubState
@@ -167,10 +168,10 @@ class PlayerScreenshots : ScreenshotTest() {
                             "Comet 720p · Código Ámbar 3x01 HDTV",
                         ),
                         source = 1,
+                        qualities = listOf("1080p", "720p", "480p", "360p"),
+                        quality = "720p",
                     ),
-                    onFit = {},
-                    onSubtitles = {},
-                    onDismiss = {},
+                    actions = PlayerOptionsActions(onFit = {}, onSubtitles = {}, onSource = {}, onQuality = {}, onDismiss = {}),
                 )
             }
         }

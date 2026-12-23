@@ -93,6 +93,19 @@ data class PlayerOptionsState(
     /** Online: las fuentes del título y la que suena. */
     val sources:      List<String> = emptyList(),
     val source:       Int = 0,
+    /** Calidades del servidor y la elegida (null = automática); vacío = las variantes del HLS. */
+    val qualities:    List<String> = emptyList(),
+    val quality:      String? = null,
+)
+
+/** Lo que el menú Opciones no puede hacer solo sobre ExoPlayer. */
+class PlayerOptionsActions(
+    val onFit:       (VideoFit) -> Unit,
+    val onSubtitles: (SubtitleAppearance) -> Unit,
+    val onSource:    (Int) -> Unit,
+    /** null = automática. */
+    val onQuality:   (String?) -> Unit,
+    val onDismiss:   () -> Unit,
 )
 
 /** Rectángulo (px) de una miniatura dentro de la hoja. */

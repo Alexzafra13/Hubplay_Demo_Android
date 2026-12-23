@@ -250,7 +250,7 @@ data class HomeSectionDto(
 //     "item_id":     ...,
 //     "method":      "DirectPlay" | "DirectStream" | "Transcode",
 //     "video_codec": "h264", "audio_codec": "aac", "container": "mp4",
-//     "profiles":    ["1080p","720p",...]
+//     "profiles":    ["1080p","720p",...]   calidades para `?quality=`; [] = no convierte
 //   } }
 //
 // It does NOT include `strategy`, `master_playlist_url` or `direct_url` —

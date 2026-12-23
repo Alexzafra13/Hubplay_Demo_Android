@@ -26,19 +26,17 @@ import java.util.Locale
  * Menú Opciones del reproductor (como el de Jellyfin), en el panel lateral:
  * una lista con el valor actual de cada ajuste (velocidad, calidad,
  * subtítulos, imagen, capítulos) que abre su submenú, y debajo la
- * información de reproducción. Velocidad, calidad y capítulos actúan sobre
- * ExoPlayer; el encuadre y el aspecto de los subtítulos los aplica la
- * pantalla. Atrás en un submenú vuelve a la lista con el foco en su fila.
+ * información de reproducción. Velocidad y capítulos actúan sobre ExoPlayer;
+ * la calidad vuelve a abrir el vídeo convertido (o, si no es de nuestro
+ * servidor, fija una variante del HLS); el encuadre y el aspecto de los
+ * subtítulos los aplica la pantalla. Atrás en un submenú vuelve a la lista con el foco en su fila.
  */
 @OptIn(UnstableApi::class)
 @Composable
 fun PlayerOptionsSheet(
-    player:      ExoPlayer,
-    state:       PlayerOptionsState,
-    onFit:       (VideoFit) -> Unit,
-    onSubtitles: (SubtitleAppearance) -> Unit,
-    onDismiss:   () -> Unit,
-    onSource:    (Int) -> Unit = {},
+    player:  ExoPlayer,
+    state:   PlayerOptionsState,
+    actions: PlayerOptionsActions,
 ) {
     var level by remember { mutableStateOf(OptionsLevel.Main) }
     var speed by remember { mutableFloatStateOf(player.playbackParameters.speed) }
@@ -57,7 +55,7 @@ fun PlayerOptionsSheet(
     val sub = level != OptionsLevel.Main
     SidePanel(
         title     = stringResource(level.titleRes),
-        onDismiss = onDismiss,
+        onDismiss = actions.onDismiss,
         level     = PanelLevel(
             key          = level,
             onBack       = back.takeIf { sub },
@@ -69,8 +67,11 @@ fun PlayerOptionsSheet(
                 player   = player,
                 state    = state,
                 speed    = speed,
-                quality  = quality.takeIf { it.isNotEmpty() }?.let { options ->
-                    options.firstOrNull { it.trackIndex == selectedQuality }?.let(::qualityLabel)
+                quality  = if (state.qualities.isEmpty() && quality.isEmpty()) {
+                    null
+                } else {
+                    state.quality
+                        ?: quality.firstOrNull { it.trackIndex == selectedQuality }?.let(::qualityLabel)
                         ?: stringResource(R.string.player_quality_auto)
                 },
                 rowFocus = rowFocus,
@@ -84,13 +85,10 @@ fun PlayerOptionsSheet(
                 current = SubLevelCurrent(speed = speed, quality = selectedQuality, qualities = quality),
                 focus   = selectedFocus,
                 actions = SubLevelActions(
-                    onSpeed       = { speed = it },
-                    onQuality     = { selectedQuality = it },
-                    onFit         = onFit,
-                    onSubtitles   = onSubtitles,
-                    onSource      = onSource,
-                    back          = back,
-                    dismiss       = onDismiss,
+                    onSpeed   = { speed = it },
+                    onVariant = { selectedQuality = it },
+                    screen    = actions,
+                    back      = back,
                 ),
             )
         }
@@ -100,13 +98,10 @@ fun PlayerOptionsSheet(
 private class SubLevelCurrent(val speed: Float, val quality: Int?, val qualities: List<QualityOption>)
 
 private class SubLevelActions(
-    val onSpeed:     (Float) -> Unit,
-    val onQuality:   (Int?) -> Unit,
-    val onFit:       (VideoFit) -> Unit,
-    val onSubtitles: (SubtitleAppearance) -> Unit,
-    val onSource:    (Int) -> Unit,
-    val back:        () -> Unit,
-    val dismiss:     () -> Unit,
+    val onSpeed:   (Float) -> Unit,
+    val onVariant: (Int?) -> Unit,
+    val screen:    PlayerOptionsActions,
+    val back:      () -> Unit,
 )
 
 /** Opciones de un submenú; elegir aplica y vuelve a la lista (capítulos: salta y cierra). */
@@ -121,12 +116,13 @@ private fun SubLevel(
     actions: SubLevelActions,
 ) {
     val back = actions.back
+    val screen = actions.screen
     when (level) {
         OptionsLevel.Main -> Unit
         OptionsLevel.Source -> state.sources.forEachIndexed { index, name ->
             Choice(name, index == state.source, focus) {
-                if (index != state.source) actions.onSource(index)
-                actions.dismiss()
+                if (index != state.source) screen.onSource(index)
+                screen.onDismiss()
             }
         }
         OptionsLevel.Speed -> PlayerExtras.speeds.forEach { value ->
@@ -136,35 +132,32 @@ private fun SubLevel(
                 back()
             }
         }
-        OptionsLevel.Quality -> {
-            Choice(stringResource(R.string.player_quality_auto), current.quality == null, focus) {
-                QualityOptions.select(player, null)
-                actions.onQuality(null)
-                back()
-            }
-            current.qualities.forEach { option ->
-                Choice(qualityLabel(option), current.quality == option.trackIndex, focus) {
-                    QualityOptions.select(player, option)
-                    actions.onQuality(option.trackIndex)
-                    back()
+        OptionsLevel.Quality -> if (state.qualities.isNotEmpty()) {
+            // null = automática.
+            (listOf(null) + state.qualities).forEach { name ->
+                Choice(name ?: stringResource(R.string.player_quality_auto), name == state.quality, focus) {
+                    screen.onQuality(name)
+                    screen.onDismiss()
                 }
             }
+        } else {
+            VariantChoices(player, current, focus, actions)
         }
         OptionsLevel.SubSize -> SubtitleSize.entries.forEach { size ->
             Choice(stringResource(size.labelRes), size == state.subtitles.size, focus) {
-                actions.onSubtitles(state.subtitles.copy(size = size))
+                screen.onSubtitles(state.subtitles.copy(size = size))
                 back()
             }
         }
         OptionsLevel.SubLook -> SubtitleLook.entries.forEach { look ->
             Choice(stringResource(look.labelRes), look == state.subtitles.look, focus) {
-                actions.onSubtitles(state.subtitles.copy(look = look))
+                screen.onSubtitles(state.subtitles.copy(look = look))
                 back()
             }
         }
         OptionsLevel.Fit -> VideoFit.entries.forEach { fit ->
             Choice(stringResource(fit.labelRes), fit == state.fit, focus) {
-                actions.onFit(fit)
+                screen.onFit(fit)
                 back()
             }
         }
@@ -174,9 +167,31 @@ private fun SubLevel(
                 val name = chapter.title ?: stringResource(R.string.player_chapter_number, index + 1)
                 Choice(name, index == playing, focus, value = formatTime(chapter.startMs)) {
                     player.seekTo(chapter.startMs)
-                    actions.dismiss()
+                    screen.onDismiss()
                 }
             }
+        }
+    }
+}
+
+/** Variantes del HLS de un servidor amigo o de una fuente online. */
+@Composable
+private fun VariantChoices(
+    player:  ExoPlayer,
+    current: SubLevelCurrent,
+    focus:   FocusRequester,
+    actions: SubLevelActions,
+) {
+    Choice(stringResource(R.string.player_quality_auto), current.quality == null, focus) {
+        QualityOptions.select(player, null)
+        actions.onVariant(null)
+        actions.back()
+    }
+    current.qualities.forEach { option ->
+        Choice(qualityLabel(option), current.quality == option.trackIndex, focus) {
+            QualityOptions.select(player, option)
+            actions.onVariant(option.trackIndex)
+            actions.back()
         }
     }
 }

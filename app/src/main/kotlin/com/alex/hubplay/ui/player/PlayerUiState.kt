@@ -83,6 +83,9 @@ data class PlayerUiState(
     /** Fuentes online del título y la que suena (Opciones › Fuente). */
     val sources:         List<String> = emptyList(),
     val source:          Int = 0,
+    /** Calidades que convierte nuestro servidor y la elegida; null = automática. */
+    val qualities:       List<String> = emptyList(),
+    val quality:         String? = null,
     /** Cómo llega el vídeo (Información de reproducción); null = no se sabe. */
     val streamMethod:    PlaybackMethod? = null,
     /** Miniaturas para la barra al avanzar/retroceder; null = sin ellas. */
