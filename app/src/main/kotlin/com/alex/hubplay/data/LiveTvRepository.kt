@@ -25,6 +25,9 @@ class LiveTvRepository(
     constructor(api: HubplayApi, tokenStore: TokenStore, hubTv: HubTvRepository) :
         this(api, hubTv, { tokenStore.snapshot().serverUrl?.trimEnd('/').orEmpty() })
 
+    /** Lo que se cuentan la lista y el reproductor. */
+    val session = LiveTvSession()
+
     /** Los canales de HubPlay TV (van delante de los IPTV). */
     suspend fun fetchHubTvChannels(): List<LiveChannel> = hubTv.channels()
 
@@ -39,11 +42,11 @@ class LiveTvRepository(
             .map { LiveLibrary(id = it.id, name = it.name.orEmpty()) }
     }
 
-    /** Los canales IPTV de todas las listas, en el orden del usuario. */
+    /** Los canales IPTV de todas las listas, en el orden del usuario y sin los títulos que traen por medio. */
     suspend fun fetchAllChannels(): List<LiveChannel> {
         val server = serverUrl()
         return api.listAllChannels().data.orEmpty()
-            .filter { it.isActive }
+            .filter { it.isActive && !isSeparatorName(it.name) }
             .map { it.toDomain(server) }
     }
 

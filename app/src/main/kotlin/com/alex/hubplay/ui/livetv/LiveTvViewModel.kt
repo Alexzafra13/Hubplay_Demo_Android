@@ -8,6 +8,7 @@ import com.alex.hubplay.data.ChannelGuide
 import com.alex.hubplay.data.ChannelOrderStore
 import com.alex.hubplay.data.EpgProgram
 import com.alex.hubplay.data.LiveChannel
+import com.alex.hubplay.data.LiveTvEvent
 import com.alex.hubplay.data.LiveTvRepository
 import com.alex.hubplay.data.MeEvent
 import com.alex.hubplay.data.MeEventsStream
@@ -78,6 +79,7 @@ class LiveTvViewModel(
         startNowTicker()
         observeOrderEdits()
         observeServerEvents()
+        observePlayer()
     }
 
     fun load() {
@@ -157,39 +159,28 @@ class LiveTvViewModel(
         }
     }
 
-    /**
-     * Called from the screen right before navigating to the player.
-     * Prepends the channel to the local recents optimistically so the
-     * "recently watched" filter is fresh when the user comes back from
-     * the player — the server copy catches up via the beacon.
-     */
-    fun recordWatch(channelId: String) {
+    /** Se abre un canal. [section]: los de su sección, por los que se zapea; null = todos. */
+    fun open(channelId: String, section: List<String>? = null) {
+        section?.let(repository.session::zapThrough)
         _ui.update { it.copy(tunedChannelId = channelId) }
-        if (isHubTv(channelId)) return
-        _ui.update {
-            val bumped = listOf(channelId) + it.recentIds.filterNot { id -> id == channelId }
-            it.copy(recentIds = bumped.take(LiveTvRepository.RECENT_CHANNELS_LIMIT))
-        }
-        viewModelScope.launch {
-            runCatching { repository.recordWatch(channelId) }
-                .onFailure { Log.w(TAG, "recordWatch($channelId) failed", it) }
-        }
     }
 
     /**
-     * Relee los vistos: en el reproductor se puede zapear y el último canal
-     * ya no ser el que se abrió desde aquí. Si no cambian, no toca nada (un
-     * canal de HubPlay TV no sale en esa lista y sigue siendo el puesto).
+     * Lo que pasa en el reproductor mientras esta pantalla espera debajo: al
+     * volver ya está en el canal que se veía, con sus favoritos y recientes.
      */
+    private fun observePlayer() {
+        repository.session.events
+            .onEach { event -> _ui.update { it.after(event) } }
+            .launchIn(viewModelScope)
+    }
+
+    /** Relee los vistos, por si se ha visto algo en otro aparato. */
     fun refreshRecents() {
         if (_ui.value.lastLoadedAt == null) return
         viewModelScope.launch {
             val fresh = runCatching { repository.fetchRecentChannelIds() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@launch
-            _ui.update {
-                val changed = fresh.first() != it.recentIds.firstOrNull()
-                it.copy(recentIds = fresh, tunedChannelId = if (changed) fresh.first() else it.tunedChannelId)
-            }
-            refreshGuide()
+            _ui.update { it.copy(recentIds = fresh) }
         }
     }
 
@@ -371,6 +362,15 @@ data class LiveTvUiState(
         val now = Instant.ofEpochMilli(nowEpoch)
         return scheduleByChannel[channelId]?.firstOrNull { it.isLiveAt(now) }
     }
+}
+
+/** El estado tras algo ocurrido en el reproductor. */
+internal fun LiveTvUiState.after(event: LiveTvEvent): LiveTvUiState = when (event) {
+    is LiveTvEvent.Playing  -> copy(tunedChannelId = event.channelId, focusedChannelId = event.channelId)
+    is LiveTvEvent.Watched  -> copy(
+        recentIds = (listOf(event.channelId) + (recentIds - event.channelId)).take(LiveTvRepository.RECENT_CHANNELS_LIMIT),
+    )
+    is LiveTvEvent.Favorite -> copy(favorites = if (event.on) favorites + event.channelId else favorites - event.channelId)
 }
 
 /** Canal en el que se entra: el último visto que siga existiendo; si no, null (el primero). */

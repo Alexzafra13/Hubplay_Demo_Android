@@ -26,6 +26,33 @@ class ChannelNamesTest {
     }
 
     @Test
+    fun `quita el codigo del pais propio y deja el de los demas`() {
+        assertEquals("MOVISTAR ESTRENOS ᴴᴰ", cleanChannelName("ES: MOVISTAR ESTRENOS ᴴᴰ", "ES"))
+        assertEquals("UK: BBC One", cleanChannelName("UK: BBC One", "ES"))
+        assertEquals("ES:", cleanChannelName("ES:", "ES"))
+    }
+
+    @Test
+    fun `grupos sin codigo ni letras voladas, salvo que dos queden iguales`() {
+        val labels = mapOf(
+            "ES| ATRES PLAYER ᴿᴬᵂ" to "ATRES PLAYER",
+            "ES| 24/7 ESPAÑA ⱽᴵᴾ" to "24/7 ESPAÑA",
+            "ES| CINE ᴿᴬᵂ" to "ES| CINE ᴿᴬᵂ",
+            "ES| CINE ᴴᴰ" to "ES| CINE ᴴᴰ",
+            "AR| ARGENTINA" to "AR| ARGENTINA",
+        )
+        assertEquals(labels, groupLabels(labels.keys.toList(), "ES"))
+        assertEquals(listOf(false, true, false), listOf("ES| CINE", "8K| SPORT", "Cine").map { isForeignGroup(it, "ES") })
+    }
+
+    @Test
+    fun `reconoce los titulos metidos entre los canales`() {
+        val titles = listOf("#### CABEL TV SPORTS ᴿᴬᵂ ####", "=== ES ===", "## CINE ##", "-----")
+        val channels = listOf("La 1", "#0", "ES: #VAMOS", "Canal +", "24/7 Los Simpson", "...y acción")
+        assertEquals(titles, (titles + channels).filter(::isSeparatorName))
+    }
+
+    @Test
     fun `si solo habia etiquetas devuelve el crudo`() {
         assertEquals("[Geo-blocked]", cleanChannelName("[Geo-blocked]"))
     }

@@ -73,6 +73,21 @@ primera pestaña "Todas las listas" cuando hay más de una.
 entre los de la TDT, ver que la lista, la guía y ↑/↓ siguen ese orden, y que
 al cambiar de pestaña sale lo recién ordenado.
 
+## La lista de TV: orden y navegación (2026-12-24, sin probar en la tele)
+
+- `LiveTvSession` (en `LiveTvRepository`) une la lista y el reproductor:
+  canal puesto, visto y favoritos llegan a la lista mientras espera debajo.
+- Recientes: un canal cuenta a los 10 s de verlo, no al pasar por él.
+- ↑/↓ en el reproductor se quedan en la sección desde la que se abrió
+  (`zapChannels`); desde Inicio o la guía, o si solo tiene uno, todos.
+- Se entra en Favoritos (en el último visto, si es uno); del reproductor se
+  vuelve al canal que se veía, en la misma sección (`LiveReturn`).
+- ← en las categorías va a Favoritos; otra vez ←, al menú.
+- Fuera los títulos metidos como canales ("#### CINE ####"); siguen en
+  "Reordenar canales". Sin "ES|" (el país del aparato) ni letras voladas en
+  las categorías, y las de otros países detrás (`ChannelNames.kt`).
+- Pendiente: elegir y ordenar categorías (haría falta el servidor).
+
 ## La lista de TV, sin tirones (2026-12-23)
 
 Medido en la Mi TV con miles de canales, moviéndose con el mando

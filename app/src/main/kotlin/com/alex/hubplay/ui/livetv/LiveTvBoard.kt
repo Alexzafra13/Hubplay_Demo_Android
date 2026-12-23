@@ -79,10 +79,10 @@ private enum class LiveArea { Tabs, Categories, Channels }
 private class LiveBoardState(
     private val scope:  CoroutineScope,
     private val slotPx: Int,
-    savedKey:           MutableState<String?>,
+    startKey:           String,
 ) {
-    /** Clave de la fila actual ([LiveItem.key]); sobrevive a abrir un canal y volver. */
-    var rowKey by savedKey
+    /** Clave de la fila actual ([LiveItem.key]). */
+    var rowKey by mutableStateOf(startKey)
     var column by mutableStateOf(LiveColumn.Now)
     var area = LiveArea.Channels
         private set
@@ -141,6 +141,17 @@ private class LiveBoardState(
         repeat(2) { withFrameNanos { } }
     }
 
+    /** ← en las categorías: a Favoritos, por muy abajo que se esté; false = ya se está ahí o no hay. */
+    fun toFavorites(rows: LiveRows, from: String?): Boolean {
+        if (from == FAVORITES_KEY || rows.sections.first().key != FAVORITES_KEY) return false
+        scope.launch {
+            categories.scrollToItem(0)
+            jumpTo(rows, rows.firstOf(rows.sections.first()))
+            requestWhenReady(category)
+        }
+        return true
+    }
+
     /** Entra en la lista por la sección elegida (si ya es la que se ve, por donde estaba). */
     fun enterSection(current: CurrentRow, section: LiveSection) {
         column = LiveColumn.Now
@@ -149,6 +160,33 @@ private class LiveBoardState(
             requestWhenReady(row)
         }
     }
+}
+
+/**
+ * A qué fila se vuelve desde otra pantalla. Al reproductor: a la misma
+ * sección, en el canal que se estuviera viendo. A la guía o a ordenar: a la
+ * misma fila. Desde otra pestaña no hay vuelta y se entra de nuevo.
+ */
+@Stable
+private class LiveReturn(private val key: MutableState<String?>, private val played: MutableState<Boolean>) {
+    fun leave(rowKey: String, toPlayer: Boolean) {
+        key.value = rowKey
+        played.value = toPlayer
+    }
+
+    fun take(rows: LiveRows, tunedId: String?): String {
+        val saved = key.value
+        key.value = null
+        val back = if (played.value) saved?.let { "${it.substringBeforeLast('/')}/$tunedId" } else saved
+        return rows.items[if (back == null) rows.entry(tunedId) else rows.indexOf(back, tunedId)].key
+    }
+}
+
+@Composable
+private fun rememberLiveReturn(): LiveReturn {
+    val key = rememberSaveable { mutableStateOf<String?>(null) }
+    val played = rememberSaveable { mutableStateOf(false) }
+    return remember { LiveReturn(key, played) }
 }
 
 /**
@@ -202,10 +240,22 @@ private class LiveRowData(
 internal fun LiveTvBoard(ui: LiveTvUiState, actions: LiveTvActions, shortcuts: LiveTvShortcuts, holder: FocusHolder) {
     val rows = rememberLiveRows(ui)
     if (rows.first < 0) return
-    val savedKey = rememberSaveable { mutableStateOf<String?>(null) }
+    val back = rememberLiveReturn()
     val scope = rememberCoroutineScope()
     val slotPx = with(LocalDensity.current) { ROW_SLOT.roundToPx() }
-    val state = remember { LiveBoardState(scope, slotPx, savedKey) }
+    val state = remember { LiveBoardState(scope, slotPx, back.take(rows, ui.tunedChannelId)) }
+    val away = remember(shortcuts) {
+        LiveTvShortcuts(
+            onOpenGuide       = {
+                back.leave(state.rowKey, toPlayer = false)
+                shortcuts.onOpenGuide()
+            },
+            onReorderChannels = {
+                back.leave(state.rowKey, toPlayer = false)
+                shortcuts.onReorderChannels()
+            },
+        )
+    }
     val current = rememberCurrentRow(rows, state, ui.focusedChannelId)
     val data = remember(ui.scheduleByChannel, ui.favorites, ui.nowEpoch) {
         LiveRowData(ui.scheduleByChannel, ui.favorites, ui.nowEpoch)
@@ -237,7 +287,7 @@ internal fun LiveTvBoard(ui: LiveTvUiState, actions: LiveTvActions, shortcuts: L
             LiveTvTabs(
                 first     = state.tab,
                 onEnter   = state::toBelow,
-                shortcuts = shortcuts,
+                shortcuts = away,
                 onFocus   = { state.onFocus(LiveArea.Tabs) },
                 modifier  = Modifier.offset(CONTENT_START, 16.dp).onArrowKey { key, _ ->
                     if (key == Key.DirectionDown) state.toBelow()
@@ -251,7 +301,10 @@ internal fun LiveTvBoard(ui: LiveTvUiState, actions: LiveTvActions, shortcuts: L
         ColumnTitle(stringResource(R.string.livetv_on_air), Modifier.offset(NOW_START, TITLES_TOP))
         ColumnTitle(stringResource(R.string.livetv_up_next), Modifier.offset(NEXT_START, TITLES_TOP))
         Box(Modifier.offset(LIST_START, LIST_TOP - 3.dp).width(LIST_WIDTH).height(1.dp).background(Color.White.copy(alpha = 0.3f)))
-        ChannelList(state, current, data, actions)
+        ChannelList(state, current, data, actions) { item, channel ->
+            back.leave(item.key, toPlayer = true)
+            actions.onPlay(channel, item.section.channels)
+        }
     }
 }
 
@@ -312,6 +365,8 @@ private fun CategoryColumn(state: LiveBoardState, current: CurrentRow) {
                             sections.find { it.key == focusedKey }?.let { state.enterSection(current, it) }
                             true
                         }
+                        // Primero a Favoritos; desde ahí (o sin favoritos), al menú.
+                        Key.DirectionLeft -> repeated || state.toFavorites(rows, focusedKey)
                         Key.DirectionUp   -> (focusedKey == sections.first().key).also { if (it && !repeated) state.toTabs() }
                         Key.DirectionDown -> focusedKey == sections.last().key
                         else              -> false
@@ -337,7 +392,13 @@ private fun CategoryColumn(state: LiveBoardState, current: CurrentRow) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChannelList(state: LiveBoardState, current: CurrentRow, data: LiveRowData, actions: LiveTvActions) {
+private fun ChannelList(
+    state:   LiveBoardState,
+    current: CurrentRow,
+    data:    LiveRowData,
+    actions: LiveTvActions,
+    onPlay:  (LiveItem, LiveChannel) -> Unit,
+) {
     val rows = current.rows
     val slot = with(LocalDensity.current) { ROW_SLOT.toPx() }
     val focusManager = LocalFocusManager.current
@@ -397,7 +458,7 @@ private fun ChannelList(state: LiveBoardState, current: CurrentRow, data: LiveRo
                             state.rowKey = item.key
                             state.onFocus(LiveArea.Channels)
                         },
-                        onClick  = { if (shownColumn() == LiveColumn.Logo) toggleFavorite() else actions.onPlay(item.channel) },
+                        onClick  = { if (shownColumn() == LiveColumn.Logo) toggleFavorite() else onPlay(item, item.channel) },
                         modifier = if (selected) Modifier.focusRequester(state.row) else Modifier,
                     )
                 }

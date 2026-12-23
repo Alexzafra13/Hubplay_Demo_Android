@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.LiveChannel
+import com.alex.hubplay.data.cleanGroupName
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.TextPrimary
 
@@ -87,7 +88,8 @@ internal fun LiveTvDetail(channel: LiveChannel, row: LiveRowState, modifier: Mod
         LiveColumn.Next -> row.next
         else            -> row.now
     }
-    val channelLine = listOfNotNull(channel.numberLabel, channel.name.takeIf { program != null } ?: channel.groupName)
+    val place = if (program != null) channel.name else cleanGroupName(channel.groupName)
+    val channelLine = listOfNotNull(channel.numberLabel, place)
     val noGuide = stringResource(R.string.livetv_epg_no_guide_short)
     val meta = when {
         program == null       -> channelLine + if (row.now == null && !row.isLoading) noGuide else ""

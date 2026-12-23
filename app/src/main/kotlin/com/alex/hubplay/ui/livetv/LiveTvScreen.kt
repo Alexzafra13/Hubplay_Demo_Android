@@ -52,7 +52,8 @@ class LiveTvShortcuts(
 @Immutable
 class LiveTvActions(
     val onFocusChannel:   (LiveChannel) -> Unit = {},
-    val onPlay:           (LiveChannel) -> Unit = {},
+    /** El canal y los de su sección: por ellos se zapea. */
+    val onPlay:           (LiveChannel, List<LiveChannel>) -> Unit = { _, _ -> },
     val onToggleFavorite: (LiveChannel) -> Unit = {},
     val onRetry:          () -> Unit = {},
     /** Canales a la vista: se pide su guía. */
@@ -78,16 +79,16 @@ fun LiveTvScreen(
     val actions = remember(viewModel) {
         LiveTvActions(
             onFocusChannel   = { viewModel.setFocusedChannel(it.id) },
-            onPlay           = {
-                viewModel.recordWatch(it.id)
-                play(it.id)
+            onPlay           = { channel, section ->
+                viewModel.open(channel.id, section.map { it.id })
+                play(channel.id)
             },
             onToggleFavorite = { viewModel.toggleFavorite(it.id) },
             onRetry          = viewModel::load,
             onShow           = viewModel::showGuide,
         )
     }
-    // Al volver del reproductor: se pudo zapear a otro canal dentro.
+    // Lo visto desde otro aparato; lo de este ya lo cuenta el reproductor.
     LaunchedEffect(viewModel) { viewModel.refreshRecents() }
     TvShell(
         selectedTab     = Tab.LiveTv,

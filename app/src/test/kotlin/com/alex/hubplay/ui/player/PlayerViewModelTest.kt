@@ -1,19 +1,26 @@
 package com.alex.hubplay.ui.player
 
+import androidx.lifecycle.ViewModelStore
 import androidx.media3.common.PlaybackException
 import com.alex.hubplay.data.FakeHubTvApi
 import com.alex.hubplay.data.FakeOnlineApi
 import com.alex.hubplay.data.FakePeersApi
 import com.alex.hubplay.data.HubTvRepository
+import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.data.LiveTvRepository
 import com.alex.hubplay.data.OnlineRepository
 import com.alex.hubplay.data.PeersRepository
 import com.alex.hubplay.data.PlaybackMethod
 import com.alex.hubplay.data.StreamSessions
+import com.alex.hubplay.data.api.HubplayApi
+import com.alex.hubplay.data.api.dto.ChannelDto
+import com.alex.hubplay.data.api.dto.ChannelsResponse
+import com.alex.hubplay.data.api.dto.FavoriteIdsResponse
 import com.alex.hubplay.data.api.dto.ItemDetailDto
 import com.alex.hubplay.data.api.dto.ItemDetailResponse
 import com.alex.hubplay.data.api.dto.StreamInfoDto
 import com.alex.hubplay.data.api.dto.StreamInfoResponse
+import com.alex.hubplay.data.api.dto.WatchBeaconResponse
 import com.alex.hubplay.data.fakeHubplayApi
 import com.google.common.truth.Truth.assertThat
 import com.squareup.moshi.Moshi
@@ -22,6 +29,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -34,6 +42,7 @@ import org.junit.Test
 class PlayerViewModelTest {
 
     private val stopped = mutableListOf<String>()
+    private val store = ViewModelStore()
 
     @After
     fun tearDown() = Dispatchers.resetMain()
@@ -97,8 +106,55 @@ class PlayerViewModelTest {
         assertThat(stopped).containsExactly("m1")
     }
 
+    @Test
+    fun `zapping stays in the section, and only what is watched for a while counts as recent`() = runTest {
+        val watched = mutableListOf<Any?>()
+        val api = fakeHubplayApi { name, args ->
+            when (name) {
+                "listAllChannels"        -> ChannelsResponse(listOf("a", "b", "c", "d").map(::channelDto))
+                "listFavoriteChannelIds" -> FavoriteIdsResponse(listOf("d", "b"))
+                "recordChannelWatch"     -> {
+                    watched += args.first()
+                    WatchBeaconResponse()
+                }
+                else                     -> error("no esperado: $name")
+            }
+        }
+        val vm = player(api, PlayerRequest("b", live = true), section = listOf("b", "d", "a"))
+        runCurrent()
+        vm.surfChannel(+1)
+        assertThat(vm.ui.value.liveChannel?.id).isEqualTo("d")
+        advanceTimeBy(3_000)
+        vm.surfChannel(+1)
+        assertThat(vm.ui.value.liveChannel?.id).isEqualTo("a")
+        advanceTimeBy(9_000)
+        assertThat(watched).isEmpty()
+        advanceTimeBy(2_000)
+        assertThat(watched).containsExactly("a")
+        // Fin de la sección: se queda.
+        vm.surfChannel(+1)
+        assertThat(vm.ui.value.liveChannel?.id).isEqualTo("a")
+        // Al salir se para su reloj; si no, la prueba no acaba nunca.
+        store.clear()
+    }
+
+    @Test
+    fun `without a usable section it zaps through every channel`() {
+        val all = listOf("a", "b", "c").map { liveChannel(it) }
+        assertThat(zapChannels(all, null, "b")).isEqualTo(all)
+        assertThat(zapChannels(all, listOf("b"), "b")).isEqualTo(all)
+        assertThat(zapChannels(all, listOf("a", "c"), "b")).isEqualTo(all)
+        assertThat(zapChannels(all, listOf("c", "gone", "b"), "b").map { it.id }).containsExactly("c", "b").inOrder()
+    }
+
+    private fun channelDto(id: String) = ChannelDto(id = id, name = id, number = 1)
+
+    private fun liveChannel(id: String) = LiveChannel(
+        id = id, name = id, number = 1, groupName = "", category = "", logoUrl = null, logoInitials = null,
+        logoBg = null, logoFg = null, libraryId = "", isActive = true, healthStatus = "ok",
+    )
+
     private fun TestScope.play(method: String): PlayerViewModel {
-        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val api = fakeHubplayApi { name, _ ->
             when (name) {
                 "getItem"       -> ItemDetailResponse(ItemDetailDto(id = "m1", type = "movie", title = "Dune"))
@@ -107,6 +163,11 @@ class PlayerViewModelTest {
                 else            -> error("no esperado: $name")
             }
         }
+        return player(api, PlayerRequest("m1", resumePosSec = 90))
+    }
+
+    private fun TestScope.player(api: HubplayApi, request: PlayerRequest, section: List<String>? = null): PlayerViewModel {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val online = FakeOnlineApi()
         val hubTv = HubTvRepository(FakeHubTvApi()) { SERVER }
         val deps = PlayerDeps(
@@ -118,7 +179,8 @@ class PlayerViewModelTest {
             hubTv           = hubTv,
             backgroundScope = backgroundScope,
         ).apply { capabilities = { "caps" } }
-        return PlayerViewModel(deps, PlayerRequest("m1", resumePosSec = 90))
+        section?.let(deps.liveTvRepo.session::zapThrough)
+        return PlayerViewModel(deps, request).also { store.put("player", it) }
     }
 
     private companion object {

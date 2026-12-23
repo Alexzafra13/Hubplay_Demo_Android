@@ -27,6 +27,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.LiveChannel
+import com.alex.hubplay.data.groupLabels
+import com.alex.hubplay.data.homeCountry
+import com.alex.hubplay.data.isForeignGroup
 import com.alex.hubplay.ui.theme.BgBase
 import java.util.Locale
 
@@ -73,6 +76,12 @@ internal class LiveRows(val sections: List<LiveSection>) {
     /** Línea del primer canal de una sección. */
     fun firstOf(section: LiveSection): Int = bySection.getValue(section.key)
 
+    /** Fila en la que se entra: Favoritos, en el último canal visto si está; sin favoritos, ese canal donde salga. */
+    fun entry(lastChannelId: String?): Int {
+        val favorites = bySection[FAVORITES_KEY] ?: return indexOf(null, lastChannelId)
+        return byKey["$FAVORITES_KEY/$lastChannelId"] ?: favorites
+    }
+
     /** Fila guardada; si ya no existe, la primera del canal en el que se entra; si no, la primera. */
     fun indexOf(rowKey: String?, channelId: String?): Int = byKey[rowKey] ?: byChannel[channelId] ?: first
 }
@@ -81,16 +90,26 @@ internal const val FAVORITES_KEY = "favorites"
 private const val RECENT_KEY = "recent"
 private const val OTHER_KEY = "other"
 
-/** Favoritos, Recientes, los grupos en su orden y, al final, los canales sin grupo. Nada vacío. */
-internal fun liveSections(ui: LiveTvUiState, favorites: String, recent: String, other: String): List<LiveSection> {
+/**
+ * Favoritos, Recientes, los grupos (en su orden, y los de otros países
+ * detrás) y, al final, los canales sin grupo. Nada vacío.
+ */
+internal fun liveSections(
+    ui:        LiveTvUiState,
+    favorites: String,
+    recent:    String,
+    other:     String,
+    country:   String = homeCountry(),
+): List<LiveSection> {
     fun group(name: String) = name.lowercase(Locale.ROOT)
     val byGroup = ui.channels.groupBy { group(it.groupName) }
-    val groups = ui.groups.filter { it.isNotBlank() }.distinctBy(::group)
+    val groups = ui.groups.filter { it.isNotBlank() }.distinctBy(::group).sortedBy { isForeignGroup(it, country) }
+    val labels = groupLabels(groups, country)
     val known = groups.mapTo(HashSet(), ::group)
     return buildList {
         add(LiveSection(FAVORITES_KEY, favorites, ui.channels.filter { it.id in ui.favorites }))
         add(LiveSection(RECENT_KEY, recent, ui.recentChannels))
-        groups.forEach { add(LiveSection("group:${group(it)}", it, byGroup[group(it)].orEmpty())) }
+        groups.forEach { add(LiveSection("group:${group(it)}", labels.getValue(it), byGroup[group(it)].orEmpty())) }
         add(LiveSection(OTHER_KEY, other, ui.channels.filter { group(it.groupName) !in known }))
     }.filter { it.channels.isNotEmpty() }
 }

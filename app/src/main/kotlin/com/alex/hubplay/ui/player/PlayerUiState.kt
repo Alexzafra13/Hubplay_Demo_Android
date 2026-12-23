@@ -96,7 +96,7 @@ data class PlayerUiState(
     /** Canal de HubPlay TV en curso; null = IPTV o VOD. */
     val hubTv:           HubTvScreen? = null,
     val liveChannel:     LiveChannel? = null,
-    /** Every channel in the library the current live channel belongs to. */
+    /** Canales por los que se zapea ([zapChannels]). */
     val libraryChannels: List<LiveChannel> = emptyList(),
     /** Guía por canal: el que suena y sus vecinos ([channelNeighbourhood]). */
     val scheduleByChannel: Map<String, List<EpgProgram>> = emptyMap(),
@@ -172,6 +172,17 @@ data class PlayerUiState(
         val to   = (idx + radius + 1).coerceAtMost(list.size)
         return list.subList(from, to)
     }
+}
+
+/**
+ * Por dónde se zapea: la sección desde la que se abrió el canal
+ * ([section], ids en su orden), y todos si no hay, si tiene uno solo o si
+ * el canal ya no está en ella.
+ */
+internal fun zapChannels(all: List<LiveChannel>, section: List<String>?, channelId: String): List<LiveChannel> {
+    if (section == null || channelId !in section) return all
+    val byId = all.associateBy { it.id }
+    return section.mapNotNull { byId[it] }.takeIf { it.size > 1 } ?: all
 }
 
 data class PlayerStartParams(

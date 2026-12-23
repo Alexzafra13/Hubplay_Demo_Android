@@ -5,8 +5,10 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -75,11 +77,18 @@ class LiveTvScreenshots : ScreenshotTest() {
         ),
     )
     private val played = mutableListOf<String>()
+    private var zapList = emptyList<String>()
     private var guideOpened = false
+
+    /** false = hay otra pantalla encima. */
+    private var onScreen by mutableStateOf(true)
 
     private val actions = LiveTvActions(
         onFocusChannel   = { ui = ui.copy(focusedChannelId = it.id) },
-        onPlay           = { played += it.id },
+        onPlay           = { channel, section ->
+            played += channel.id
+            zapList = section.map { it.id }
+        },
         onToggleFavorite = {
             ui = ui.copy(favorites = if (it.id in ui.favorites) ui.favorites - it.id else ui.favorites + it.id)
         },
@@ -93,16 +102,31 @@ class LiveTvScreenshots : ScreenshotTest() {
         val loaded = ui
         ui = LiveTvUiState(isLoading = true)
         setTvContent {
-            TvShell(selectedTab = Tab.LiveTv, onNavigateToTab = {}, onOpenSettings = {}, padContent = false) {
-                LiveTvContent(
-                    ui, actions, LiveTvShortcuts(onOpenGuide = { guideOpened = true }),
-                    AuthState(false, null, null, null), OkHttpClient(),
-                )
-            }
+            val saved = rememberSaveableStateHolder()
+            if (onScreen) saved.SaveableStateProvider("tv") { Screen() }
         }
         settle(500)
         loadingShot?.let(::snap)
         ui = loaded
+        settle(1500)
+    }
+
+    @Composable
+    private fun Screen() {
+        TvShell(selectedTab = Tab.LiveTv, onNavigateToTab = {}, onOpenSettings = {}, padContent = false) {
+            LiveTvContent(
+                ui, actions, LiveTvShortcuts(onOpenGuide = { guideOpened = true }),
+                AuthState(false, null, null, null), OkHttpClient(),
+            )
+        }
+    }
+
+    /** Se va a otra pantalla, pasa [meanwhile] y se vuelve. */
+    private fun leaveAndReturn(meanwhile: () -> Unit = {}) {
+        onScreen = false
+        settle(300)
+        meanwhile()
+        onScreen = true
         settle(1500)
     }
 
@@ -111,7 +135,8 @@ class LiveTvScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun entersOnLastWatchedChannel() {
+    fun withoutFavoritesEntersOnLastWatchedChannel() {
+        ui = ui.copy(favorites = emptySet())
         show()
         assertFocused("La 2")
         snap("livetv_01_entry")
@@ -134,11 +159,12 @@ class LiveTvScreenshots : ScreenshotTest() {
     @Test
     fun loadingKeepsTheMenuClosed() {
         show(loadingShot = "livetv_05_loading")
-        assertFocused("La 2")
+        assertFocused("El concurso de los viernes por la noche")
     }
 
     @Test
     fun menuAndBack() {
+        ui = ui.copy(favorites = emptySet())
         show()
         press(KEYCODE_DPAD_DOWN)
         assertFocused("laSexta")
@@ -167,8 +193,8 @@ class LiveTvScreenshots : ScreenshotTest() {
     fun categories() {
         show()
         press(KEYCODE_DPAD_LEFT, times = 2)
-        assertFocused("Recientes")
-        press(KEYCODE_DPAD_DOWN, times = 3)
+        assertFocused("Favoritos")
+        press(KEYCODE_DPAD_DOWN, times = 4)
         assertFocused("Autonómicas")
         snap("livetv_08_categories")
         press(KEYCODE_DPAD_RIGHT)
@@ -183,9 +209,42 @@ class LiveTvScreenshots : ScreenshotTest() {
     }
 
     @Test
+    fun leftInCategoriesGoesToFavoritesAndThenToTheMenu() {
+        show()
+        press(KEYCODE_DPAD_LEFT, times = 2)
+        press(KEYCODE_DPAD_DOWN, times = 4)
+        assertFocused("Autonómicas")
+        press(KEYCODE_DPAD_LEFT)
+        assertFocused("Favoritos")
+        snap("livetv_12_to_favorites")
+        press(KEYCODE_DPAD_RIGHT)
+        assertFocused("El concurso de los viernes por la noche")
+        press(KEYCODE_DPAD_LEFT, times = 3)
+        assertFocused("TV en vivo")
+    }
+
+    @Test
+    fun comesBackToTheChannelBeingWatchedInTheSameSection() {
+        show()
+        press(KEYCODE_DPAD_CENTER)
+        assertThat(zapList).containsExactly("c2", "c4").inOrder()
+        // Se zapea al otro favorito, que también está en su grupo.
+        leaveAndReturn { ui = ui.copy(tunedChannelId = "c4", focusedChannelId = "c4") }
+        assertFocused("Telecinco")
+        press(KEYCODE_DPAD_UP)
+        assertFocused("El concurso de los viernes por la noche")
+        // Quitado de favoritos en el reproductor: se vuelve a él en su grupo.
+        press(KEYCODE_DPAD_CENTER)
+        leaveAndReturn { ui = ui.copy(tunedChannelId = "c4", focusedChannelId = "c4", favorites = setOf("c2")) }
+        assertFocused("Telecinco")
+        // Desde otra pestaña se entra de nuevo: en Favoritos.
+        leaveAndReturn()
+        assertFocused("El concurso de los viernes por la noche")
+    }
+
+    @Test
     fun favorites() {
         show()
-        press(KEYCODE_DPAD_UP, times = 2)
         assertFocused("El concurso de los viernes por la noche")
         // Quitar los dos (OK largo, y OK en el logo): el foco pasa al de al lado.
         longPress(KEYCODE_DPAD_CENTER)
@@ -200,7 +259,7 @@ class LiveTvScreenshots : ScreenshotTest() {
 
     @Test
     fun backdropTakesTheProgramColours() {
-        ui = ui.copy(focusedChannelId = "hubtv:a", tunedChannelId = "hubtv:a")
+        ui = ui.copy(favorites = emptySet(), focusedChannelId = "hubtv:a", tunedChannelId = "hubtv:a")
         show()
         assertFocused("Arena Roja")
         snap("livetv_11_art")
@@ -209,7 +268,7 @@ class LiveTvScreenshots : ScreenshotTest() {
     @Test
     fun tabs() {
         show()
-        press(KEYCODE_DPAD_UP, times = 3)
+        press(KEYCODE_DPAD_UP)
         assertFocused("Canales")
         snap("livetv_10_tabs")
         press(KEYCODE_DPAD_DOWN)

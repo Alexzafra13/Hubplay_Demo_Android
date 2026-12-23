@@ -96,7 +96,7 @@ fun LiveGuideRoute(viewModel: LiveTvViewModel, onPlayChannel: (String) -> Unit) 
     LiveGuideScreen(
         data   = data,
         onPlay = { ch ->
-            viewModel.recordWatch(ch.id)
+            viewModel.open(ch.id)
             onPlayChannel(ch.id)
         },
         onShow = viewModel::showGuide,

@@ -1,6 +1,7 @@
 package com.alex.hubplay.ui.livetv
 
 import com.alex.hubplay.data.LiveChannel
+import com.alex.hubplay.data.LiveTvEvent
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -56,6 +57,37 @@ class LiveTvUiStateTest {
         assertThat(rows.indexOf("group:cine/", "gone")).isEqualTo(1)
         assertThat(rows.firstOf(rows.sections[1])).isEqualTo(3)
         assertThat(LiveRows(emptyList()).first).isEqualTo(-1)
+    }
+
+    @Test
+    fun `groups from other countries go after the ones from here`() {
+        val names = listOf("8K| SPORT", "AR| CINE", "ES| CINE ᴿᴬᵂ", "Pluto")
+        val ui = LiveTvUiState(channels = names.mapIndexed { i, name -> channel("c$i", name) }, groups = names)
+
+        assertThat(liveSections(ui, "Favoritos", "Recientes", "Otros", "ES").map { it.label })
+            .containsExactly("CINE", "Pluto", "8K| SPORT", "AR| CINE").inOrder()
+    }
+
+    @Test
+    fun `enters on favorites, on the last watched channel if it is one`() {
+        val (c1, c2, c3) = listOf(channel("c1"), channel("c2"), channel("c3"))
+        val group = LiveSection("group:cine", "Cine", listOf(c1, c2, c3))
+        val rows = LiveRows(listOf(LiveSection(FAVORITES_KEY, "Favoritos", listOf(c1, c3)), group))
+
+        assertThat(rows.entry("c3")).isEqualTo(2)
+        assertThat(rows.entry("c2")).isEqualTo(1)
+        assertThat(LiveRows(listOf(group)).entry("c2")).isEqualTo(2)
+    }
+
+    @Test
+    fun `what happens in the player reaches the list`() {
+        val ui = LiveTvUiState(favorites = setOf("c1"), recentIds = listOf("c1", "c2"), tunedChannelId = "c1")
+
+        assertThat(ui.after(LiveTvEvent.Playing("c3")).tunedChannelId).isEqualTo("c3")
+        assertThat(ui.after(LiveTvEvent.Playing("c3")).recentIds).containsExactly("c1", "c2").inOrder()
+        assertThat(ui.after(LiveTvEvent.Watched("c2")).recentIds).containsExactly("c2", "c1").inOrder()
+        assertThat(ui.after(LiveTvEvent.Favorite("c2", on = true)).favorites).containsExactly("c1", "c2")
+        assertThat(ui.after(LiveTvEvent.Favorite("c1", on = false)).favorites).isEmpty()
     }
 
     // ─── helpers ─────────────────────────────────────────────────────────

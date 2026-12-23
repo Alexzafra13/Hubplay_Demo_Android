@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.alex.hubplay.data.ChannelGuide
 import com.alex.hubplay.data.LiveChannel
+import com.alex.hubplay.data.LiveTvEvent
 import com.alex.hubplay.data.LiveTvRepository
 import com.alex.hubplay.data.PlaybackMethod
 import com.alex.hubplay.data.ProgressReporter
@@ -79,6 +80,9 @@ class PlayerViewModel(
             capabilities = deps.capabilities,
         ) { screen -> _ui.update { it.copy(hubTv = screen, startParams = screen.params) } }
     }
+
+    /** Sección desde la que se abrió el canal. */
+    private val zapList = if (request.live) liveTvRepo.session.takeZapList() else null
 
     /**
      * The long-lived live-chrome coroutines (metadata fetch + 15s now-ticker). Held so a re-resolve (e.g. auto-play next
@@ -334,6 +338,7 @@ class PlayerViewModel(
             )
         }
         tuneTo(channelId)
+        onChannelPlaying(channelId)
         loadLiveChrome(channelId)
     }
 
@@ -622,13 +627,16 @@ class PlayerViewModel(
                             else             it.favorites - channelId,
             )
         }
-        viewModelScope.launch {
+        liveTvRepo.session.send(LiveTvEvent.Favorite(channelId, nowFavorite))
+        // En el scope de la app: salir justo después de marcarlo no lo cancela.
+        deps.backgroundScope.launch {
             val result = runCatching {
                 if (nowFavorite) liveTvRepo.addFavorite(channelId)
                 else             liveTvRepo.removeFavorite(channelId)
             }
             result.onFailure { err ->
                 Log.w(TAG, "toggleFavorite($channelId, now=$nowFavorite) failed", err)
+                liveTvRepo.session.send(LiveTvEvent.Favorite(channelId, !nowFavorite))
                 _ui.update {
                     val reverted = if (nowFavorite) it.favorites - channelId
                                    else             it.favorites + channelId
@@ -643,9 +651,22 @@ class PlayerViewModel(
         _ui.update { it.copy(title = channel.name, liveChannel = channel) }
         tuneTo(channel.id, settleMs = ZAP_SETTLE_MS)
         refreshGuide()
-        // Beacon the new channel so continue-watching reflects reality.
-        viewModelScope.launch {
-            runCatching { liveTvRepo.recordWatch(channel.id) }
+        onChannelPlaying(channel.id)
+    }
+
+    private var watchedJob: Job? = null
+
+    /** Lo sabe la lista al momento; a Recientes solo pasa tras [WATCHED_AFTER_MS]: zapeando se llenaba de canales de paso. */
+    private fun onChannelPlaying(channelId: String) {
+        liveTvRepo.session.send(LiveTvEvent.Playing(channelId))
+        watchedJob?.cancel()
+        // Los de HubPlay TV no tienen historial en el servidor.
+        if (isHubTv(channelId)) return
+        watchedJob = viewModelScope.launch {
+            delay(WATCHED_AFTER_MS)
+            liveTvRepo.session.send(LiveTvEvent.Watched(channelId))
+            runCatching { liveTvRepo.recordWatch(channelId) }
+                .onFailure { Log.w(TAG, "recordWatch($channelId) failed", it) }
         }
     }
 
@@ -664,8 +685,8 @@ class PlayerViewModel(
         liveChromeJobs += viewModelScope.launch {
             runCatching {
                 val hubTvChannels = liveTvRepo.fetchHubTvChannels()
-                // Se zapea por la misma lista que se ve en TV en vivo.
-                val channels = hubTvChannels + runCatching { liveTvRepo.fetchAllChannels() }.getOrDefault(emptyList())
+                val all = hubTvChannels + runCatching { liveTvRepo.fetchAllChannels() }.getOrDefault(emptyList())
+                val channels = zapChannels(all, zapList, channelId)
                 val favs = runCatching { liveTvRepo.fetchFavoriteIds() }
                     .getOrDefault(emptySet())
                 ChromeMeta(channels.firstOrNull { it.id == channelId }, channels, favs)
@@ -843,6 +864,7 @@ class PlayerViewModel(
         private const val HTTP_UNAVAILABLE = 503
         private const val MS_PER_SECOND = 1_000L
         private const val ZAP_SETTLE_MS = 400L
+        private const val WATCHED_AFTER_MS = 10_000L
         private const val FAILURE_DETAILS_MAX = 200
 
         fun factory(deps: PlayerDeps, request: PlayerRequest) =
