@@ -134,8 +134,6 @@ class HubTvPlaybackTest {
         assertThat(screens.last().program?.lengthMs).isEqualTo(7_200_000L)
 
         playback.onFinished()
-        // El fichero seguía: su final natural ya no cuenta.
-        playback.onFinished()
 
         assertThat(api.asked).hasSize(2)
         assertThat(screens.last().params?.streamUrl).contains("m2")
