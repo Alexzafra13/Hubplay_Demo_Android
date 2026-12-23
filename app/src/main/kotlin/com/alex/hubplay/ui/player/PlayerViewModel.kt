@@ -15,7 +15,6 @@ import com.alex.hubplay.data.api.dto.ItemDetailDto
 import com.alex.hubplay.data.api.dto.ItemSummaryDto
 import com.alex.hubplay.data.api.dto.StreamInfoDto
 import com.alex.hubplay.data.isHubTv
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -25,7 +24,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 
 /**
@@ -256,7 +254,7 @@ class PlayerViewModel(
     val isOnline: Boolean get() = request.onlineToken != null
 
     private suspend fun resolve(targetItemId: String, resumeSec: Long) {
-        val capabilities = withContext(Dispatchers.Default) { deps.capabilities() }
+        val capabilities = deps.capabilities()
         Log.d(TAG, "resolve itemId=$targetItemId resume=$resumeSec")
 
         // En paralelo: `/info` puede esperar hasta 3 s al índice de keyframes
@@ -403,7 +401,7 @@ class PlayerViewModel(
                 backdropUrl = shared?.backdropUrl,
             )
         }
-        val capabilities = withContext(Dispatchers.Default) { deps.capabilities() }
+        val capabilities = deps.capabilities()
         val result = runCatching { deps.peers.startStream(peerId, itemId, capabilities) }
         val stream = result.getOrNull()
         if (stream == null) {
@@ -774,7 +772,7 @@ class PlayerViewModel(
                 burnSub >= 0      -> PlaybackMethod.Transcode
                 id == undecodable -> null
                 else              -> runCatching {
-                    val capabilities = withContext(Dispatchers.Default) { deps.capabilities() }
+                    val capabilities = deps.capabilities()
                     api.getStreamInfo(id, capabilities, audio = audio.takeIf { it >= 0 }).data?.method
                 }.getOrNull().let(PlaybackMethod::from)
             }

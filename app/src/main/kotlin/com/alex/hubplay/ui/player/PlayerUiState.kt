@@ -13,6 +13,8 @@ import com.alex.hubplay.data.api.HubplayApi
 import com.alex.hubplay.player.ClientCapabilities
 import com.alex.hubplay.player.SideloadedSubtitle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.Instant
 
 /** Qué reproducir (argumentos de la ruta del reproductor). */
@@ -38,8 +40,12 @@ class PlayerDeps(
     /** Scope de la app: el guardado final de progreso sobrevive al ViewModel. */
     val backgroundScope: CoroutineScope,
 ) {
-    /** Qué sabe reproducir el aparato (para la decisión del servidor). Los tests ponen el suyo. */
-    var capabilities: () -> String = ClientCapabilities::probe
+    /**
+     * Qué sabe reproducir el aparato (para la decisión del servidor). El
+     * cambio de hilo va aquí para que los tests, que ponen el suyo, no dejen
+     * trabajo en marcha al acabar: el fallo le caía al test siguiente.
+     */
+    var capabilities: suspend () -> String = { withContext(Dispatchers.Default) { ClientCapabilities.probe() } }
 }
 
 enum class PlayerMode { Unknown, Vod, Live }

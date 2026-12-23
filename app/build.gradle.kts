@@ -165,6 +165,8 @@ android {
         // para pintar las pantallas en los tests de capturas.
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
+            // El fallo entero en el log de CI, con lo que dejó suelto otro test.
+            test.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             // Las capturas (paquete `screenshots`) tardan ~1 min y generan
             // PNG: solo corren con `-Pscreenshots`. El resto de unitarios
             // (y CI) siguen igual de rápidos.
