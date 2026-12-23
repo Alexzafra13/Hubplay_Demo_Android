@@ -44,8 +44,8 @@ TV en directo, con la vista previa sonando, pulsar Inicio (se calla) y volver.
 
 **Queda de la auditoría** (funciona, sin prisa): ficheros grandes
 (`HeroDetail` 1600 líneas, `VodPlayerChrome` 1000, `LoginScreen` 820,
-`ExploreScreen`, `HubplayNavGraph`, `PlayerScreen`); el orden de canales se pierde si se sale antes
-de 300 ms; "¿Quién está viendo?" enseña el error técnico; textos de error
+`ExploreScreen`, `HubplayNavGraph`, `PlayerScreen`); el orden de
+canales se pierde si se sale antes de 300 ms; "¿Quién está viendo?" enseña el error técnico; textos de error
 de los ViewModels solo en español.
 
 ## Lo que la tele sabe reproducir (2026-12-22)

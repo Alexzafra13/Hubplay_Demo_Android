@@ -134,6 +134,7 @@ class ProgressReporter(
     companion object {
         private const val TAG               = "ProgressReporter"
         private const val WRITE_INTERVAL_MS = 10_000L
+
         /** El mismo que el servidor (`user_data.sql`): se suele salir en los créditos. */
         private const val COMPLETION_THRESHOLD = 0.90
     }
