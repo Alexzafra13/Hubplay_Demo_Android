@@ -95,7 +95,7 @@ internal object HubTvGapPlan {
     fun isNight(slot: HubTvSlot, zone: ZoneId = ZoneId.systemDefault()): Boolean =
         slot.start.atZone(zone).hour.let { it >= NIGHT_FROM || it < NIGHT_TO }
 
-    /** Con menos hueco que esto no se empieza un tráiler: se cortaría a la mitad. */
+    /** Con menos hueco que esto ni se prueba un tráiler: solo se ven los que caben enteros. */
     const val MIN_TRAILER_MS = 90_000L
 
     private const val PREMIERES_PER_GAP = 3

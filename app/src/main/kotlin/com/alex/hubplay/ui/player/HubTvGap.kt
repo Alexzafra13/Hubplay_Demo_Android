@@ -77,7 +77,7 @@ internal fun HubTvGap(screen: HubTvScreen?, channelName: String, chrome: Boolean
     var trailer by remember(turn) { mutableStateOf(turn.item?.trailerKey) }
     val host = LocalTrailerHost.current
     DisposableEffect(turn, trailer) {
-        val token = trailer?.let { host.activate(TRAILER_OWNER, it, "YouTube") }
+        val token = trailer?.let { host.activate(TRAILER_OWNER, it, "YouTube", endsByNanos = latest.trailersEndNanos) }
         onDispose { token?.let(host::release) }
     }
     LaunchedEffect(turn) {
@@ -128,10 +128,11 @@ private fun gapTurn(number: Int, screen: HubTvScreen, start: Instant): GapTurn {
 private fun followingTurn(turn: GapTurn, screen: HubTvScreen, start: Instant): GapTurn? =
     HubTvGapPlan.following(turn.number, turn.item) { gapTurn(it, screen, start).item }?.let { gapTurn(it, screen, start) }
 
-/** Espera a que el tráiler acabe; false si no llegó a arrancar. */
+/** Espera a que el tráiler acabe; false si no llegó a verse (no arrancó o no cabe entero). */
 private suspend fun TrailerHost.playThrough(): Boolean {
-    withTimeoutOrNull(TRAILER_START_MS) { snapshotFlow { revealed.value }.first { it } } ?: return false
-    withTimeoutOrNull(TRAILER_MAX_MS) { snapshotFlow { revealed.value }.first { !it } }
+    withTimeoutOrNull(TRAILER_START_MS) { snapshotFlow { revealed.value || over.value }.first { it } }
+    if (!revealed.value) return false
+    snapshotFlow { revealed.value }.first { !it }
     return true
 }
 
@@ -356,9 +357,6 @@ private val PanelScrim = Brush.verticalGradient(
 private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private const val TRAILER_OWNER = "hubtv"
 private const val TRAILER_START_MS = 8_000L
-
-/** Uno largo se corta: es un anuncio. */
-private const val TRAILER_MAX_MS = 180_000L
 private const val NANOS_PER_MS = 1_000_000L
 private const val CARD_MS = 12_000L
 private const val BOARD_MS = 14_000L

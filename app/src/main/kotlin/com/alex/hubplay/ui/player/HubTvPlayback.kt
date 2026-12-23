@@ -322,4 +322,12 @@ data class HubTvScreen(
     val gapEndNanos: Long = 0L,
     /** Sin señal: se reintenta solo (OK, ya mismo). */
     val failed:  Boolean = false,
-)
+) {
+    /** Cuándo tiene que haber acabado un tráiler: antes de la presentación, si viene una cita. */
+    val trailersEndNanos: Long
+        get() = gapEndNanos - if (next?.session != null) HubTvPlayback.FULL_TUNE_MS * NANOS_PER_MS else 0L
+
+    private companion object {
+        const val NANOS_PER_MS = 1_000_000L
+    }
+}

@@ -191,11 +191,8 @@ fun PlayerScreen(
         )
 
         if (isLive) {
-            LiveLayer(
-                viewModel   = viewModel,
-                identOn     = identOn,
-                remainingMs = { player.exoPlayer.duration - player.exoPlayer.currentPosition },
-            )
+            HubTvCut(ui.hubTv, player.exoPlayer, onCut = viewModel::onLiveEnded)
+            LiveLayer(viewModel, identOn, positionMs = { player.exoPlayer.currentPosition })
         } else {
             // Salir con Back: se compone ANTES del chrome para que el
             // BackHandler del chrome (ocultarlo) gane mientras esté visible.
@@ -385,10 +382,10 @@ private fun applySubtitleSelection(exo: androidx.media3.exoplayer.ExoPlayer, wan
  */
 @Composable
 private fun LiveLayer(
-    viewModel:   PlayerViewModel,
+    viewModel:  PlayerViewModel,
     /** La cortinilla de HubPlay TV ya dice el canal y el programa: sin rótulos encima. */
-    identOn:     Boolean,
-    remainingMs: () -> Long,
+    identOn:    Boolean,
+    positionMs: () -> Long,
 ) {
     val ui by viewModel.ui.collectAsState()
 
@@ -456,7 +453,7 @@ private fun LiveLayer(
             },
     ) {
         val chrome = chromeState != ChromeState.Hidden && !identOn
-        HubTvLayers(ui, identOn, chrome, remainingMs)
+        HubTvLayers(ui, identOn, chrome, positionMs)
         LivePlayerChrome(
             visible           = chrome,
             channel           = ui.liveChannel,

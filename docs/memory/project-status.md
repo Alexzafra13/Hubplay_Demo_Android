@@ -4,7 +4,7 @@
 > sesión (medidas, por qué de cada decisión) está en `archive/`; los
 > últimos volcados son `archive/project-status-detalle-2026-11-28.md` y
 > `archive/project-status-detalle-2026-11-29.md`.
-> Última actualización: **2026-12-22** (auditoría de la app y HubPlay TV; antes, 2026-12-20: Explorar / online, rama
+> Última actualización: **2026-12-23** (HubPlay TV tras la primera prueba en la tele; antes, 2026-12-22: auditoría de la app y HubPlay TV; antes, 2026-12-20: Explorar / online, rama
 > `claude/sharp-einstein-w49dz4`; lo anterior es del 2026-12-10 y 2026-11-29). Lo del 2026-11-29/30 ya está commiteado en `main`
 > (commits "1" y "2", CI verde).
 >
@@ -67,8 +67,22 @@ reanudar una a mitad, saltar muy adelante y muy atrás, y cambiar de fuente.
 ## HubPlay TV en la app (2026-12-22)
 
 Canales hechos con la biblioteca del servidor (backend: `internal/hubtv`,
-`docs/ARCHITECTURE.md`). En main desde el 2026-12-22, **sin probar en la TV**;
-necesita el backend de `main` del 2026-12-22 (sin él no salen, y ya).
+`docs/ARCHITECTURE.md`). En main desde el 2026-12-22; necesita el backend de
+`main` del 2026-12-22 (sin él no salen, y ya).
+
+**Tras la primera prueba en la tele (2026-12-23)**, en la rama
+`claude/intelligent-lovelace-z802hn`, **sin probar**; va con el servidor de la
+rama del mismo nombre:
+- "A continuación" sale la última media hora (`NEXT_MS`; eran 3 min).
+- `HubTvCut.kt`: al llegar al final de la franja (en una película, 10 s
+  después de empezar los créditos; lo calcula el servidor) funde imagen y
+  sonido en 1,5 s y pasa a lo siguiente.
+- Tráileres: `TrailerPage.kt` (la página y su script) recibe el tiempo que
+  hay y no enseña el que no cabe entero; colgado 6 s, fuera, también en Inicio
+  y fichas. Antes se cortaban a medias y quedaba la pantalla gris.
+- **Probar**: el corte en los créditos (desde el día siguiente a actualizar el
+  servidor), que el aviso no moleste media hora fijo, y un tráiler entero
+  hasta la tarjeta y la película, sin gris.
 
 - **Paso 1, hecho**: salen los primeros (0-1, 0-2…) en la lista, la guía y
   el zapping. `HubTvRepository` los da con la forma de los IPTV (id con
@@ -86,13 +100,13 @@ necesita el backend de `main` del 2026-12-22 (sin él no salen, y ya).
   `HubTvPlayback` decide cuál toca (`IdentCue`); el vídeo espera en pausa
   detrás. Encadenando, si el programa lleva ≤ 30 s empieza desde el
   principio. `HubTvGraphics.kt`: logo arriba a la izquierda y "A
-  continuación" arriba a la derecha (película, últimos 3 min, sin mandos).
+  continuación" arriba a la derecha (película, última media hora, sin mandos).
   `HubTvGap.kt` + `HubTvGapPlan.kt`: lo que viene, las de más tarde y el
   cartel de la noche.
 - **Paso 3, hecho**: tráileres en los huecos. `HubTvGapPlan.item` da el
   orden (igual que `gapItem` en la web): promos y estrenos de cine
   (`/premieres`, si el canal los lleva) alternados, cada uno con su
-  tráiler una vez y solo si quedan ≥ 90 s. Se usa el `TrailerHost` de la
+  tráiler una vez, si quedan ≥ 90 s y cabe entero. Se usa el `TrailerHost` de la
   app, que pinta **debajo** de las pantallas: en un hueco el reproductor
   va sin fondo y con la vista del vídeo escondida (su superficie lo
   taparía). Si en 8 s no arranca, la tarjeta o lo siguiente.
@@ -238,7 +252,8 @@ que casi todo es nuevo allí. Lo prueba el usuario con Claude Code en su PC.
    - [ ] **Formatos** ("Lo que la tele sabe reproducir"): HEVC, HDR, Dolby.
    - [ ] **Vista previa de canales**: Inicio del mando la calla; al volver
      arranca; OK abre el canal sin cortes. Este arreglo no tiene test.
-   - [ ] **HubPlay TV**: canales, cortinilla, huecos y tráileres.
+   - [ ] **HubPlay TV**: "A continuación" a la media hora, corte en los
+     créditos y tráileres enteros (sección "HubPlay TV en la app").
    - [ ] **Explorar / online**: reproducir, cambiar de fuente, reanudar.
    - [ ] **Buscar**: escribir, bajar y cambiar la búsqueda a media carga.
    - [ ] **De noviembre, sin probar aún**: Opciones → Calidad y Subtítulos;

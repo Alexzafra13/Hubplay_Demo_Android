@@ -14,6 +14,8 @@ data class TrailerRequest(
     val itemId:   String,
     val videoKey: String,
     val site:     String,
+    /** Tiene que haber acabado entonces (`System.nanoTime`): si no cabe entero, no se enseña. */
+    val endsByNanos: Long? = null,
 )
 
 /**
@@ -48,6 +50,10 @@ class TrailerHost(private val scope: CoroutineScope) {
     private val _currentTimeSec = mutableStateOf(0L)
     val currentTimeSec: State<Long> = _currentTimeSec
 
+    /** El tráiler pedido ya no se verá más: acabó, falló o no cabía. */
+    private val _over = mutableStateOf(false)
+    val over: State<Boolean> = _over
+
     /**
      * `true` cuando el último ocultado fue el tráiler acabando por sí solo
      * (o a punto de acabar). Las pantallas lo usan para elegir la animación
@@ -76,9 +82,9 @@ class TrailerHost(private val scope: CoroutineScope) {
      * `WebView` no se recarga.
      */
     @Synchronized
-    fun activate(itemId: String, videoKey: String, site: String, startAtSec: Long = 0L): UUID {
+    fun activate(itemId: String, videoKey: String, site: String, startAtSec: Long = 0L, endsByNanos: Long? = null): UUID {
         val token = UUID.randomUUID()
-        claims[token] = TrailerRequest(itemId, videoKey, site)
+        claims[token] = TrailerRequest(itemId, videoKey, site, endsByNanos)
         recompute(seedTimeSec = startAtSec)
         return token
     }
@@ -117,6 +123,7 @@ class TrailerHost(private val scope: CoroutineScope) {
     fun reportEnded(graceful: Boolean = false) {
         _fadeOutOnHide.value = graceful
         _revealed.value = false
+        _over.value = true
     }
 
     /** Llamado periódicamente con la posición del vídeo (en segundos). */
@@ -152,6 +159,7 @@ class TrailerHost(private val scope: CoroutineScope) {
                 // seedTimeSec del caller (Detail con resume, normal=0)
                 // sobreescribe el reset por defecto.
                 _revealed.value = false
+                _over.value = false
                 _fadeOutOnHide.value = false
                 _currentTimeSec.value = seedTimeSec
             }
