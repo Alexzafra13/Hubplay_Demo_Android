@@ -113,8 +113,8 @@ class ChannelOrderViewModel(
                 .onSuccess { fresh ->
                     _ui.update {
                         // Si ya la está tocando, manda lo que tiene en pantalla.
-                        if (it.channelsByLib[libraryId] !== shown) it
-                        else it.copy(channelsByLib = it.channelsByLib + (libraryId to fresh))
+                        val untouched = it.channelsByLib[libraryId] === shown
+                        if (untouched) it.copy(channelsByLib = it.channelsByLib + (libraryId to fresh)) else it
                     }
                 }
                 .onFailure { Log.w(TAG, "refresh($libraryId) failed", it) }
