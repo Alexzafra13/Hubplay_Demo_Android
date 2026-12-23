@@ -40,7 +40,7 @@ import kotlinx.coroutines.delay
 // ─── Vista previa ───────────────────────────────────────────────────────────
 
 /** Modo vista previa: si está activo y qué hacer con cada tecla. */
-private class PreviewMode(
+internal class PreviewMode(
     val active: Boolean,
     val onKey:  (KeyEvent) -> Boolean,
 )
