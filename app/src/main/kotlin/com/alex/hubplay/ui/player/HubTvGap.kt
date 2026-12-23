@@ -64,20 +64,21 @@ import java.util.Locale
 
 /**
  * El hueco antes de un programa que empieza en punto: van pasando lo que
- * viene, las películas de más tarde, estrenos de cine y el cartel de la
- * noche. El tráiler se pinta en la raíz de la app (`TrailerHostOverlay`),
+ * viene, estrenos de cine, las películas de más tarde, el cartel de la
+ * noche y, al final, el tráiler de la que empieza. El tráiler se pinta en la raíz de la app (`TrailerHostOverlay`),
  * por debajo: las tarjetas lo tapan hasta que hay imagen.
  */
 @Composable
 internal fun HubTvGap(screen: HubTvScreen?, channelName: String, chrome: Boolean) {
     val start = screen?.takeIf { it.isGap }?.program?.start ?: return
     val latest by rememberUpdatedState(screen)
-    var turn by remember(start) { mutableStateOf(gapTurn(0, screen, start)) }
+    var turn by remember(start) { mutableStateOf(gapTurn(null, screen, start)) }
     // Lo que se ve queda fijado al empezar; null si no lleva o no se pudo ver.
     var trailer by remember(turn) { mutableStateOf(turn.item?.trailerKey) }
     val host = LocalTrailerHost.current
     DisposableEffect(turn, trailer) {
-        val token = trailer?.let { host.activate(TRAILER_OWNER, it, "YouTube", endsByNanos = latest.trailersEndNanos) }
+        val endsBy = latest.trailersEndNanos - turn.reserveMs * NANOS_PER_MS
+        val token = trailer?.let { host.activate(TRAILER_OWNER, it, "YouTube", endsByNanos = endsBy) }
         onDispose { token?.let(host::release) }
     }
     LaunchedEffect(turn) {
@@ -116,17 +117,13 @@ internal fun HubTvGap(screen: HubTvScreen?, channelName: String, chrome: Boolean
     TrailerBanner(turn.item, visible = playing && !chrome)
 }
 
-/** Una vuelta del hueco: cada una es distinta aunque enseñe lo mismo. */
-private data class GapTurn(val number: Int, val item: GapItem?)
-
-private fun gapTurn(number: Int, screen: HubTvScreen, start: Instant): GapTurn {
-    val leftMs = (screen.gapEndNanos - System.nanoTime()) / NANOS_PER_MS
-    val fits = leftMs >= HubTvGapPlan.MIN_TRAILER_MS
-    return GapTurn(number, HubTvGapPlan.item(number, screen.promos, screen.premieres, start, fits))
+private fun gapTurn(prev: HubTvGapPlan.Turn?, screen: HubTvScreen, start: Instant): HubTvGapPlan.Turn {
+    val leftMs = (screen.trailersEndNanos - System.nanoTime()) / NANOS_PER_MS
+    return HubTvGapPlan.next(prev, screen.promos, screen.premieres, start, leftMs)
 }
 
-private fun followingTurn(turn: GapTurn, screen: HubTvScreen, start: Instant): GapTurn? =
-    HubTvGapPlan.following(turn.number, turn.item) { gapTurn(it, screen, start).item }?.let { gapTurn(it, screen, start) }
+private fun followingTurn(turn: HubTvGapPlan.Turn, screen: HubTvScreen, start: Instant): HubTvGapPlan.Turn? =
+    HubTvGapPlan.following(turn) { gapTurn(it, screen, start) }
 
 /** Espera a que el tráiler acabe; false si no llegó a verse (no arrancó o no cabe entero). */
 private suspend fun TrailerHost.playThrough(): Boolean {

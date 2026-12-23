@@ -23,52 +23,96 @@ class HubTvGapPlanTest {
     private fun film(n: Int) = HubTvPremiere("E$n", LocalDate.of(2026, 12, 25), inTheaters = false, trailerKey = "e$n")
     private val films = listOf(film(0), film(1), film(2), film(3))
 
-    /** Los turnos seguidos, en corto: "18" una promo, "18+t" con tráiler, "E1" un estreno, "cartel". */
-    private fun turns(count: Int, promos: List<HubTvSlot>, premieres: List<HubTvPremiere> = emptyList(), fits: Boolean = true) =
-        List(count) { turn ->
-            when (val item = HubTvGapPlan.item(turn, promos, premieres, Instant.EPOCH, fits, madrid)) {
-                is GapItem.Promo -> item.slot.title + if (item.trailerKey != null) "+t" else ""
-                is GapItem.Premiere -> item.film.title
-                is GapItem.Board -> "cartel"
-                null -> "nada"
-            }
+    /**
+     * El hueco entero, en corto: "18" una promo, "18+t" con tráiler, "E1" un
+     * estreno, "cartel". Cada tráiler dura [trailerS] y las tarjetas, 12 s.
+     */
+    private fun gap(
+        seconds: Long,
+        promos: List<HubTvSlot>,
+        premieres: List<HubTvPremiere> = emptyList(),
+        trailerS: Long = 140,
+    ): List<String> {
+        val shown = mutableListOf<String>()
+        var left = seconds
+        var turn: HubTvGapPlan.Turn? = null
+        while (left > 0) {
+            turn = HubTvGapPlan.next(turn, promos, premieres, Instant.EPOCH, left * 1000, madrid)
+            val hasTrailer = turn.item?.trailerKey != null
+            shown += name(turn.item)
+            left -= if (hasTrailer) trailerS else 12
         }
+        return shown
+    }
 
-    private fun board(vararg slots: HubTvSlot) =
-        List(slots.size + 1) { HubTvGapPlan.item(it, slots.toList(), emptyList(), Instant.EPOCH, fits = false, madrid) }
-            .filterIsInstance<GapItem.Board>().firstOrNull()
+    private fun name(item: GapItem?) = when (item) {
+        is GapItem.Promo -> item.slot.title + if (item.trailerKey != null) "+t" else ""
+        is GapItem.Premiere -> item.film.title
+        is GapItem.Board -> "cartel"
+        null -> "nada"
+    }
 
-    @Test
-    fun `promos bring their trailer once, then go round without it`() {
-        assertThat(turns(7, listOf(slot(18), slot(20), slot(22))))
-            .containsExactly("18+t", "20+t", "cartel", "22+t", "18", "20", "22").inOrder()
+    private fun board(vararg slots: HubTvSlot): GapItem.Board? {
+        val first = HubTvGapPlan.next(null, slots.toList(), emptyList(), Instant.EPOCH, 0, madrid)
+        return generateSequence(first) { HubTvGapPlan.next(it, slots.toList(), emptyList(), Instant.EPOCH, 0, madrid) }
+            .take(slots.size + 1).map { it.item }.filterIsInstance<GapItem.Board>().firstOrNull()
     }
 
     @Test
-    fun `premieres alternate with promos and what follows goes without trailer`() {
-        assertThat(turns(8, listOf(slot(18), slot(20)), films))
-            .containsExactly("18", "E0", "cartel", "20+t", "E1", "E2", "18", "20").inOrder()
+    fun `like at the cinema, new films and then the trailer of what starts`() {
+        assertThat(gap(480, listOf(slot(18)), films)).containsExactly("18", "E0", "E1", "18+t", "18", "18", "18", "18").inOrder()
+    }
+
+    @Test
+    fun `a short break is the trailer of what starts`() {
+        assertThat(gap(180, listOf(slot(18), slot(20)), films).take(3)).containsExactly("18+t", "18", "20").inOrder()
+    }
+
+    @Test
+    fun `if what starts has no trailer, new films go on until the end`() {
+        val episode = slot(18, kind = "episode").copy(trailerKey = null)
+
+        assertThat(gap(320, listOf(episode), films).take(3)).containsExactly("18", "E0", "E1").inOrder()
+    }
+
+    @Test
+    fun `a long gap also has the films of later, each trailer once and the one that starts last`() {
+        val shown = gap(1200, listOf(slot(18), slot(20)), films)
+
+        assertThat(shown.take(6)).containsExactly("18", "E0", "E1", "cartel", "E2", "20+t").inOrder()
+        assertThat(shown.filter { it.endsWith("+t") }).containsExactly("20+t", "18+t").inOrder()
+        assertThat(shown.takeLastWhile { it != "18+t" }.size).isAtMost(9)
     }
 
     @Test
     fun `without time for a trailer there are only cards`() {
-        assertThat(turns(5, listOf(slot(18), slot(20)), films, fits = false))
-            .containsExactly("18", "18", "cartel", "20", "18").inOrder()
+        assertThat(gap(60, listOf(slot(18), slot(20)), films)).containsExactly("18", "18", "18", "cartel", "18").inOrder()
+    }
+
+    @Test
+    fun `a new film leaves room for the trailer of what starts`() {
+        val first = HubTvGapPlan.next(null, listOf(slot(18)), films, Instant.EPOCH, 480_000, madrid)
+        val film = HubTvGapPlan.next(first, listOf(slot(18)), films, Instant.EPOCH, 468_000, madrid)
+
+        assertThat(film.reserveMs).isEqualTo(150_000)
     }
 
     @Test
     fun `turns that repeat what is on screen are skipped`() {
         val items = listOf("a", "a", "b").map { GapItem.Promo(slot(1).copy(title = it), first = false) }
+        val first = HubTvGapPlan.Turn(0, items[0])
 
-        assertThat(HubTvGapPlan.following(0, items[0]) { items[it % 3] }).isEqualTo(2)
-        assertThat(HubTvGapPlan.following(0, items[0]) { items[0] }).isNull()
+        val next = HubTvGapPlan.following(first) { HubTvGapPlan.Turn(it.number + 1, items[(it.number + 1) % 3]) }
+        assertThat(next?.number).isEqualTo(2)
+        assertThat(HubTvGapPlan.following(first) { HubTvGapPlan.Turn(it.number + 1, items[0]) }).isNull()
     }
 
     @Test
     fun `another gap starts with another premiere`() {
-        val later = HubTvGapPlan.item(1, listOf(slot(18)), films, Instant.ofEpochSecond(60), fits = true, madrid)
+        val start = Instant.ofEpochSecond(60)
+        val first = HubTvGapPlan.next(null, listOf(slot(18)), films, start, 480_000, madrid)
 
-        assertThat((later as GapItem.Premiere).film.title).isEqualTo("E1")
+        assertThat(name(HubTvGapPlan.next(first, listOf(slot(18)), films, start, 468_000, madrid).item)).isEqualTo("E1")
     }
 
     @Test
@@ -91,6 +135,6 @@ class HubTvGapPlanTest {
     @Test
     fun `a single film has no board`() {
         assertThat(board(slot(21), slot(22, kind = "episode"))).isNull()
-        assertThat(turns(1, emptyList())).containsExactly("nada")
+        assertThat(gap(12, emptyList())).containsExactly("nada")
     }
 }
