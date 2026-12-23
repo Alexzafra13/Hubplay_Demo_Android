@@ -80,6 +80,10 @@ rama del mismo nombre:
 - Tráileres: `TrailerPage.kt` (la página y su script) recibe el tiempo que
   hay y no enseña el que no cabe entero; colgado 6 s, fuera, también en Inicio
   y fichas. Antes se cortaban a medias y quedaba la pantalla gris.
+- **Pausa como en el cine** (en la rama, sin probar): `HubTvGapPlan.next`
+  saca lo que viene, estrenos de TMDb y, al final, el tráiler de la película
+  que empieza (se le guardan 2:30). Con una pausa corta, solo ese. La
+  duración la elige el admin en cada canal y la da el servidor.
 - **Probar**: el corte en los créditos (desde el día siguiente a actualizar el
   servidor), que el aviso no moleste media hora fijo, y un tráiler entero
   hasta la tarjeta y la película, sin gris.
@@ -104,7 +108,7 @@ rama del mismo nombre:
   `HubTvGap.kt` + `HubTvGapPlan.kt`: lo que viene, las de más tarde y el
   cartel de la noche.
 - **Paso 3, hecho**: tráileres en los huecos. `HubTvGapPlan.item` da el
-  orden (igual que `gapItem` en la web): promos y estrenos de cine
+  orden (igual que `nextGapTurn` en la web): promos y estrenos de cine
   (`/premieres`, si el canal los lleva) alternados, cada uno con su
   tráiler una vez, si quedan ≥ 90 s y cabe entero. Se usa el `TrailerHost` de la
   app, que pinta **debajo** de las pantallas: en un hueco el reproductor
