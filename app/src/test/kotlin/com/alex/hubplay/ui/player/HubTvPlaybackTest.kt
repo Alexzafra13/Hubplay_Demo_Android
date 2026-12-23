@@ -82,7 +82,7 @@ class HubTvPlaybackTest {
 
         playback(FakeHubTvApi(nows = listOf(HubTvNowDto(film)))).tune("hubtv:a")
 
-        assertThat(screens.last().params?.streamUrl).isEqualTo("/api/v1/stream/m1/master.m3u8?audio=1")
+        assertThat(screens.last().params?.streamUrl).isEqualTo("/api/v1/stream/m1/master.m3u8?audio=1&shared=1")
         assertThat(screens.last().params?.isHls).isTrue()
     }
 

@@ -67,6 +67,7 @@ class TrackOptionsTest {
         assertEquals("/api/v1/stream/x/master.m3u8?audio=1", TrackOptions.masterUrl("x", 1, -1))
         assertEquals("/api/v1/stream/x/master.m3u8?subtitle=0", TrackOptions.masterUrl("x", -1, 0))
         assertEquals("/api/v1/stream/x/master.m3u8?audio=2&subtitle=1", TrackOptions.masterUrl("x", 2, 1))
+        assertEquals("/api/v1/stream/x/master.m3u8?audio=2&shared=1", TrackOptions.masterUrl("x", 2, -1, shared = true))
     }
 
     @Test

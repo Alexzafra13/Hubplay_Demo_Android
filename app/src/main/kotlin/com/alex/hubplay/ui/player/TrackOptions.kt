@@ -141,12 +141,14 @@ object TrackOptions {
     /**
      * Master HLS con la pista de audio (`?audio=N`) y el subtítulo quemado
      * (`?subtitle=N`) elegidos; -1 = ninguno. Mismo orden de parámetros que
-     * usa el backend en las URLs de las variantes.
+     * usa el backend en las URLs de las variantes. [shared]: en un canal de
+     * HubPlay TV, la misma conversión para todos los que lo ven.
      */
-    fun masterUrl(itemId: String, audio: Int, burnSub: Int): String {
+    fun masterUrl(itemId: String, audio: Int, burnSub: Int, shared: Boolean = false): String {
         val params = listOfNotNull(
             audio.takeIf { it >= 0 }?.let { "audio=$it" },
             burnSub.takeIf { it >= 0 }?.let { "subtitle=$it" },
+            "shared=1".takeIf { shared },
         )
         val query = if (params.isEmpty()) "" else "?" + params.joinToString("&")
         return "/api/v1/stream/$itemId/master.m3u8$query"
