@@ -55,6 +55,8 @@ class LiveTvActions(
     val onPlay:           (LiveChannel) -> Unit = {},
     val onToggleFavorite: (LiveChannel) -> Unit = {},
     val onRetry:          () -> Unit = {},
+    /** Canales a la vista: se pide su guía. */
+    val onShow:           (List<String>) -> Unit = {},
 )
 
 /**
@@ -82,6 +84,7 @@ fun LiveTvScreen(
             },
             onToggleFavorite = { viewModel.toggleFavorite(it.id) },
             onRetry          = viewModel::load,
+            onShow           = viewModel::showGuide,
         )
     }
     // Al volver del reproductor: se pudo zapear a otro canal dentro.

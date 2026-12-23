@@ -6,7 +6,6 @@ import com.alex.hubplay.data.api.dto.ChannelDto
 import com.alex.hubplay.data.api.dto.ChannelOrderRequest
 import com.alex.hubplay.data.api.dto.ChannelVisibilityRequest
 import com.alex.hubplay.data.api.dto.EPGProgramDto
-import java.time.Duration
 import java.time.Instant
 import java.time.format.DateTimeParseException
 
@@ -15,9 +14,7 @@ import java.time.format.DateTimeParseException
  * schedules, favourites and the watch beacon.
  *
  * Kept separate from [HomeRepository] because Live TV has its own
- * domain types (channels are not items, programs are not items) and
- * its own refresh cadence (now-playing rolls over every ~30 min, so
- * the ViewModel will repoll bulk schedule on a timer).
+ * domain types (channels are not items, programs are not items).
  */
 class LiveTvRepository(
     private val api:       HubplayApi,
@@ -119,40 +116,19 @@ class LiveTvRepository(
     }
 
     /**
-     * Bulk EPG fetch. Backend defaults to `now-2h .. now+24h` when the
-     * window params are blank; we tighten that to `now-1h .. now+6h`
-     * because the UI only renders now + next today.
+     * La guía de esos canales entre [from] y [to], por id de canal. Quien
+     * llama pide solo la de los que enseña ([ChannelGuide]). Un canal sin
+     * guía puede no venir.
      *
-     * Returns a map keyed by channel id. Channels with no EPG data come
-     * back with an empty list (or are missing from the map entirely —
-     * the caller treats both as "no programs").
+     * Las horas van como instantes: el servidor lee un número suelto en
+     * `from` como "hace N horas", y con "-1" empezaba dentro de una hora.
      */
-    suspend fun fetchBulkSchedule(
-        channelIds: List<String>,
-        fromHours:  Int = -1,
-        toHours:    Int = 6,
-    ): Map<String, List<EpgProgram>> {
+    suspend fun fetchGuide(channelIds: List<String>, from: Instant, to: Instant): Map<String, List<EpgProgram>> {
         val (hubIds, iptvIds) = channelIds.partition(::isHubTv)
-        if (hubIds.isNotEmpty()) {
-            val now = Instant.now()
-            return fetchBulkSchedule(iptvIds, fromHours, toHours) + hubTv.schedule(
-                channelIds = hubIds,
-                from       = now.plus(Duration.ofHours(fromHours.toLong())),
-                to         = now.plus(Duration.ofHours(toHours.toLong())),
-            )
-        }
-        if (iptvIds.isEmpty()) return emptyMap()
-        // The backend caps at 5_000 channels per request; we never get
-        // close to that in practice (a fat M3U is ~1_500), so a single
-        // round-trip is fine. If it ever does explode, chunk here.
-        val resp = api.bulkSchedule(
-            BulkScheduleRequest(
-                channels = channelIds,
-                from     = fromHours.toString(),
-                to       = toHours.toString(),
-            ),
-        )
-        return resp.data.orEmpty().mapValues { (_, progs) ->
+        val hub = if (hubIds.isEmpty()) emptyMap() else hubTv.schedule(hubIds, from, to)
+        if (iptvIds.isEmpty()) return hub
+        val resp = api.bulkSchedule(BulkScheduleRequest(channels = iptvIds, from = from.toString(), to = to.toString()))
+        return hub + resp.data.orEmpty().mapValues { (_, progs) ->
             progs.mapNotNull { it.toDomain() }
                 .sortedBy { it.startTime }
         }

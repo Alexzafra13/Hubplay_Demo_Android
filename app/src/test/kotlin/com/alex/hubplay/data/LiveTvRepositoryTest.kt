@@ -1,10 +1,14 @@
 package com.alex.hubplay.data
 
+import com.alex.hubplay.data.api.dto.BulkScheduleRequest
+import com.alex.hubplay.data.api.dto.BulkScheduleResponse
 import com.alex.hubplay.data.api.dto.ChannelDto
 import com.alex.hubplay.data.api.dto.ChannelsResponse
+import com.alex.hubplay.data.api.dto.EPGProgramDto
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.time.Instant
 
 class LiveTvRepositoryTest {
 
@@ -32,6 +36,34 @@ class LiveTvRepositoryTest {
         assertThat(repository.fetchChannelsForPersonalisation(LiveTvRepository.ALL_LISTS)).hasSize(3)
         repository.fetchChannelsForPersonalisation("tdt")
         assertThat(asked).containsExactly("listAllChannels[true]", "listChannels[tdt, false, true]").inOrder()
+    }
+
+    @Test
+    fun `la guia se pide con horas exactas y empieza antes de ahora`() = runTest {
+        lateinit var request: BulkScheduleRequest
+        val api = fakeHubplayApi { _, args ->
+            request = args.first() as BulkScheduleRequest
+            BulkScheduleResponse(
+                data = mapOf(
+                    "la1" to listOf(
+                        EPGProgramDto(id = "b", title = "Cine", startTime = "2026-12-23T21:00:00Z", endTime = "2026-12-23T23:00:00Z"),
+                        EPGProgramDto(id = "a", title = "Noticias", startTime = "2026-12-23T20:00:00Z", endTime = "2026-12-23T21:00:00Z"),
+                    ),
+                ),
+            )
+        }
+        val hubTv = HubTvRepository(FakeHubTvApi(guide = mapOf("cine" to emptyList()))) { SERVER }
+        val from = Instant.parse("2026-12-23T19:40:00Z")
+
+        val guide = LiveTvRepository(api, hubTv) { SERVER }
+            .fetchGuide(listOf("hubtv:cine", "la1"), from, from.plusSeconds(3600))
+
+        assertThat(guide.getValue("la1").map { it.title }).containsExactly("Noticias", "Cine").inOrder()
+        assertThat(guide.keys).containsExactly("hubtv:cine", "la1")
+        assertThat(request.channels).containsExactly("la1")
+        // Con "-1" el servidor entendia "dentro de una hora".
+        assertThat(request.from).isEqualTo("2026-12-23T19:40:00Z")
+        assertThat(request.to).isEqualTo("2026-12-23T20:40:00Z")
     }
 
     private companion object {

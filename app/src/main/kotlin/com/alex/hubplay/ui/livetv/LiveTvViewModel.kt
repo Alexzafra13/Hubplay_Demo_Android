@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.alex.hubplay.data.ChannelGuide
 import com.alex.hubplay.data.ChannelOrderStore
 import com.alex.hubplay.data.EpgProgram
 import com.alex.hubplay.data.LiveChannel
@@ -37,12 +38,11 @@ import java.time.Instant
  *     channel order + hidden overlay before responding, so we don't
  *     re-sort or filter client-side — that gives us multi-device sync
  *     for free.
- *  2. **EPG window** — bulk schedule for all visible channels covering
- *     now-1h .. now+6h. Refreshed every 5 minutes so late-arriving EPG
- *     and rolled-over slots stay in sync.
- *  3. **Now ticker** — a cheap 30s heartbeat that just bumps a `nowEpoch`
- *     value so the screen recomputes progress bars and "next" rotations
- *     without refetching.
+ *  2. **Guía** — solo la de los canales que enseña la pantalla
+ *     ([showGuide], [ChannelGuide]).
+ *  3. **Now ticker** — a cheap 30s heartbeat that bumps `nowEpoch` so the
+ *     screen recomputes progress bars and "next" rotations, y renueva la
+ *     guía a la vista si se ha quedado vieja.
  *  4. **Optimistic favourites** — local set updates immediately; server
  *     call backfills; revert on failure.
  *
@@ -66,10 +66,16 @@ class LiveTvViewModel(
     private val _ui = MutableStateFlow(LiveTvUiState(isLoading = true))
     val ui: StateFlow<LiveTvUiState> = _ui.asStateFlow()
 
+    private val guide = ChannelGuide(repository::fetchGuide, viewModelScope) { fresh ->
+        _ui.update { it.copy(scheduleByChannel = it.scheduleByChannel + fresh) }
+    }
+
+    /** Canales en pantalla, según la última que avisó (la lista o la guía por horas). */
+    private var shownIds = emptyList<String>()
+
     init {
         load()
         startNowTicker()
-        startScheduleRefresher()
         observeOrderEdits()
         observeServerEvents()
     }
@@ -91,7 +97,6 @@ class LiveTvViewModel(
                             // Primera carga: se entra en el último canal visto.
                             focusedChannelId = if (it.lastLoadedAt == null) entry else it.focusedChannelId,
                             tunedChannelId   = if (it.lastLoadedAt == null) entry else it.tunedChannelId,
-                            scheduleByChannel = snapshot.schedule,
                             lastLoadedAt     = Instant.now(),
                             nowEpoch         = System.currentTimeMillis(),
                         )
@@ -114,6 +119,15 @@ class LiveTvViewModel(
         if (_ui.value.focusedChannelId == channelId) return
         _ui.update { it.copy(focusedChannelId = channelId) }
     }
+
+    /** La pantalla enseña estos canales: se pide la guía que les falte. */
+    fun showGuide(channelIds: List<String>) {
+        shownIds = channelIds
+        refreshGuide()
+    }
+
+    /** Con la del canal puesto, que se ve de fondo aunque su fila no esté. */
+    private fun refreshGuide() = guide.show(shownIds + listOfNotNull(_ui.value.tunedChannel?.id))
 
     /** Optimistic favourite toggle — flips locally, then calls the server. */
     fun toggleFavorite(channelId: String) {
@@ -175,6 +189,7 @@ class LiveTvViewModel(
                 val changed = fresh.first() != it.recentIds.firstOrNull()
                 it.copy(recentIds = fresh, tunedChannelId = if (changed) fresh.first() else it.tunedChannelId)
             }
+            refreshGuide()
         }
     }
 
@@ -190,7 +205,6 @@ class LiveTvViewModel(
                 groups    = emptyList(),
                 favorites = emptySet(),
                 recentIds = emptyList(),
-                schedule  = emptyMap(),
             )
         }
 
@@ -223,16 +237,7 @@ class LiveTvViewModel(
         val favorites = favoritesDeferred.await()
         val recentIds = recentsDeferred.await()
 
-        // 3) Bulk schedule. One round-trip even with hundreds of channels.
-        val schedule = if (channels.isEmpty()) {
-            emptyMap()
-        } else {
-            runCatching { repository.fetchBulkSchedule(channels.map { it.id }) }
-                .onFailure { Log.w(TAG, "bulkSchedule failed", it) }
-                .getOrDefault(emptyMap())
-        }
-
-        InventorySnapshot(channels, groups, favorites, recentIds, schedule)
+        InventorySnapshot(channels, groups, favorites, recentIds)
     }
 
     /**
@@ -269,33 +274,15 @@ class LiveTvViewModel(
 
     /**
      * 30s heartbeat — bumps `nowEpoch` so progress bars and current-program
-     * picks recompute. Does NOT refetch.
+     * picks recompute. Sin nadie mirando (con un canal abierto), la guía
+     * no se renueva.
      */
     private fun startNowTicker() {
         viewModelScope.launch {
             while (true) {
                 delay(NOW_TICK_MS)
                 _ui.update { it.copy(nowEpoch = System.currentTimeMillis()) }
-            }
-        }
-    }
-
-    /**
-     * 5-minute schedule refresher — re-pulls bulk EPG so late-arriving
-     * programs and slot rollovers stay accurate. Channels list is NOT
-     * refetched here; M3U churn is rare and would be a separate trigger.
-     */
-    private fun startScheduleRefresher() {
-        viewModelScope.launch {
-            while (true) {
-                delay(SCHEDULE_REFRESH_MS)
-                val channelIds = _ui.value.channels.map { it.id }
-                if (channelIds.isEmpty()) continue
-                runCatching { repository.fetchBulkSchedule(channelIds) }
-                    .onSuccess { fresh ->
-                        _ui.update { it.copy(scheduleByChannel = fresh) }
-                    }
-                    .onFailure { Log.w(TAG, "schedule refresh failed", it) }
+                if (_ui.subscriptionCount.value > 0) refreshGuide()
             }
         }
     }
@@ -305,13 +292,11 @@ class LiveTvViewModel(
         val groups:    List<String>,
         val favorites: Set<String>,
         val recentIds: List<String>,
-        val schedule:  Map<String, List<EpgProgram>>,
     )
 
     companion object {
         private const val TAG                  = "LiveTvViewModel"
         private const val NOW_TICK_MS          = 30_000L
-        private const val SCHEDULE_REFRESH_MS  = 5L * 60_000L
 
         /**
          * Visible spelling of a raw group name as it arrives from the
@@ -357,6 +342,7 @@ data class LiveTvUiState(
     val favorites:         Set<String> = emptySet(),
     /** Most recently watched channel ids, newest first (server-fed). */
     val recentIds:         List<String> = emptyList(),
+    /** La guía ya pedida; un canal sin entrada es que aún no ha llegado. */
     val scheduleByChannel: Map<String, List<EpgProgram>> = emptyMap(),
     val focusedChannelId:  String? = null,
     /** Canal puesto: el último que se abrió. Es el que se ve arriba. */

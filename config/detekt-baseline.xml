@@ -114,8 +114,6 @@
     <ID>MagicNumber:PlayerScreen.kt$5_000L</ID>
     <ID>MagicNumber:PlayerViewModel.kt$PlayerViewModel$15_000L</ID>
     <ID>MagicNumber:PlayerViewModel.kt$PlayerViewModel$404</ID>
-    <ID>MagicNumber:PlayerViewModel.kt$PlayerViewModel$5L</ID>
-    <ID>MagicNumber:PlayerViewModel.kt$PlayerViewModel$60_000L</ID>
     <ID>MagicNumber:ProfileRepository.kt$ProfileRepository$401</ID>
     <ID>MagicNumber:ProfileRepository.kt$ProfileRepository$403</ID>
     <ID>MagicNumber:QrCode.kt$96</ID>
@@ -170,7 +168,6 @@
     <ID>MultiLineIfElse:LoginViewModel.kt$LoginViewModel$state.copy(lanDiscovery = state.lanDiscovery + entry)</ID>
     <ID>MultiLineIfElse:PlayerScreen.kt$ChromeState.Hidden</ID>
     <ID>MultiLineIfElse:PlayerScreen.kt$ChromeState.Visible</ID>
-    <ID>MultiLineIfElse:PlayerViewModel.kt$PlayerViewModel$emptyMap()</ID>
     <ID>MultiLineIfElse:PlayerViewModel.kt$PlayerViewModel$it.favorites + channelId</ID>
     <ID>MultiLineIfElse:PlayerViewModel.kt$PlayerViewModel$it.favorites - channelId</ID>
     <ID>MultiLineIfElse:PlayerViewModel.kt$PlayerViewModel$liveTvRepo.addFavorite(channelId)</ID>
