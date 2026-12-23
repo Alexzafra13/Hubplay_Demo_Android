@@ -71,8 +71,7 @@ Canales hechos con la biblioteca del servidor (backend: `internal/hubtv`,
 `main` del 2026-12-22 (sin él no salen, y ya).
 
 **Tras la primera prueba en la tele (2026-12-23)**, en `main`, **sin
-probar**, con el servidor de `main` del mismo día (lo marcado "en la rama"
-está en `claude/intelligent-lovelace-z802hn` de los dos repos):
+probar**, con el servidor de `main` del mismo día:
 - "A continuación" sale la última media hora (`NEXT_MS`; eran 3 min).
 - `HubTvCut.kt`: al llegar al final de la franja (en una película, 10 s
   después de empezar los créditos; lo calcula el servidor) funde imagen y
@@ -80,11 +79,11 @@ está en `claude/intelligent-lovelace-z802hn` de los dos repos):
 - Tráileres: `TrailerPage.kt` (la página y su script) recibe el tiempo que
   hay y no enseña el que no cabe entero; colgado 6 s, fuera, también en Inicio
   y fichas. Antes se cortaban a medias y quedaba la pantalla gris.
-- **Pausa como en el cine** (en la rama, sin probar): `HubTvGapPlan.next`
+- **Pausa como en el cine** (sin probar): `HubTvGapPlan.next`
   saca lo que viene, estrenos de TMDb y, al final, el tráiler de la película
   que empieza (se le guardan 2:30). Con una pausa corta, solo ese. La
   duración la elige el admin en cada canal y la da el servidor.
-- **Conversión compartida** (en la rama, sin probar): los canales piden el
+- **Conversión compartida** (sin probar): los canales piden el
   vídeo con `shared=1` y quienes ven el mismo usan una sola conversión.
 - **Probar**: el corte en los créditos (desde el día siguiente a actualizar el
   servidor), que el aviso no moleste media hora fijo, y un tráiler entero
