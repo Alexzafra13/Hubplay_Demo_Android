@@ -46,6 +46,7 @@ import coil3.compose.AsyncImagePainter
 import com.alex.hubplay.R
 import com.alex.hubplay.data.EpgProgram
 import com.alex.hubplay.data.LiveChannel
+import com.alex.hubplay.ui.livetv.remainingLabel
 import com.alex.hubplay.ui.theme.Accent
 import java.time.Instant
 import java.time.ZoneId
@@ -509,17 +510,6 @@ private fun buildMetaLine(program: EpgProgram, now: Instant, remaining: String):
     val range  = "${formatTime(program.startTime)} – ${formatTime(program.endTime)}"
     val genre  = program.category.takeIf { it.isNotBlank() }
     return listOfNotNull(range, genre, remaining).joinToString("  ·  ")
-}
-
-@androidx.compose.runtime.Composable
-private fun remainingLabel(program: EpgProgram, now: Instant): String {
-    val secondsLeft = program.endTime.epochSecond - now.epochSecond
-    if (secondsLeft <= 0L) return stringResource(R.string.livetv_remaining_ending)
-    val minutesLeft = (secondsLeft / 60L).coerceAtLeast(1L)
-    return when {
-        minutesLeft < 60L -> stringResource(R.string.livetv_remaining_minutes, minutesLeft)
-        else              -> stringResource(R.string.livetv_remaining_hours_minutes, minutesLeft / 60L, minutesLeft % 60L)
-    }
 }
 
 private fun initialsFromName(name: String): String {

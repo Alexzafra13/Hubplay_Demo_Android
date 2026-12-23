@@ -67,8 +67,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * La guía con los datos del ViewModel de TV en directo: los canales del
- * filtro activo y la EPG que ya descargó (ahora − 1 h … ahora + 6 h, que
+ * La guía con los datos del ViewModel de TV en directo: todos los
+ * canales y la EPG que ya descargó (ahora − 1 h … ahora + 6 h, que
  * se refresca sola cada 5 min).
  */
 @Composable
@@ -84,10 +84,10 @@ fun LiveGuideRoute(viewModel: LiveTvViewModel, onPlayChannel: (String) -> Unit) 
         }
         return
     }
-    val label = filterLabel(ui.filter)
-    val data = remember(ui.visibleChannels, ui.scheduleByChannel, ui.nowEpoch, label) {
+    val label = stringResource(R.string.livetv_filter_all)
+    val data = remember(ui.channels, ui.scheduleByChannel, ui.nowEpoch, label) {
         GuideData(
-            channels       = ui.visibleChannels,
+            channels       = ui.channels,
             schedule       = ui.scheduleByChannel,
             now            = Instant.ofEpochMilli(ui.nowEpoch),
             filterLabel    = label,
@@ -101,14 +101,6 @@ fun LiveGuideRoute(viewModel: LiveTvViewModel, onPlayChannel: (String) -> Unit) 
             onPlayChannel(ch.id)
         },
     )
-}
-
-@Composable
-private fun filterLabel(filter: ChannelFilter): String = when (filter) {
-    ChannelFilter.All       -> stringResource(R.string.livetv_filter_all)
-    ChannelFilter.Favorites -> stringResource(R.string.livetv_filter_favorites)
-    ChannelFilter.Recent    -> stringResource(R.string.livetv_filter_recent)
-    is ChannelFilter.Group  -> filter.name
 }
 
 /**
@@ -434,7 +426,7 @@ private object GuideBringIntoViewSpec : BringIntoViewSpec {
 
 private val clockFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
-private fun clock(t: Instant): String = clockFormat.format(t.atZone(ZoneId.systemDefault()))
+internal fun clock(t: Instant): String = clockFormat.format(t.atZone(ZoneId.systemDefault()))
 
 private fun minutesToDp(minutes: Float): Dp = DP_PER_MINUTE * minutes
 

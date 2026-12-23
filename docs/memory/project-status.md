@@ -396,8 +396,31 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   un `ScrollState` horizontal compartido por regla y filas; título pegado
   al borde visible en layout (no recompone); `GuideBringIntoViewSpec`
   evita saltos en el tiempo al moverse. Comparte el ViewModel de TV en
-  directo (`getBackStackEntry`). El pie del menú de TV en directo va en
-  `LiveTvFooterActions`.
+  directo (`getBackStackEntry`).
+- **TV en directo** (`ui/livetv/LiveTvBoard.kt`): estructura copiada de
+  Plex a petición del autor (2026-12-23), tras descartar cuatro diseños
+  propios: menús pegados, barra + lista + vista previa, y vídeo a pantalla
+  completa con una lista (categorías al lado o en línea). Arriba, ficha de
+  lo enfocado y el canal PUESTO en vídeo (`tunedChannelId`: no cambia al
+  moverse, solo con OK). Debajo, categorías en columna y todos los canales
+  en una sola lista por secciones (`liveSections`) con "Al aire" y "A
+  continuación"; la columna es el índice de la lista. Diferencias con
+  Plex: moverse por las categorías ya lleva la lista (allí hay que dar a
+  OK), OK en el logo = favorito y Atrás abre el menú (`menuEntry`).
+  El foco es de la fila entera y ←/→ cambian la celda (`LiveColumn`).
+  Lo enfocado no se mueve de sitio (`FixedSlotSpec`). `FocusHolder` guarda
+  el foco al cargar para que no se abra el menú. La pulsación larga va en
+  la lista, no en la fila (al soltar OK se abría el canal vecino).
+  Aspecto según una foto de Plex (bloquea `screencap`): el fondo sale de
+  los dos tonos de la imagen del programa o el logo (`AmbientHues.kt`),
+  con brillos fijos para que el blanco se lea. Es una textura de 96×54
+  encima del vídeo, con su hueco en el alfa. Celdas en blanco translúcido,
+  y el menú plegado no pinta fondo aquí (`ClearShellRail`). Sin mirar aún
+  en la tele: color, bandas y fluidez.
+  Recorridos del mando en `LiveTvScreenshots`. Probado en la Mi TV
+  (2026-12-23): entrar, categorías, abrir un canal, volver a la misma fila
+  y Atrás al menú. Falta allí: favorito con OK en el logo, pulsación
+  larga, celda "A continuación" y fluidez al bajar rápido.
 - **Catálogo** (`ui/catalog/`: Películas, Series y Colecciones con la
   misma `CatalogScreen`): orden `sort_title` asc (el del servidor; no quita
   artículos y tiene títulos fuera de sitio), páginas de 120 y solo una

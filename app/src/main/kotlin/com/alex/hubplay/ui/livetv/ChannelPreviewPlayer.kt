@@ -11,12 +11,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -36,32 +36,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.OkHttpClient
 
 /**
- * Muted live preview of a channel — lives inside [LiveHero] on the
- * right side. Pluto TV / Rakuten TV / Xiaomi TV+ all do this:
- * navigating the grid plays a soundless thumbnail of the focused
- * channel so the user can decide before committing.
+ * Vista previa en directo de un canal, con sonido: moverse por la lista se
+ * siente como zapear. La usan el panel derecho de TV en directo e Inicio.
  *
- * Implementation rules so this doesn't burn the server or the device:
+ * Reglas para no castigar al servidor ni a la tele:
  *
- *  1. **Debounce 1.2 s** — only prepare the stream after the focused
- *     channel has been stable for that long. Zapping through the grid
- *     never spawns new transmux sessions on the backend.
- *  2. **Audio disabled** at the track-selection level (not just muted)
- *     so the decoder doesn't even create an AudioTrack.
- *  3. **Single ExoPlayer instance** held by the Composable; we swap
- *     MediaSource on each channel change. Re-creating an ExoPlayer on
- *     every D-pad press would burn ~50 ms per zap.
- *  4. **Auth via OkHttp data-source factory** — same Bearer header
- *     the main player uses. Without it, every preview fetch would
- *     401 against the protected HLS endpoint.
- *  5. **No chrome of its own** — no background, no clip, no border.
- *     [LiveHero] owns the fade gradient that dissolves the video's
- *     left edge into the page background. This is what makes the
- *     preview feel like part of the hero instead of a video card
- *     pasted onto it.
+ *  1. **Espera de 1,2 s**: solo se abre el stream cuando el foco se ha
+ *     parado. Pasar rápido por la lista no crea sesiones de transmux.
+ *  2. **Un solo ExoPlayer**: al cambiar de canal se cambia la fuente.
+ *  3. **Mismo OkHttp autenticado** que el reproductor (el HLS es privado).
+ *  4. **Solo con la app delante**: al salir (HOME) se para y se da de baja
+ *     del canal; al volver arranca otra vez.
+ *  5. **Sin marco propio**: fondo, recorte y degradados los pone quien la usa.
  *
- * The preview is opt-in via [enabled]; pass `false` to suppress
- * (e.g. low-power mode or a future "data saver" setting).
+ * Nunca abre el canal a pantalla completa por su cuenta: eso es cosa de OK.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -70,7 +58,6 @@ fun ChannelPreviewPlayer(
     authState:    AuthState,
     okHttpClient: OkHttpClient,
     enabled:      Boolean = true,
-    onAutoTune:   ((LiveChannel) -> Unit)? = null,
     modifier:     Modifier = Modifier,
     fallback:     @Composable () -> Unit,
 ) {
@@ -85,29 +72,16 @@ fun ChannelPreviewPlayer(
     }
     val state by controller.state.collectAsState()
 
-    LaunchedEffect(channel?.id, enabled) {
-        if (!enabled || channel == null) {
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val active = enabled && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+
+    LaunchedEffect(channel?.id, active) {
+        if (!active || channel == null) {
             controller.stop()
             return@LaunchedEffect
         }
         delay(DEBOUNCE_MS)
         controller.play(channel)
-    }
-
-    // Auto-tune: when the preview has been playing the same channel
-    // for AUTO_TUNE_MS, fire onAutoTune so the screen opens the
-    // full-screen player. Tracks `lastAutoTunedId` to avoid an instant
-    // re-tune when the user backs out of the player and the same
-    // channel is still focused.
-    var lastAutoTunedId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(channel?.id, state) {
-        val ch = channel ?: return@LaunchedEffect
-        val callback = onAutoTune ?: return@LaunchedEffect
-        if (state !is PreviewState.Playing) return@LaunchedEffect
-        if (ch.id == lastAutoTunedId) return@LaunchedEffect
-        delay(AUTO_TUNE_MS)
-        lastAutoTunedId = ch.id
-        callback(ch)
     }
 
     Box(modifier = modifier) {
@@ -233,10 +207,3 @@ private sealed class PreviewState {
 }
 
 private const val DEBOUNCE_MS = 1_200L
-/**
- * How long the preview has to keep playing the same channel before
- * we auto-tune the user into the full-screen player. 8 s gives plenty
- * of room to D-pad away if the user just landed on this channel
- * mid-zap and doesn't actually want to commit — 5 s felt too eager.
- */
-private const val AUTO_TUNE_MS = 8_000L

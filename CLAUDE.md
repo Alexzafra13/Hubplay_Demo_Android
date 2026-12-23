@@ -38,7 +38,8 @@ Versiones en `gradle/libs.versions.toml` con comentarios explicando el porqué. 
 ./gradlew :app:bundleRelease         # AAB firmado (necesita env vars de release)
 ```
 
-CI corre en cada push: `openApiGenerate → detekt → testDebugUnitTest →
+CI corre en cada push a `main` o `claude/**` y en cada PR a `main`:
+`openApiGenerate → detekt → testDebugUnitTest →
 capturas Robolectric (-Pscreenshots, tests de UI) → assembleDebug`.
 
 ---
@@ -61,7 +62,7 @@ app/src/main/kotlin/com/alex/hubplay/
   ui/                        # resto por feature: login, livetv, catalog, detail, player, …
 app/src/main/res/
   values/strings.xml         # es-ES (default locale)
-  values-en/strings.xml      # en (114 keys, parity verificado)
+  values-en/strings.xml      # en (mismas claves que values/)
   drawable/                  # brand_mark, brand_wordmark, ic_launcher
 config/detekt.yml            # static analysis config (Compose-tuned)
 config/detekt-baseline.xml   # findings grandfathered
@@ -84,7 +85,7 @@ Ver `docs/memory/` (versionado en git) para contexto entre sesiones:
 - `project-status.md` — **entrypoint**: estado, cómo probar en la TV
   real y el emulador (adb, emparejado, capturas), arquitectura viva,
   decisiones de diseño/rendimiento y pendientes.
-- `archive/` — histórico de sesiones (mayo–septiembre 2026) y audits
+- `archive/` — histórico de sesiones (desde mayo de 2026) y audits
   cerrados. Solo para arqueología; no leer al arrancar.
 
 **Leer `docs/memory/project-status.md` al inicio de cada sesión**.
@@ -93,7 +94,8 @@ Ver `docs/memory/` (versionado en git) para contexto entre sesiones:
 
 - Compilar desde Git Bash con `JAVA_HOME=~/.jdks/jbr-21.0.7` (el JBR
   de Android Studio falla desde Git Bash con "could not open jvm.cfg").
-- Comando de validación completo (lo que corre CI):
+- Validación local antes de subir (CI pasa además las capturas
+  Robolectric, ver "Comandos habituales"):
   `JAVA_HOME=~/.jdks/jbr-21.0.7 ./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug -q`
 - `sed -i 'Na\…'` de Git Bash aplana los saltos de línea al insertar
   varias líneas: para insertar bloques usar el tool Edit o `r fichero`.
@@ -121,28 +123,14 @@ Ver `docs/memory/` (versionado en git) para contexto entre sesiones:
 
 ## Backlog estratégico
 
-Ver `docs/memory/project-status.md → Backlog priorizado`. Lo más
+Ver `docs/memory/project-status.md → §6 Pendiente`. Lo más
 candente para la siguiente sesión:
 
-1. ~~**Pantalla de reorder canales + hide canales**~~ — HECHO.
-2. ~~**"Recientemente visto"** filtro auto en sidebar Live TV~~ — HECHO
-   (2026-06-10, server-backed vía `/me/channels/continue-watching`).
-3. ~~**"Compartido contigo"** (federación `/me/peers/*`)~~ — HECHO
-   2026-11-26 (pestaña, ficha, reproducción, rails, búsqueda).
-4. ~~**Vista EPG grid completa**~~ — HECHO 2026-11-28 ("Guía completa"
-   en el pie del menú de TV en directo; la portada no cambia).
-5. ~~**Tests de Compose UI** en CI~~ — HECHO 2026-11-28 con las capturas
-   Robolectric (sin emulador); siguen sin tests instrumentados.
-6. **Baseline Profile**: hay uno escrito a mano con comodines
+1. **Probar en la TV lo que está en `main` sin probar**: HubPlay TV,
+   Explorar / online y lo de 2026-11-26..28. Qué mirar en cada uno:
+   project-status, sección de cada función y §0.
+2. **Baseline Profile**: hay uno escrito a mano con comodines
    (`app/src/main/baseline-prof.txt`); generarlo en el aparato con
    Macrobenchmark sigue pendiente (necesita device real).
-7. **Desplegar el backend y probar en la TV todo lo de 2026-11-26..28**
-   — guía paso a paso en project-status §0.
-8. ~~**Commitear el pulido de TV del 2026-11-29**~~ — HECHO (commits
-   "1" y "2" en `main`).
-9. ~~**Fusionar `claude/awesome-volta-6g6jws`**~~ — HECHO (PR #74).
-10. **Explorar / online** (add-ons del servidor, 2026-12-20) en la rama
-    `claude/sharp-einstein-w49dz4`: probar en la TV y fusionar. Ver
-    project-status → "Explorar".
 
 Descartados explícitamente: MediaSession (Android Auto), Cast.

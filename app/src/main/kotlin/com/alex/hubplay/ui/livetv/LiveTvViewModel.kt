@@ -43,8 +43,7 @@ import java.time.Instant
  *  3. **Now ticker** — a cheap 30s heartbeat that just bumps a `nowEpoch`
  *     value so the screen recomputes progress bars and "next" rotations
  *     without refetching.
- *  4. **Filter** — All / Favourites / Group(name).
- *  5. **Optimistic favourites** — local set updates immediately; server
+ *  4. **Optimistic favourites** — local set updates immediately; server
  *     call backfills; revert on failure.
  *
  * Design notes:
@@ -80,6 +79,7 @@ class LiveTvViewModel(
         viewModelScope.launch {
             runCatching { fetchInventory() }
                 .onSuccess { snapshot ->
+                    val entry = entryChannelId(snapshot.channels, snapshot.recentIds)
                     _ui.update {
                         it.copy(
                             isLoading        = false,
@@ -88,6 +88,9 @@ class LiveTvViewModel(
                             groups           = snapshot.groups,
                             favorites        = snapshot.favorites,
                             recentIds        = snapshot.recentIds,
+                            // Primera carga: se entra en el último canal visto.
+                            focusedChannelId = if (it.lastLoadedAt == null) entry else it.focusedChannelId,
+                            tunedChannelId   = if (it.lastLoadedAt == null) entry else it.tunedChannelId,
                             scheduleByChannel = snapshot.schedule,
                             lastLoadedAt     = Instant.now(),
                             nowEpoch         = System.currentTimeMillis(),
@@ -106,19 +109,7 @@ class LiveTvViewModel(
         }
     }
 
-    /** Toggle a chip in the filter row. */
-    fun setFilter(filter: ChannelFilter) {
-        _ui.update { it.copy(filter = filter) }
-    }
-
-    /**
-     * Driven by [ChannelRow.onFocusChanged]. The hero on top of the
-     * screen renders whichever channel is currently focused so the user
-     * gets a Movistar-style preview as they scroll the list.
-     *
-     * `null` means "no row focused yet" — we'll still show a sensible
-     * default (the first visible channel) in [LiveTvUiState.heroChannel].
-     */
+    /** Fila enfocada: la usa la guía por horas para abrirse en el mismo canal. */
     fun setFocusedChannel(channelId: String?) {
         if (_ui.value.focusedChannelId == channelId) return
         _ui.update { it.copy(focusedChannelId = channelId) }
@@ -159,6 +150,7 @@ class LiveTvViewModel(
      * the player — the server copy catches up via the beacon.
      */
     fun recordWatch(channelId: String) {
+        _ui.update { it.copy(tunedChannelId = channelId) }
         if (isHubTv(channelId)) return
         _ui.update {
             val bumped = listOf(channelId) + it.recentIds.filterNot { id -> id == channelId }
@@ -167,6 +159,22 @@ class LiveTvViewModel(
         viewModelScope.launch {
             runCatching { repository.recordWatch(channelId) }
                 .onFailure { Log.w(TAG, "recordWatch($channelId) failed", it) }
+        }
+    }
+
+    /**
+     * Relee los vistos: en el reproductor se puede zapear y el último canal
+     * ya no ser el que se abrió desde aquí. Si no cambian, no toca nada (un
+     * canal de HubPlay TV no sale en esa lista y sigue siendo el puesto).
+     */
+    fun refreshRecents() {
+        if (_ui.value.lastLoadedAt == null) return
+        viewModelScope.launch {
+            val fresh = runCatching { repository.fetchRecentChannelIds() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@launch
+            _ui.update {
+                val changed = fresh.first() != it.recentIds.firstOrNull()
+                it.copy(recentIds = fresh, tunedChannelId = if (changed) fresh.first() else it.tunedChannelId)
+            }
         }
     }
 
@@ -352,8 +360,9 @@ data class LiveTvUiState(
     /** Most recently watched channel ids, newest first (server-fed). */
     val recentIds:         List<String> = emptyList(),
     val scheduleByChannel: Map<String, List<EpgProgram>> = emptyMap(),
-    val filter:            ChannelFilter = ChannelFilter.All,
     val focusedChannelId:  String? = null,
+    /** Canal puesto: el último que se abrió. Es el que se ve arriba. */
+    val tunedChannelId:    String? = null,
     /** Bumped by the 30s ticker so derived views recompute. */
     val nowEpoch:          Long = System.currentTimeMillis(),
     val lastLoadedAt:      Instant? = null,
@@ -370,30 +379,7 @@ data class LiveTvUiState(
         return recentIds.mapNotNull { byId[it] }
     }
 
-    /**
-     * Applies the active filter to the channel list, preserving the order
-     * already baked in by [LiveTvViewModel.fetchInventory] (per-library:
-     * default LCN sort overridden by the user's saved reorder). The
-     * Recents filter is the exception: it renders in recency order.
-     */
-    val visibleChannels: List<LiveChannel> get() = when (val f = filter) {
-        ChannelFilter.All       -> channels
-        ChannelFilter.Recent    -> recentChannels
-        ChannelFilter.Favorites -> channels.filter { it.id in favorites }
-        is ChannelFilter.Group  -> channels.filter { it.groupName.equals(f.name, ignoreCase = true) }
-    }
-
-    /**
-     * The channel the hero panel should render right now.
-     *  - If a row is focused → that channel.
-     *  - Else → the first visible channel (cold-start preview).
-     *  - Else → null (empty state — hero collapses).
-     */
-    val heroChannel: LiveChannel? get() {
-        val visible = visibleChannels
-        val pinned = focusedChannelId?.let { id -> visible.firstOrNull { it.id == id } }
-        return pinned ?: visible.firstOrNull()
-    }
+    val tunedChannel: LiveChannel? get() = channels.firstOrNull { it.id == tunedChannelId } ?: channels.firstOrNull()
 
     /** Returns the program airing on this channel at the current tick, if any. */
     fun nowProgramFor(channelId: String): EpgProgram? {
@@ -408,11 +394,8 @@ data class LiveTvUiState(
     }
 }
 
-sealed class ChannelFilter {
-    object All        : ChannelFilter()
-    object Favorites  : ChannelFilter()
-
-    /** Auto-generated "recently watched" filter — hidden until there's history. */
-    object Recent     : ChannelFilter()
-    data class Group(val name: String) : ChannelFilter()
+/** Canal en el que se entra: el último visto que siga existiendo; si no, null (el primero). */
+internal fun entryChannelId(channels: List<LiveChannel>, recentIds: List<String>): String? {
+    val known = channels.mapTo(HashSet()) { it.id }
+    return recentIds.firstOrNull { it in known }
 }

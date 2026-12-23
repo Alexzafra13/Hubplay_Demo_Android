@@ -34,8 +34,8 @@ import com.alex.hubplay.ui.home.components.Tab
 import com.alex.hubplay.ui.livetv.ChannelOrderScreen
 import com.alex.hubplay.ui.livetv.ChannelOrderViewModel
 import com.alex.hubplay.ui.livetv.LiveGuideRoute
-import com.alex.hubplay.ui.livetv.LiveTvFooterActions
 import com.alex.hubplay.ui.livetv.LiveTvScreen
+import com.alex.hubplay.ui.livetv.LiveTvShortcuts
 import com.alex.hubplay.ui.livetv.LiveTvViewModel
 import com.alex.hubplay.ui.login.LoginScreen
 import com.alex.hubplay.ui.login.LoginViewModel
@@ -307,7 +307,7 @@ fun HubplayNavGraph(
                 okHttpClient    = container.mainOkHttp,
                 onPlayChannel   = playChannel,
                 onTabSelected   = navigateToTab,
-                footer          = LiveTvFooterActions(
+                shortcuts       = LiveTvShortcuts(
                     onOpenGuide       = { navController.navigate(Route.LiveGuide.path) },
                     onReorderChannels = openChannelOrder,
                     onOpenSettings    = openSettings,

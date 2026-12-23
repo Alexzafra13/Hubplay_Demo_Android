@@ -141,7 +141,10 @@ private fun BoxScope.ShellSidebarLayer(
             onOpenSettings   = onOpenSettings,
             visibleTabs      = visibleTabs,
             settingsSelected = settingsSelected,
-            onExpandedChange = { expanded = it },
+            onExpandedChange = {
+                expanded = it
+                chrome.sidebarExpanded = it
+            },
             modifier         = Modifier
                 .align(Alignment.CenterStart)
                 .zIndex(SIDEBAR_Z_INDEX)

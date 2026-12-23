@@ -19,6 +19,16 @@ import androidx.compose.ui.focus.FocusRequester
 class ShellChrome {
     var hideSidebar by mutableStateOf(false)
 
+    /** Plegado, el menú no pinta fondo: el de la pantalla llega hasta el borde. */
+    var clearRail by mutableStateOf(false)
+
+    /** El menú está desplegado (tiene el foco): TV en directo esconde lo que queda debajo. */
+    var sidebarExpanded by mutableStateOf(false)
+        internal set
+
+    /** La sección activa del menú: pedirle el foco lo abre (Atrás en TV en directo). */
+    val menuEntry = FocusRequester()
+
     /**
      * Dónde aterriza el foco al pulsar → desde el menú. null = búsqueda
      * geométrica normal. Inicio lo usa para volver al rail en el que
@@ -39,6 +49,16 @@ fun HideShellSidebar(hidden: Boolean) {
     DisposableEffect(chrome, hidden) {
         chrome?.hideSidebar = hidden
         onDispose { chrome?.hideSidebar = false }
+    }
+}
+
+/** Menú plegado sin fondo mientras la pantalla esté puesta. */
+@Composable
+fun ClearShellRail() {
+    val chrome = LocalShellChrome.current
+    DisposableEffect(chrome) {
+        chrome?.clearRail = true
+        onDispose { chrome?.clearRail = false }
     }
 }
 

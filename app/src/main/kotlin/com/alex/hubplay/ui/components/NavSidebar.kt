@@ -58,6 +58,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
 import com.alex.hubplay.ui.home.components.Tab
@@ -92,6 +93,12 @@ private const val BG_COLLAPSE_MS    = 140
 private const val SIDEBAR_BG_ALPHA   = 0.985f
 private const val SIDEBAR_BG_FADE_AT = 0.86f
 private const val ROW_FOCUS_SCALE    = 1.04f
+
+private val SidebarBrush = Brush.horizontalGradient(
+    0f                 to BgBase.copy(alpha = SIDEBAR_BG_ALPHA),
+    SIDEBAR_BG_FADE_AT to BgBase.copy(alpha = SIDEBAR_BG_ALPHA),
+    1f                 to Color.Transparent,
+)
 
 /**
  * Menú lateral único de HubPlay. Colapsado enseña solo iconos con el
@@ -133,7 +140,7 @@ fun NavSidebar(
     // Al entrar en el menú (← desde el contenido) el foco aterriza en la
     // sección ACTIVA, no en la fila que quede más cerca en vertical: desde
     // el hero de Inicio se llegaba a "Películas" y desorientaba.
-    val activeRequester = remember { FocusRequester() }
+    val activeRequester = chrome?.menuEntry ?: remember { FocusRequester() }
 
     // El ancho del layout cambia de golpe (un solo relayout) y lo que se
     // anima es solo el DIBUJO del fondo, que se despliega leyendo el valor en
@@ -145,13 +152,6 @@ fun NavSidebar(
         animationSpec = tween(if (expanded) BG_EXPAND_MS else BG_COLLAPSE_MS, easing = FastOutSlowInEasing),
         label         = "sidebar-bg-width",
     )
-    val sidebarBrush = remember {
-        Brush.horizontalGradient(
-            0f                 to BgBase.copy(alpha = SIDEBAR_BG_ALPHA),
-            SIDEBAR_BG_FADE_AT to BgBase.copy(alpha = SIDEBAR_BG_ALPHA),
-            1f                 to Color.Transparent,
-        )
-    }
 
     Box(
         modifier = modifier
@@ -159,7 +159,8 @@ fun NavSidebar(
             .fillMaxHeight()
             .drawBehind {
                 drawRect(
-                    brush = sidebarBrush,
+                    brush = SidebarBrush,
+                    alpha = if (chrome?.clearRail == true) openedFraction(bgWidth.value) else 1f,
                     size  = Size(bgWidth.value.toPx().coerceAtMost(size.width), size.height),
                 )
             },
@@ -223,6 +224,9 @@ fun NavSidebar(
         }
     }
 }
+
+private fun openedFraction(width: Dp): Float =
+    ((width - SIDEBAR_WIDTH) / (SidebarExpandedWidth - SIDEBAR_WIDTH)).coerceIn(0f, 1f)
 
 /**
  * Logo arriba del rail. Colapsado: solo la marca (el mando), alineada con
@@ -288,6 +292,8 @@ private fun SidebarRow(
     val iconTint = when {
         focused -> BgBase
         active  -> TextPrimary
+        // Sobre el fondo de color de la pantalla el gris apagado no se ve.
+        LocalShellChrome.current?.clearRail == true && !expanded -> TextPrimary.copy(alpha = 0.7f)
         else    -> TextMuted
     }
     val labelColor = when {
