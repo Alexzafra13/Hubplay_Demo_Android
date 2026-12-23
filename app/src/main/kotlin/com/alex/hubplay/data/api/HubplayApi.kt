@@ -241,6 +241,10 @@ interface HubplayApi {
         @Query("include_hidden") includeHidden: Boolean = false,
     ): ChannelsResponse
 
+    /** Los canales de todas las listas en un solo orden, que puede mezclarlas. */
+    @GET("me/iptv/channels")
+    suspend fun listAllChannels(@Query("include_hidden") includeHidden: Boolean = false): ChannelsResponse
+
     /**
      * PUT /api/v1/me/iptv/channels/order — atomically replace the
      * caller's full per-user order + hidden overlay.

@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.LiveChannel
+import com.alex.hubplay.data.LiveTvRepository
 import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.OnAccent
@@ -155,7 +156,10 @@ private fun Content(
     Column(modifier = Modifier.fillMaxSize()) {
         if (ui.libraries.size > 1) {
             LibraryTabs(
-                libraries       = ui.libraries.map { it.id to it.name.ifBlank { it.id } },
+                libraries       = ui.libraries.map {
+                    val all = it.id == LiveTvRepository.ALL_LISTS
+                    it.id to if (all) stringResource(R.string.channel_order_all_lists) else it.name.ifBlank { it.id }
+                },
                 selectedId      = ui.selectedLibraryId,
                 onSelect        = onSelectLibrary,
             )

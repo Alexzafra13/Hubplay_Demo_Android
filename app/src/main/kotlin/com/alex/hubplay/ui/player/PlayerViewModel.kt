@@ -659,33 +659,16 @@ class PlayerViewModel(
         liveChromeJobs += viewModelScope.launch {
             runCatching {
                 val hubTvChannels = liveTvRepo.fetchHubTvChannels()
-                val libraries = liveTvRepo.fetchLiveLibraries()
-                // Find which library owns this channel. We walk libraries
-                // one by one to keep the call sequential — once we find
-                // the channel we stop and cache the whole library list.
-                var matchedLibraryChannels: List<LiveChannel> = hubTvChannels
-                var matchedChannel: LiveChannel? = hubTvChannels.firstOrNull { it.id == channelId }
-                for (lib in libraries) {
-                    val channels = runCatching { liveTvRepo.fetchChannels(lib.id) }
-                        .getOrDefault(emptyList())
-                    // Desde un canal de HubPlay TV se zapea a la primera biblioteca.
-                    val hit = matchedChannel ?: channels.firstOrNull { it.id == channelId }
-                    if (hit != null) {
-                        matchedChannel = hit
-                        matchedLibraryChannels = hubTvChannels + channels.sortedWith(
-                            compareBy({ it.number.takeIf { n -> n > 0 } ?: Int.MAX_VALUE }, { it.name.lowercase() }),
-                        )
-                        break
-                    }
-                }
-                val schedule = if (matchedLibraryChannels.isNotEmpty()) {
+                // Se zapea por la misma lista que se ve en TV en vivo.
+                val channels = hubTvChannels + runCatching { liveTvRepo.fetchAllChannels() }.getOrDefault(emptyList())
+                val schedule = if (channels.isNotEmpty()) {
                     runCatching {
-                        liveTvRepo.fetchBulkSchedule(matchedLibraryChannels.map { it.id })
+                        liveTvRepo.fetchBulkSchedule(channels.map { it.id })
                     }.getOrDefault(emptyMap())
                 } else emptyMap()
                 val favs = runCatching { liveTvRepo.fetchFavoriteIds() }
                     .getOrDefault(emptySet())
-                ChromeMeta(matchedChannel, matchedLibraryChannels, schedule, favs)
+                ChromeMeta(channels.firstOrNull { it.id == channelId }, channels, schedule, favs)
             }.onSuccess { meta ->
                 _ui.update {
                     it.copy(
