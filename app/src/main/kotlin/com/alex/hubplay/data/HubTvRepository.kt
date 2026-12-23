@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -188,6 +189,9 @@ data class HubTvSlot(
     val trailerKey:  String? = null,
 ) {
     val isMovie: Boolean get() = kind == KIND_MOVIE
+
+    /** Lo que se emite; en una película, hasta que empiezan los créditos. */
+    val lengthMs: Long get() = Duration.between(start, end).toMillis()
 
     /** Hueco entre programas: no hay nada que reproducir. */
     val isGap: Boolean get() = itemId.isEmpty()

@@ -269,4 +269,19 @@ class TrailerHostTest {
         assertThat(host.current.value?.itemId).isEqualTo("item2")
         assertThat(host.revealed.value).isTrue()
     }
+
+    @Test
+    fun `a trailer that does not fit is over without being seen, and the next one starts clean`() = runTest {
+        val host = TrailerHost(this)
+        host.activate("hubtv", "key1", "YouTube", endsByNanos = 5L)
+        assertThat(host.current.value?.endsByNanos).isEqualTo(5L)
+        assertThat(host.over.value).isFalse()
+
+        host.reportEnded()
+
+        assertThat(host.over.value).isTrue()
+        assertThat(host.revealed.value).isFalse()
+        host.activate("hubtv", "key2", "YouTube")
+        assertThat(host.over.value).isFalse()
+    }
 }

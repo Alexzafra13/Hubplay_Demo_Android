@@ -2,6 +2,7 @@ package com.alex.hubplay.ui.player
 
 import com.alex.hubplay.data.FakeHubTvApi
 import com.alex.hubplay.data.HubTvRepository
+import com.alex.hubplay.data.HubTvSlot
 import com.alex.hubplay.data.StreamSessions
 import com.alex.hubplay.data.api.dto.HubTvNowDto
 import com.alex.hubplay.data.api.dto.ItemDetailDto
@@ -21,6 +22,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.time.Instant
 
 /** Un canal de HubPlay TV: entrar a mitad, encadenar, esperar en los huecos y soltar el servidor. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -122,6 +124,38 @@ class HubTvPlaybackTest {
         assertThat(screens.last().isGap).isTrue()
         advanceTimeBy(11_000)
         assertThat(screens.last().params?.streamUrl).contains("m2")
+    }
+
+    @Test
+    fun `cut at the credits, a little late, the next film starts from the beginning`() = runTest {
+        val api = FakeHubTvApi(nows = listOf(HubTvNowDto(film, offsetS = 7000.0), HubTvNowDto(late, offsetS = 6.0)))
+        val playback = playback(api)
+        playback.tune("hubtv:a")
+        assertThat(screens.last().program?.lengthMs).isEqualTo(7_200_000L)
+
+        playback.onFinished()
+        // El fichero seguía: su final natural ya no cuenta.
+        playback.onFinished()
+
+        assertThat(api.asked).hasSize(2)
+        assertThat(screens.last().params?.streamUrl).contains("m2")
+        assertThat(screens.last().params?.resumePosSec).isEqualTo(0)
+    }
+
+    @Test
+    fun `the next film is announced half an hour before`() {
+        assertThat(announcesNext(31 * 60_000L)).isFalse()
+        assertThat(announcesNext(29 * 60_000L)).isTrue()
+        assertThat(announcesNext(0)).isFalse()
+    }
+
+    @Test
+    fun `trailers end before the gap does, and before a session is presented`() {
+        val plain = HubTvScreen(isGap = true, gapEndNanos = 60_000_000_000L)
+        val slot = HubTvSlot(Instant.EPOCH, Instant.EPOCH, "movie", "m1", "", "", null, null, null, session = "prime")
+
+        assertThat(plain.trailersEndNanos).isEqualTo(60_000_000_000L)
+        assertThat(plain.copy(next = slot).trailersEndNanos).isEqualTo(51_000_000_000L)
     }
 
     @Test

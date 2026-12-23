@@ -38,15 +38,17 @@ import kotlinx.coroutines.delay
 
 /** Todo lo de HubPlay TV entre el vídeo y los mandos ([chrome] = a la vista). */
 @Composable
-internal fun HubTvLayers(ui: PlayerUiState, identOn: Boolean, chrome: Boolean, remainingMs: () -> Long) {
+internal fun HubTvLayers(ui: PlayerUiState, identOn: Boolean, chrome: Boolean, positionMs: () -> Long) {
     HubTvGap(ui.hubTv, channelName = ui.title.orEmpty(), chrome = chrome)
     HubTvIdentLayer(ui.hubTv, ui.liveChannel, visible = identOn)
-    ui.hubTv?.takeIf { it.params != null && !identOn }?.let { HubTvGraphics(it, chrome, remainingMs) }
+    ui.hubTv?.takeIf { it.params != null && !identOn }?.let { screen ->
+        HubTvGraphics(screen, chrome, remainingMs = { (screen.program?.lengthMs ?: 0L) - positionMs() })
+    }
 }
 
 /**
- * El grafismo sobre el programa: el logo arriba a la izquierda y, en los
- * últimos minutos, la película que viene arriba a la derecha. Con los
+ * El grafismo sobre el programa: el logo arriba a la izquierda y, en la
+ * última media hora, la película que viene arriba a la derecha. Con los
  * mandos a la vista el aviso se aparta (ahí va el reloj).
  */
 @Composable
@@ -57,7 +59,7 @@ internal fun HubTvGraphics(screen: HubTvScreen, chrome: Boolean, remainingMs: ()
         // Recién entrado no se anuncia nada todavía.
         delay(SETTLE_MS)
         while (true) {
-            announce = remainingMs() in 1..NEXT_MS
+            announce = announcesNext(remainingMs())
             delay(TICK_MS)
         }
     }
@@ -75,6 +77,9 @@ internal fun HubTvGraphics(screen: HubTvScreen, chrome: Boolean, remainingMs: ()
         }
     }
 }
+
+/** ¿Se anuncia ya la película que viene? */
+internal fun announcesNext(remainingMs: Long): Boolean = remainingMs in 1..NEXT_MS
 
 /** La mosca: el logo del canal, arriba a la izquierda. [shade]: sobre un vídeo, que puede ser claro. */
 @Composable
@@ -144,7 +149,7 @@ private fun Modifier.cornerShade(right: Boolean) = drawBehind {
 private val ShadeColors = listOf(Color.Black.copy(alpha = 0.6f), Color.Black.copy(alpha = 0.35f), Color.Transparent)
 private const val BUG_ALPHA = 0.8f
 private const val SETTLE_MS = 10_000L
-private const val NEXT_MS = 180_000L
+private const val NEXT_MS = 30 * 60_000L
 private const val TICK_MS = 1_000L
 private const val BANNER_MS = 700
 private const val SLIDE_FRACTION = 8
