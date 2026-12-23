@@ -30,7 +30,7 @@ class HubTvPlayback(
     private val sources:  Sources,
     private val scope:    CoroutineScope,
     /** Capacidades del aparato para la decisión de `/info`. */
-    private val capabilities: () -> String,
+    private val capabilities: suspend () -> String,
     private val language: () -> String = { Locale.getDefault().language },
     private val nanoTime: () -> Long = System::nanoTime,
     private val onChange: (HubTvScreen) -> Unit,
