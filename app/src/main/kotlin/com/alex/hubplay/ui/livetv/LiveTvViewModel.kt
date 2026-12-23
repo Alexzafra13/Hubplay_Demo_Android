@@ -363,18 +363,13 @@ data class LiveTvUiState(
         return recentIds.mapNotNull { byId[it] }
     }
 
-    val tunedChannel: LiveChannel? get() = channels.firstOrNull { it.id == tunedChannelId } ?: channels.firstOrNull()
+    /** Se busca una vez por estado: la lista puede tener miles de canales. */
+    val tunedChannel: LiveChannel? by lazy { channels.firstOrNull { it.id == tunedChannelId } ?: channels.firstOrNull() }
 
     /** Returns the program airing on this channel at the current tick, if any. */
     fun nowProgramFor(channelId: String): EpgProgram? {
         val now = Instant.ofEpochMilli(nowEpoch)
         return scheduleByChannel[channelId]?.firstOrNull { it.isLiveAt(now) }
-    }
-
-    /** Returns the first program starting after `now` on this channel. */
-    fun nextProgramFor(channelId: String): EpgProgram? {
-        val now = Instant.ofEpochMilli(nowEpoch)
-        return scheduleByChannel[channelId]?.firstOrNull { it.startTime.isAfter(now) }
     }
 }
 

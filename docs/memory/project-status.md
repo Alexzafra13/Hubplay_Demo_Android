@@ -73,6 +73,26 @@ primera pestaña "Todas las listas" cuando hay más de una.
 entre los de la TDT, ver que la lista, la guía y ↑/↓ siguen ese orden, y que
 al cambiar de pestaña sale lo recién ordenado.
 
+## La lista de TV, sin tirones (2026-12-23)
+
+Medido en la Mi TV con miles de canales, moviéndose con el mando
+(fotograma típico por paso / ms de hilo principal por pulsación rápida):
+
+| | debug | optimizada (`tv`) |
+|---|---|---|
+| antes | 184 / 161 | 14 / 30 |
+| ahora | 116 / 146 | 10-12 / 20-26 |
+
+- **Casi todo era la versión debug.** Para usar la app en la tele:
+  `:app:installTv` (como la release, con el id y la firma de la debug: no
+  hay que emparejar otra vez). No juzgar la fluidez con la debug.
+- `LiveTvBoard`: la fila actual va en `CurrentRow` y cada parte lee solo lo
+  suyo; al moverse cambian dos filas, no la pantalla. `LiveRows` lleva
+  índice. Al ViewModel se le avisa 600 ms después de parar.
+- `LiveChannelRow` dibuja fondos y textos en un solo nodo (`drawWithCache`):
+  lo caro era crear la fila que entra. El texto va también en `semantics`.
+- Saltar de categoría es lo más pesado que queda (peor fotograma, 32 ms).
+
 ## La guía de TV, por partes (2026-12-23, sin probar)
 
 La app pedía la guía de todos los canales al entrar, al abrir un canal y
@@ -257,7 +277,7 @@ que casi todo es nuevo allí. Lo prueba el usuario con Claude Code en su PC.
 3. **Instalar la app** (Git Bash, ver CLAUDE.md § Entorno Windows):
    ```bash
    adb connect 192.168.1.132        # si falla: adb disconnect; adb connect …
-   JAVA_HOME=~/.jdks/jbr-21.0.7 ./gradlew :app:installDebug
+   JAVA_HOME=~/.jdks/jbr-21.0.7 ./gradlew :app:installTv   # la debug va a tirones
    adb -s 192.168.1.132:5555 shell cmd package compile -m speed -f com.alex.hubplay.debug
    source tools/tvperf/tvkeys.sh && launch
    ```

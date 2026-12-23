@@ -120,7 +120,20 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
+        // Para usarla a diario en la tele: optimizada como la release (la
+        // debug va unas 8 veces más lenta en la Mi TV) pero con el id y la
+        // firma de la debug, así se instala encima sin emparejar de nuevo.
+        create("tv") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            versionNameSuffix   = "-tv"
+            signingConfig       = signingConfigs.getByName("debug")
+            matchingFallbacks  += "release"
+        }
     }
+
+    // El servidor de casa va por HTTP: mismo permiso que la debug.
+    sourceSets.getByName("tv").manifest.srcFile("src/debug/AndroidManifest.xml")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

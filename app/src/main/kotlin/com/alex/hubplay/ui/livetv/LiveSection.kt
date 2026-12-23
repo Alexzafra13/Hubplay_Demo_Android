@@ -41,6 +41,42 @@ internal data class LiveItem(val section: LiveSection, val channel: LiveChannel?
     val key: String = "${section.key}/${channel?.id.orEmpty()}"
 }
 
+/**
+ * Las líneas de la lista, con índice: con miles de canales, buscar en ella
+ * en cada pulsación se notaba en el mando.
+ */
+@Immutable
+internal class LiveRows(val sections: List<LiveSection>) {
+    val items: List<LiveItem> = sections.flatMap { section ->
+        listOf(LiveItem(section)) + section.channels.map { LiveItem(section, it) }
+    }
+
+    /** El canal de cada línea; null, un título. */
+    val channels: List<LiveChannel?> = items.map { it.channel }
+
+    private val byKey = HashMap<String, Int>(items.size * 2)
+    private val byChannel = HashMap<String, Int>(items.size * 2)
+    private val bySection = HashMap<String, Int>()
+
+    init {
+        items.forEachIndexed { i, item ->
+            val channel = item.channel ?: return@forEachIndexed
+            byKey.putIfAbsent(item.key, i)
+            byChannel.putIfAbsent(channel.id, i)
+            bySection.putIfAbsent(item.section.key, i)
+        }
+    }
+
+    /** Línea del primer canal. */
+    val first: Int = channels.indexOfFirst { it != null }
+
+    /** Línea del primer canal de una sección. */
+    fun firstOf(section: LiveSection): Int = bySection.getValue(section.key)
+
+    /** Fila guardada; si ya no existe, la primera del canal en el que se entra; si no, la primera. */
+    fun indexOf(rowKey: String?, channelId: String?): Int = byKey[rowKey] ?: byChannel[channelId] ?: first
+}
+
 internal const val FAVORITES_KEY = "favorites"
 private const val RECENT_KEY = "recent"
 private const val OTHER_KEY = "other"
@@ -60,12 +96,12 @@ internal fun liveSections(ui: LiveTvUiState, favorites: String, recent: String, 
 }
 
 @Composable
-internal fun rememberLiveSections(ui: LiveTvUiState): List<LiveSection> {
+internal fun rememberLiveRows(ui: LiveTvUiState): LiveRows {
     val favorites = stringResource(R.string.livetv_filter_favorites)
     val recent = stringResource(R.string.livetv_filter_recent)
     val other = stringResource(R.string.livetv_section_other)
     return remember(ui.channels, ui.groups, ui.favorites, ui.recentIds, favorites) {
-        liveSections(ui, favorites, recent, other)
+        LiveRows(liveSections(ui, favorites, recent, other))
     }
 }
 

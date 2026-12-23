@@ -30,6 +30,7 @@ Versiones en `gradle/libs.versions.toml` con comentarios explicando el porqué. 
 ```bash
 ./gradlew :app:assembleDebug         # APK debug
 ./gradlew :app:installDebug          # instala en device conectado
+./gradlew :app:installTv             # optimizada, para usar en la TV (sustituye a la debug)
 ./gradlew :app:testDebugUnitTest     # unitarios JVM (src/test/kotlin)
 ./gradlew :app:detekt                # static analysis (config/detekt.yml)
 ./gradlew :app:detektBaseline        # regenera baseline tras aceptar findings

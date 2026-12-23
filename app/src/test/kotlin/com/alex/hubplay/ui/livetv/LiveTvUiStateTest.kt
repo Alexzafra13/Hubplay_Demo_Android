@@ -42,6 +42,22 @@ class LiveTvUiStateTest {
         assertThat(entryChannelId(channels, emptyList())).isNull()
     }
 
+    @Test
+    fun `the current row is the saved one, else the entry channel, else the first`() {
+        val both = channel("c2", "Cine")
+        val rows = LiveRows(
+            listOf(LiveSection("favorites", "Favoritos", listOf(both)), LiveSection("group:cine", "Cine", listOf(channel("c1"), both))),
+        )
+
+        // Títulos en 0 y 2; c2 sale dos veces.
+        assertThat(rows.indexOf("group:cine/c2", "c1")).isEqualTo(4)
+        assertThat(rows.indexOf("favorites/gone", "c2")).isEqualTo(1)
+        assertThat(rows.indexOf(null, "c1")).isEqualTo(3)
+        assertThat(rows.indexOf("group:cine/", "gone")).isEqualTo(1)
+        assertThat(rows.firstOf(rows.sections[1])).isEqualTo(3)
+        assertThat(LiveRows(emptyList()).first).isEqualTo(-1)
+    }
+
     // ─── helpers ─────────────────────────────────────────────────────────
 
     private fun channel(id: String, group: String = "") = LiveChannel(

@@ -19,18 +19,23 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -55,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alex.hubplay.R
+import com.alex.hubplay.data.EpgProgram
 import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.ui.components.ClearShellRail
 import com.alex.hubplay.ui.components.LocalShellChrome
@@ -128,31 +134,63 @@ private class LiveBoardState(
     }
 
     /** Lleva la lista al canal [index] sin tocar el foco. */
-    suspend fun jumpTo(items: List<LiveItem>, index: Int) {
-        rowKey = items[index].key
+    suspend fun jumpTo(rows: LiveRows, index: Int) {
+        rowKey = rows.items[index].key
         list.scrollToItem(index, -slotPx)
         // Un frame para recomponer con la fila nueva y otro para que su FocusRequester exista.
         repeat(2) { withFrameNanos { } }
     }
 
     /** Entra en la lista por la sección elegida (si ya es la que se ve, por donde estaba). */
-    fun enterSection(items: List<LiveItem>, section: LiveSection, current: LiveItem) {
+    fun enterSection(current: CurrentRow, section: LiveSection) {
         column = LiveColumn.Now
         scope.launch {
-            if (section.key != current.section.key) jumpTo(items, items.firstOf(section))
+            if (section.key != current.sectionKey) jumpTo(current.rows, current.rows.firstOf(section))
             requestWhenReady(row)
         }
     }
 }
 
-private fun List<LiveItem>.firstOf(section: LiveSection) =
-    indexOfFirst { it.channel != null && it.section.key == section.key }
+/**
+ * La fila actual. Se pasa entera y cada parte lee solo lo suyo: al moverse
+ * se recomponen la fila que pierde el foco y la que lo gana, no la pantalla.
+ */
+@Stable
+private class CurrentRow(val rows: LiveRows, position: State<Int>) {
+    val index by position
+    val item: LiveItem get() = rows.items[index]
+    val sectionKey by derivedStateOf { item.section.key }
+}
 
-/** Fila guardada; si ya no existe, la primera del canal en el que se entra; si no, la primera. */
-private fun List<LiveItem>.currentIndex(rowKey: String?, channelId: String?): Int =
-    indexOfFirst { it.channel != null && it.key == rowKey }.takeIf { it >= 0 }
-        ?: indexOfFirst { it.channel != null && it.channel.id == channelId }.takeIf { it >= 0 }
-        ?: indexOfFirst { it.channel != null }
+@Composable
+private fun rememberCurrentRow(rows: LiveRows, state: LiveBoardState, focusedChannelId: String?): CurrentRow {
+    val channelId = rememberUpdatedState(focusedChannelId)
+    return remember(rows, state) { CurrentRow(rows, derivedStateOf { rows.indexOf(state.rowKey, channelId.value) }) }
+}
+
+/** Lo que cambia en las filas sin moverse: la guía, la hora y los favoritos. */
+@Immutable
+private class LiveRowData(
+    private val schedule:  Map<String, List<EpgProgram>>,
+    private val favorites: Set<String>,
+    nowEpoch:              Long,
+) {
+    private val time: Instant = Instant.ofEpochMilli(nowEpoch)
+
+    /** Sin "a continuación" (canales sin guía), esa columna cae en la de ahora. */
+    fun rowState(channel: LiveChannel, column: LiveColumn?): LiveRowState {
+        val programs = schedule[channel.id]
+        val next = programs?.firstOrNull { it.startTime.isAfter(time) }
+        return LiveRowState(
+            now        = programs?.firstOrNull { it.isLiveAt(time) },
+            next       = next,
+            time       = time,
+            isFavorite = channel.id in favorites,
+            isLoading  = programs == null,
+            column     = if (column == LiveColumn.Next && next == null) LiveColumn.Now else column,
+        )
+    }
+}
 
 /**
  * La parrilla, con la estructura de Plex: ficha del programa enfocado arriba,
@@ -162,39 +200,32 @@ private fun List<LiveItem>.currentIndex(rowKey: String?, channelId: String?): In
  */
 @Composable
 internal fun LiveTvBoard(ui: LiveTvUiState, actions: LiveTvActions, shortcuts: LiveTvShortcuts, holder: FocusHolder) {
-    val sections = rememberLiveSections(ui)
-    val items = remember(sections) {
-        sections.flatMap { section -> listOf(LiveItem(section)) + section.channels.map { LiveItem(section, it) } }
-    }
+    val rows = rememberLiveRows(ui)
+    if (rows.first < 0) return
     val savedKey = rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val slotPx = with(LocalDensity.current) { ROW_SLOT.roundToPx() }
     val state = remember { LiveBoardState(scope, slotPx, savedKey) }
-    val index = items.currentIndex(state.rowKey, ui.focusedChannelId)
-    val current = items[index]
-    val channel = current.channel ?: return
+    val current = rememberCurrentRow(rows, state, ui.focusedChannelId)
+    val data = remember(ui.scheduleByChannel, ui.favorites, ui.nowEpoch) {
+        LiveRowData(ui.scheduleByChannel, ui.favorites, ui.nowEpoch)
+    }
 
     ShellContentEntry(state.entry)
     ClearShellRail()
     LaunchedEffect(Unit) {
         holder.handOver {
-            state.jumpTo(items, index)
+            state.jumpTo(rows, current.index)
             requestWhenReady(state.row)
         }
     }
-    ShownChannels(state.list, remember(items) { items.map { it.channel } }, actions.onShow)
+    ShownChannels(state.list, rows.channels, actions.onShow)
     // Atrás abre el menú desde cualquier sitio; desde el menú, sale.
     val chrome = LocalShellChrome.current
     BackHandler(enabled = chrome != null && !chrome.sidebarExpanded) {
         runCatching { chrome?.menuEntry?.requestFocus() }
     }
 
-    // La ficha espera a que el foco se pare: pasar rápido no la recompone en cada fila.
-    val row = ui.rowState(channel, state.column)
-    val detail by produceState(channel to row, channel, row) {
-        delay(DETAIL_SETTLE_MS)
-        value = channel to row
-    }
     // Bajo el menú desplegado no se lee nada: solo quedan los canales, atenuados.
     val underMenu = animateFloatAsState(
         targetValue   = if (chrome?.sidebarExpanded == true) 0f else 1f,
@@ -213,23 +244,48 @@ internal fun LiveTvBoard(ui: LiveTvUiState, actions: LiveTvActions, shortcuts: L
                     key == Key.DirectionDown || key == Key.DirectionUp
                 },
             )
-            LiveTvDetail(detail.first, detail.second, Modifier.offset(CONTENT_START, 96.dp))
-            CategoryColumn(state, sections, items, current)
+            SettledDetail(state, current, data, actions.onFocusChannel, Modifier.offset(CONTENT_START, 96.dp))
+            CategoryColumn(state, current)
         }
-        ClockAndTuned(ui, channel, Modifier.align(Alignment.TopEnd))
+        ClockAndTuned(ui.nowEpoch, ui.tunedChannel, current, Modifier.align(Alignment.TopEnd))
         ColumnTitle(stringResource(R.string.livetv_on_air), Modifier.offset(NOW_START, TITLES_TOP))
         ColumnTitle(stringResource(R.string.livetv_up_next), Modifier.offset(NEXT_START, TITLES_TOP))
         Box(Modifier.offset(LIST_START, LIST_TOP - 3.dp).width(LIST_WIDTH).height(1.dp).background(Color.White.copy(alpha = 0.3f)))
-        ChannelList(ui, state, items, index, actions)
+        ChannelList(state, current, data, actions)
     }
+}
+
+/** La ficha espera a que el foco se pare: pasar rápido no la recompone en cada fila. */
+@Composable
+private fun SettledDetail(
+    state:     LiveBoardState,
+    current:   CurrentRow,
+    data:      LiveRowData,
+    onSettled: (LiveChannel) -> Unit,
+    modifier:  Modifier,
+) {
+    val channel = current.item.channel ?: return
+    val row = data.rowState(channel, state.column)
+    val detail by produceState(channel to row, channel, row) {
+        delay(DETAIL_SETTLE_MS)
+        value = channel to row
+    }
+    // El ViewModel espera más: avisarle recompone la pantalla, y a pasos sueltos se notaba.
+    LaunchedEffect(channel.id) {
+        delay(REPORT_SETTLE_MS)
+        onSettled(channel)
+    }
+    LiveTvDetail(detail.first, detail.second, modifier)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CategoryColumn(state: LiveBoardState, sections: List<LiveSection>, items: List<LiveItem>, current: LiveItem) {
+private fun CategoryColumn(state: LiveBoardState, current: CurrentRow) {
+    val rows = current.rows
+    val sections = rows.sections
     val slot = with(LocalDensity.current) { ((CATEGORY_HEIGHT + LIVE_CELL_GAP) * CATEGORY_SLOT).toPx() }
     var focusedKey by remember { mutableStateOf<String?>(null) }
-    val currentIndex = sections.indexOfFirst { it.key == current.section.key }
+    val currentIndex = sections.indexOfFirst { it.key == current.sectionKey }
 
     // Mientras se recorren canales, la columna sigue a la sección que se ve.
     LaunchedEffect(currentIndex) {
@@ -238,7 +294,7 @@ private fun CategoryColumn(state: LiveBoardState, sections: List<LiveSection>, i
     LaunchedEffect(focusedKey) {
         val section = sections.find { it.key == focusedKey } ?: return@LaunchedEffect
         delay(CATEGORY_SETTLE_MS)
-        if (state.area == LiveArea.Categories && section.key != current.section.key) state.jumpTo(items, items.firstOf(section))
+        if (state.area == LiveArea.Categories && section.key != current.sectionKey) state.jumpTo(rows, rows.firstOf(section))
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides remember(slot) { FixedSlotSpec(slot) }) {
         LazyColumn(
@@ -253,7 +309,7 @@ private fun CategoryColumn(state: LiveBoardState, sections: List<LiveSection>, i
                 .onArrowKey { key, repeated ->
                     when (key) {
                         Key.DirectionRight -> {
-                            sections.find { it.key == focusedKey }?.let { state.enterSection(items, it, current) }
+                            sections.find { it.key == focusedKey }?.let { state.enterSection(current, it) }
                             true
                         }
                         Key.DirectionUp   -> (focusedKey == sections.first().key).also { if (it && !repeated) state.toTabs() }
@@ -263,7 +319,7 @@ private fun CategoryColumn(state: LiveBoardState, sections: List<LiveSection>, i
                 },
         ) {
             items(sections, key = { it.key }) { section ->
-                val selected = section.key == current.section.key
+                val selected = section.key == current.sectionKey
                 LiveCategoryRow(
                     label    = section.label,
                     selected = selected,
@@ -271,7 +327,7 @@ private fun CategoryColumn(state: LiveBoardState, sections: List<LiveSection>, i
                         focusedKey = section.key
                         state.onFocus(LiveArea.Categories)
                     },
-                    onClick  = { state.enterSection(items, section, current) },
+                    onClick  = { state.enterSection(current, section) },
                     modifier = if (selected) Modifier.focusRequester(state.category) else Modifier,
                 )
             }
@@ -281,19 +337,21 @@ private fun CategoryColumn(state: LiveBoardState, sections: List<LiveSection>, i
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChannelList(ui: LiveTvUiState, state: LiveBoardState, items: List<LiveItem>, index: Int, actions: LiveTvActions) {
-    val current = items[index]
-    val channel = current.channel ?: return
-    val column = ui.rowState(channel, state.column).column
-    val firstRow = remember(items) { items.indexOfFirst { it.channel != null } }
+private fun ChannelList(state: LiveBoardState, current: CurrentRow, data: LiveRowData, actions: LiveTvActions) {
+    val rows = current.rows
     val slot = with(LocalDensity.current) { ROW_SLOT.toPx() }
     val focusManager = LocalFocusManager.current
+    val text = rememberLiveRowText()
+    // Con el mando, no al componer: leer aquí la fila actual recompondría la lista en cada paso.
+    val shownColumn = { current.item.channel?.let { data.rowState(it, state.column).column } }
     val toggleFavorite = {
         // Quitarlo desde Favoritos borra su fila: el foco pasa antes al canal de al lado.
-        if (current.section.key == FAVORITES_KEY) {
-            focusManager.moveFocus(if (index == items.lastIndex) FocusDirection.Up else FocusDirection.Down)
+        val item = current.item
+        if (item.section.key == FAVORITES_KEY) {
+            focusManager.moveFocus(if (current.index == rows.items.lastIndex) FocusDirection.Up else FocusDirection.Down)
         }
-        actions.onToggleFavorite(channel)
+        item.channel?.let(actions.onToggleFavorite)
+        Unit
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides remember(slot) { FixedSlotSpec(slot) }) {
         LazyColumn(
@@ -311,34 +369,36 @@ private fun ChannelList(ui: LiveTvUiState, state: LiveBoardState, items: List<Li
                 .onArrowKey { key, repeated ->
                     when (key) {
                         Key.DirectionLeft -> {
-                            state.left(column, repeated)
+                            state.left(shownColumn(), repeated)
                             true
                         }
                         Key.DirectionRight -> {
-                            state.right(column)
+                            state.right(shownColumn())
                             true
                         }
                         // Manteniendo ↑ se para arriba del todo; otra pulsación pasa a las pestañas.
-                        Key.DirectionUp   -> (index == firstRow).also { if (it && !repeated) state.toTabs() }
-                        Key.DirectionDown -> index == items.lastIndex
+                        Key.DirectionUp   -> (current.index == rows.first).also { if (it && !repeated) state.toTabs() }
+                        Key.DirectionDown -> current.index == rows.items.lastIndex
                         else              -> false
                     }
                 },
         ) {
-            items(items, key = { it.key }, contentType = { it.channel == null }) { item ->
+            itemsIndexed(rows.items, key = { _, item -> item.key }, contentType = { _, item -> item.channel == null }) { i, item ->
                 if (item.channel == null) {
                     SectionTitle(item.section.label)
                 } else {
+                    val selected by remember(current, i) { derivedStateOf { current.index == i } }
+                    val row = data.rowState(item.channel, if (selected) state.column else null)
                     LiveChannelRow(
                         channel  = item.channel,
-                        state    = ui.rowState(item.channel, state.column.takeIf { item == current }),
+                        state    = row,
+                        text     = text,
                         onFocus  = {
                             state.rowKey = item.key
                             state.onFocus(LiveArea.Channels)
-                            actions.onFocusChannel(item.channel)
                         },
-                        onClick  = { if (column == LiveColumn.Logo) toggleFavorite() else actions.onPlay(item.channel) },
-                        modifier = if (item == current) Modifier.focusRequester(state.row) else Modifier,
+                        onClick  = { if (shownColumn() == LiveColumn.Logo) toggleFavorite() else actions.onPlay(item.channel) },
+                        modifier = if (selected) Modifier.focusRequester(state.row) else Modifier,
                     )
                 }
             }
@@ -346,25 +406,13 @@ private fun ChannelList(ui: LiveTvUiState, state: LiveBoardState, items: List<Li
     }
 }
 
-/** Sin "a continuación" (canales sin guía), esa columna cae en la de ahora. */
-private fun LiveTvUiState.rowState(channel: LiveChannel, column: LiveColumn?): LiveRowState {
-    val next = nextProgramFor(channel.id)
-    return LiveRowState(
-        now        = nowProgramFor(channel.id),
-        next       = next,
-        time       = Instant.ofEpochMilli(nowEpoch),
-        isFavorite = channel.id in favorites,
-        isLoading  = channel.id !in scheduleByChannel,
-        column     = if (column == LiveColumn.Next && next == null) LiveColumn.Now else column,
-    )
-}
-
 /** La hora y, si la ficha es de otro canal, cuál es el que se está viendo. */
 @Composable
-private fun ClockAndTuned(ui: LiveTvUiState, focused: LiveChannel, modifier: Modifier) {
+private fun ClockAndTuned(nowEpoch: Long, tuned: LiveChannel?, current: CurrentRow, modifier: Modifier) {
+    val onOther by remember(current, tuned) { derivedStateOf { current.item.channel?.id != tuned?.id } }
     Box(modifier = modifier.padding(top = 18.dp, end = 64.dp)) {
         Text(
-            text       = clock(Instant.ofEpochMilli(ui.nowEpoch)),
+            text       = clock(Instant.ofEpochMilli(nowEpoch)),
             color      = TextPrimary,
             fontSize   = 14.sp,
             fontWeight = FontWeight.SemiBold,
@@ -373,7 +421,7 @@ private fun ClockAndTuned(ui: LiveTvUiState, focused: LiveChannel, modifier: Mod
                 .background(LiveShade, CircleShape)
                 .padding(horizontal = 12.dp, vertical = 5.dp),
         )
-        ui.tunedChannel?.takeIf { it.id != focused.id }?.let {
+        tuned?.takeIf { onOther }?.let {
             Text(
                 text      = stringResource(R.string.livetv_now_playing, it.name),
                 color     = TextPrimary,
@@ -410,7 +458,8 @@ private fun Modifier.onArrowKey(onKey: (key: Key, repeated: Boolean) -> Boolean)
 }
 
 private const val DETAIL_SETTLE_MS = 120L
-private const val CATEGORY_SETTLE_MS = 120L
+private const val REPORT_SETTLE_MS = 600L
+private const val CATEGORY_SETTLE_MS = 200L
 private const val MENU_FADE_MS = 140
 
 /** Filas de categorías por encima de la enfocada. */
