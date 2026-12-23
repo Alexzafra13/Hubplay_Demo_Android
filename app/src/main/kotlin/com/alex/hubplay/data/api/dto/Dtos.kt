@@ -521,10 +521,9 @@ data class EPGProgramDto(
 data class BulkScheduleRequest(
     val channels: List<String>,
     /**
-     * Either RFC3339 timestamps or bare integers as "hours relative to now"
-     * (negative for past). Empty falls back to backend default ±window
-     * (-2h .. +24h). We send "-1" / "6" so the response carries `now - 1h`
-     * to `now + 6h` — enough for "now and next" plus a small margin.
+     * RFC3339 timestamps. (A bare integer is "hours ago" in `from` and
+     * "hours ahead" in `to`: "-1" would start one hour from now.) Empty
+     * falls back to the backend default window (-2h .. +24h).
      */
     val from: String? = null,
     val to:   String? = null,

@@ -68,8 +68,7 @@ import java.time.format.DateTimeFormatter
 
 /**
  * La guía con los datos del ViewModel de TV en directo: todos los
- * canales y la EPG que ya descargó (ahora − 1 h … ahora + 6 h, que
- * se refresca sola cada 5 min).
+ * canales, y la EPG se va pidiendo según se baja.
  */
 @Composable
 fun LiveGuideRoute(viewModel: LiveTvViewModel, onPlayChannel: (String) -> Unit) {
@@ -100,6 +99,7 @@ fun LiveGuideRoute(viewModel: LiveTvViewModel, onPlayChannel: (String) -> Unit) 
             viewModel.recordWatch(ch.id)
             onPlayChannel(ch.id)
         },
+        onShow = viewModel::showGuide,
     )
 }
 
@@ -116,7 +116,7 @@ fun LiveGuideRoute(viewModel: LiveTvViewModel, onPlayChannel: (String) -> Unit) 
  * layout, sin recomponer).
  */
 @Composable
-fun LiveGuideScreen(data: GuideData, onPlay: (LiveChannel) -> Unit) {
+fun LiveGuideScreen(data: GuideData, onPlay: (LiveChannel) -> Unit, onShow: (List<String>) -> Unit = {}) {
     val window = remember(data.now.epochSecond / WINDOW_REFRESH_SECONDS) { GuideWindow.around(data.now) }
     val hScroll = rememberScrollState()
     val density = LocalDensity.current
@@ -126,6 +126,7 @@ fun LiveGuideScreen(data: GuideData, onPlay: (LiveChannel) -> Unit) {
     }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = startIndex)
     val initialFocus = remember { FocusRequester() }
+    ShownChannels(listState, data.channels, onShow)
 
     LaunchedEffect(window) {
         // Arranca en la media hora actual: la anterior queda a la izquierda.
@@ -144,7 +145,7 @@ fun LiveGuideScreen(data: GuideData, onPlay: (LiveChannel) -> Unit) {
                 }
                 GuideRow(
                     channel = channel,
-                    row     = GuideRowState(cells, window, data.now, hScroll),
+                    row     = GuideRowState(cells, window, data.now, hScroll, isLoading = channel.id !in data.schedule),
                     focus   = initialFocus.takeIf { channel.id == data.channels.getOrNull(startIndex)?.id },
                     onFocus = { program -> selected = GuideSelection(channel, program) },
                     onPlay  = onPlay,
@@ -165,6 +166,8 @@ private class GuideRowState(
     val window: GuideWindow,
     val now:    Instant,
     val scroll: ScrollState,
+    /** Su guía aún no ha llegado. */
+    val isLoading: Boolean,
 )
 
 @Composable
@@ -187,16 +190,20 @@ private fun GuideHeader(data: GuideData, selected: GuideSelection?) {
             Text(text = clock(data.now), color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.width(24.dp))
-        selected?.let { SelectionDetail(it) }
+        selected?.let { SelectionDetail(it, isLoading = it.channel.id !in data.schedule) }
     }
 }
 
+/** Mientras llega la guía, nada: decir que no hay sería mentira. */
 @Composable
-private fun SelectionDetail(selection: GuideSelection) {
+private fun noProgramText(isLoading: Boolean) = if (isLoading) "" else stringResource(R.string.livetv_guide_no_info)
+
+@Composable
+private fun SelectionDetail(selection: GuideSelection, isLoading: Boolean) {
     val program = selection.program
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text       = program?.title ?: stringResource(R.string.livetv_guide_no_info),
+            text       = program?.title ?: noProgramText(isLoading),
             color      = TextPrimary,
             fontSize   = 20.sp,
             fontWeight = FontWeight.SemiBold,
@@ -253,7 +260,24 @@ private fun GuideRow(
     val liveIndex = remember(row.cells, row.now) {
         row.cells.indexOfFirst { it.program?.isLiveAt(row.now) == true }.coerceAtLeast(0)
     }
-    Row(modifier = Modifier.fillMaxWidth().height(ROW_HEIGHT).padding(vertical = CELL_GAP / 2)) {
+    val live = focus ?: remember { FocusRequester() }
+    // Con el foco en la celda vacía cuando llega la guía: a lo que echan ahora.
+    var waiting by remember { mutableStateOf(false) }
+    LaunchedEffect(row.cells) {
+        val program = row.cells[liveIndex].program
+        if (waiting && program != null) {
+            waiting = false
+            runCatching { live.requestFocus() }
+            onFocus(program)
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(ROW_HEIGHT)
+            .padding(vertical = CELL_GAP / 2)
+            .onFocusChanged { if (!it.hasFocus) waiting = false },
+    ) {
         GuideChannelCell(channel)
         Spacer(Modifier.width(CHANNEL_GAP))
         // Solo las filas usan el bring-into-view "quieto": la lista vertical
@@ -265,9 +289,12 @@ private fun GuideRow(
                         ProgramCell(
                             cell     = cell,
                             row      = row,
-                            onFocus  = { onFocus(cell.program) },
+                            onFocus  = {
+                                waiting = cell.program == null
+                                onFocus(cell.program)
+                            },
                             onClick  = { onPlay(channel) },
-                            modifier = if (i == liveIndex && focus != null) Modifier.focusRequester(focus) else Modifier,
+                            modifier = if (i == liveIndex) Modifier.focusRequester(live) else Modifier,
                         )
                     }
                 }
@@ -347,7 +374,7 @@ private fun ProgramCell(
     ) {
         Column(modifier = Modifier.stickToVisibleStart(row.scroll, startPx).padding(horizontal = 10.dp, vertical = 6.dp)) {
             Text(
-                text       = program?.title ?: stringResource(R.string.livetv_guide_no_info),
+                text       = program?.title ?: noProgramText(row.isLoading),
                 color      = if (isPast) TextMuted else TextPrimary,
                 fontSize   = 13.sp,
                 fontWeight = if (focused || isLive) FontWeight.SemiBold else FontWeight.Medium,

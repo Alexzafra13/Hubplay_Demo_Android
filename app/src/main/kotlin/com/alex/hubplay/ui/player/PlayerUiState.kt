@@ -98,7 +98,7 @@ data class PlayerUiState(
     val liveChannel:     LiveChannel? = null,
     /** Every channel in the library the current live channel belongs to. */
     val libraryChannels: List<LiveChannel> = emptyList(),
-    /** Bulk EPG keyed by channelId — covers every channel in libraryChannels. */
+    /** Guía por canal: el que suena y sus vecinos ([channelNeighbourhood]). */
     val scheduleByChannel: Map<String, List<EpgProgram>> = emptyMap(),
     /** User's favourite channel ids. Drives the chrome's star indicator. */
     val favorites:       Set<String> = emptySet(),

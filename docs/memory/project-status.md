@@ -73,6 +73,18 @@ primera pestaña "Todas las listas" cuando hay más de una.
 entre los de la TDT, ver que la lista, la guía y ↑/↓ siguen ese orden, y que
 al cambiar de pestaña sale lo recién ordenado.
 
+## La guía de TV, por partes (2026-12-23, sin probar)
+
+La app pedía la guía de todos los canales al entrar, al abrir un canal y
+cada 5 minutos (varios MB con miles de canales). Ahora `ChannelGuide` pide
+solo la de las filas a la vista y las de al lado (`ShownChannels`), y en el
+reproductor la del canal y sus vecinos; vale media hora. Además mandaba
+`from=-1`, que el servidor lee como "dentro de una hora": faltaba el
+programa actual si acababa antes. Sirve con cualquier versión del servidor.
+Probar: entrar en TV en vivo (los canales salen antes que sus programas),
+bajar rápido y parar, la guía por horas moviéndose con ↓, y zapear con ↑/↓
+mirando que la ficha traiga lo que echan.
+
 ## HubPlay TV en la app (2026-12-22)
 
 Canales hechos con la biblioteca del servidor (backend: `internal/hubtv`,

@@ -90,7 +90,7 @@ internal fun LiveTvDetail(channel: LiveChannel, row: LiveRowState, modifier: Mod
     val channelLine = listOfNotNull(channel.numberLabel, channel.name.takeIf { program != null } ?: channel.groupName)
     val noGuide = stringResource(R.string.livetv_epg_no_guide_short)
     val meta = when {
-        program == null       -> channelLine + if (row.now == null) noGuide else ""
+        program == null       -> channelLine + if (row.now == null && !row.isLoading) noGuide else ""
         program === row.next  -> channelLine + "${clock(program.startTime)} – ${clock(program.endTime)}" + program.category
         else                  -> channelLine + remainingLabel(program, row.time) + program.category
     }

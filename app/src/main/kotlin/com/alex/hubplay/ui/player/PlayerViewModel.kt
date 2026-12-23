@@ -4,7 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.alex.hubplay.data.EpgProgram
+import com.alex.hubplay.data.ChannelGuide
 import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.data.LiveTvRepository
 import com.alex.hubplay.data.PlaybackMethod
@@ -35,9 +35,8 @@ import retrofit2.HttpException
  *    and we re-emit a fresh [PlayerStartParams] for the next channel.
  *    The Compose screen reacts and the player re-uses its ExoPlayer
  *    (no re-creation), so the switch feels instant.
- *  - **EPG window**: bulk schedule for *all* channels in the library
- *    (one round-trip) so the mini-EPG carousel can show now/next for
- *    every neighbour. Refreshed every 5 min like the catalog screen.
+ *  - **Guía**: solo la del canal y sus vecinos ([ChannelGuide]), para que
+ *    al zapear ya esté.
  *  - **Now ticker**: bumps `nowEpoch` every 15s so progress bars and
  *    "min restantes" labels update without polling.
  *
@@ -82,13 +81,16 @@ class PlayerViewModel(
     }
 
     /**
-     * The long-lived live-chrome coroutines (metadata fetch + 15s now-ticker
-     * + 5-min schedule refresher). Held so a re-resolve (e.g. auto-play next
+     * The long-lived live-chrome coroutines (metadata fetch + 15s now-ticker). Held so a re-resolve (e.g. auto-play next
      * episode lands back on a channel) cancels the previous channel's tickers
      * instead of stacking another pair of infinite `while(true)` loops onto
      * viewModelScope. Only touched on the main dispatcher (from [resolve]).
      */
     private val liveChromeJobs = mutableListOf<Job>()
+
+    private val guide = ChannelGuide(liveTvRepo::fetchGuide, viewModelScope) { fresh ->
+        _ui.update { it.copy(scheduleByChannel = it.scheduleByChannel + fresh) }
+    }
 
     /** Título online (add-ons del servidor): fuentes, salto entre ellas y progreso. */
     private var online: OnlinePlayback? = null
@@ -640,16 +642,19 @@ class PlayerViewModel(
         Log.d(TAG, "switchToChannel ${channel.id} (${channel.name})")
         _ui.update { it.copy(title = channel.name, liveChannel = channel) }
         tuneTo(channel.id, settleMs = ZAP_SETTLE_MS)
+        refreshGuide()
         // Beacon the new channel so continue-watching reflects reality.
         viewModelScope.launch {
             runCatching { liveTvRepo.recordWatch(channel.id) }
         }
     }
 
+    /** La guía del canal y la de los de al lado: al zapear ya está. */
+    private fun refreshGuide() = guide.show(_ui.value.channelNeighbourhood().map { it.id })
+
     /**
-     * Loads the live-only metadata: the originating channel, the
-     * library's full channel list (for surfing + mini-EPG), and a bulk
-     * EPG window so every neighbour has now/next data.
+     * Loads the live-only metadata: the originating channel and the
+     * library's full channel list (for surfing + mini-EPG).
      */
     private fun loadLiveChrome(channelId: String) {
         // Cancel any chrome coroutines from a previous channel so a
@@ -661,24 +666,19 @@ class PlayerViewModel(
                 val hubTvChannels = liveTvRepo.fetchHubTvChannels()
                 // Se zapea por la misma lista que se ve en TV en vivo.
                 val channels = hubTvChannels + runCatching { liveTvRepo.fetchAllChannels() }.getOrDefault(emptyList())
-                val schedule = if (channels.isNotEmpty()) {
-                    runCatching {
-                        liveTvRepo.fetchBulkSchedule(channels.map { it.id })
-                    }.getOrDefault(emptyMap())
-                } else emptyMap()
                 val favs = runCatching { liveTvRepo.fetchFavoriteIds() }
                     .getOrDefault(emptySet())
-                ChromeMeta(channels.firstOrNull { it.id == channelId }, channels, schedule, favs)
+                ChromeMeta(channels.firstOrNull { it.id == channelId }, channels, favs)
             }.onSuccess { meta ->
                 _ui.update {
                     it.copy(
                         liveChannel       = meta.channel ?: it.liveChannel,
                         title             = meta.channel?.name ?: it.title,
                         libraryChannels   = meta.libraryChannels,
-                        scheduleByChannel = meta.schedule,
                         favorites         = meta.favorites,
                     )
                 }
+                refreshGuide()
             }.onFailure {
                 Log.w(TAG, "live chrome metadata fetch failed", it)
             }
@@ -688,16 +688,7 @@ class PlayerViewModel(
             while (true) {
                 delay(15_000L)
                 _ui.update { it.copy(nowEpoch = System.currentTimeMillis()) }
-            }
-        }
-        // 5-minute schedule refresher.
-        liveChromeJobs += viewModelScope.launch {
-            while (true) {
-                delay(5L * 60_000L)
-                val ids = _ui.value.libraryChannels.map { it.id }
-                if (ids.isEmpty()) continue
-                runCatching { liveTvRepo.fetchBulkSchedule(ids) }
-                    .onSuccess { fresh -> _ui.update { it.copy(scheduleByChannel = fresh) } }
+                refreshGuide()
             }
         }
     }
@@ -842,7 +833,6 @@ class PlayerViewModel(
     private data class ChromeMeta(
         val channel:         LiveChannel?,
         val libraryChannels: List<LiveChannel>,
-        val schedule:        Map<String, List<EpgProgram>>,
         val favorites:       Set<String>,
     )
 

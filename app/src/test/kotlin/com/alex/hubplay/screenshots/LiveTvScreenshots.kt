@@ -64,7 +64,7 @@ class LiveTvScreenshots : ScreenshotTest() {
             focusedChannelId  = "c1",
             tunedChannelId    = "c1",
             nowEpoch          = now.toEpochMilli(),
-            scheduleByChannel = mapOf(
+            scheduleByChannel = channels.associate { it.id to emptyList<EpgProgram>() } + mapOf(
                 "hubtv:a" to listOf(
                     program("Arena Roja", -25, 95, "Un piloto retirado vuelve al desierto para una última carrera.", art = true),
                     program("Código Ámbar", 95, 210),

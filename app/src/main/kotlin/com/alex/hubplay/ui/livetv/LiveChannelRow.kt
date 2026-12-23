@@ -56,6 +56,8 @@ internal data class LiveRowState(
     val isFavorite: Boolean,
     /** Columna elegida si es la fila actual; null en las demás. */
     val column:     LiveColumn?,
+    /** Su guía aún no ha llegado: no decir que no tiene. */
+    val isLoading:  Boolean,
 )
 
 /**

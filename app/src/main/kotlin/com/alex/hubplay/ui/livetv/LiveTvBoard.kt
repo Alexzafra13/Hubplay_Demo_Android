@@ -182,6 +182,7 @@ internal fun LiveTvBoard(ui: LiveTvUiState, actions: LiveTvActions, shortcuts: L
             requestWhenReady(state.row)
         }
     }
+    ShownChannels(state.list, remember(items) { items.map { it.channel } }, actions.onShow)
     // Atrás abre el menú desde cualquier sitio; desde el menú, sale.
     val chrome = LocalShellChrome.current
     BackHandler(enabled = chrome != null && !chrome.sidebarExpanded) {
@@ -353,6 +354,7 @@ private fun LiveTvUiState.rowState(channel: LiveChannel, column: LiveColumn?): L
         next       = next,
         time       = Instant.ofEpochMilli(nowEpoch),
         isFavorite = channel.id in favorites,
+        isLoading  = channel.id !in scheduleByChannel,
         column     = if (column == LiveColumn.Next && next == null) LiveColumn.Now else column,
     )
 }

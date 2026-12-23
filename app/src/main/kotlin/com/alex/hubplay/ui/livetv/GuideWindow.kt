@@ -8,8 +8,8 @@ import java.time.Instant
 
 /**
  * Tramo de tiempo que pinta la guía en rejilla: desde la media hora
- * anterior a la actual (para ver qué acaba de empezar) hasta donde llega
- * la EPG que ya tiene TV en directo (ahora + 6 h). Todo se mide en
+ * anterior a la actual (para ver qué acaba de empezar) hasta 6 h después
+ * (lo que pide [com.alex.hubplay.data.ChannelGuide]). Todo se mide en
  * minutos desde [start]: la pantalla los pasa a dp con una sola escala,
  * así que todas las filas quedan alineadas.
  */
