@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 /**
@@ -102,8 +103,22 @@ class ChannelOrderViewModel(
         }
     }
 
+    /** Al cambiar de lista se vuelve a pedir: lo ordenado en una cambia las demás. */
     fun selectLibrary(libraryId: String) {
         _ui.update { it.copy(selectedLibraryId = libraryId) }
+        val shown = _ui.value.channelsByLib[libraryId]
+        viewModelScope.launch {
+            pendingPersists.values.toList().joinAll()
+            runCatching { repository.fetchChannelsForPersonalisation(libraryId) }
+                .onSuccess { fresh ->
+                    _ui.update {
+                        // Si ya la está tocando, manda lo que tiene en pantalla.
+                        if (it.channelsByLib[libraryId] !== shown) it
+                        else it.copy(channelsByLib = it.channelsByLib + (libraryId to fresh))
+                    }
+                }
+                .onFailure { Log.w(TAG, "refresh($libraryId) failed", it) }
+        }
     }
 
     /** Move the channel at [index] up by one position (no-op when already at top). */
@@ -288,7 +303,9 @@ class ChannelOrderViewModel(
 
     private suspend fun fetch(): Snapshot = coroutineScope {
         val serverUrl = tokenStore.snapshot().serverUrl?.trimEnd('/').orEmpty()
-        val libraries = repository.fetchLiveLibraries()
+        val lists = repository.fetchLiveLibraries()
+        // Con varias listas, la primera pestaña las ordena todas juntas.
+        val libraries = if (lists.size > 1) listOf(LiveLibrary(LiveTvRepository.ALL_LISTS, "")) + lists else lists
         val channelsByLib = libraries
             .map { lib -> async { lib.id to repository.fetchChannelsForPersonalisation(lib.id) } }
             .awaitAll()

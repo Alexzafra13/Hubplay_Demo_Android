@@ -194,16 +194,14 @@ class LiveTvViewModel(
             )
         }
 
-        // 2) Fan out: channels + groups per library, plus favourites once.
+        // 2) Fan out: channels, groups per library, plus favourites once.
         //    The channels endpoint already returns the user-personalised
         //    view (admin overlay + per-user order + hidden filter applied
         //    server-side), so we keep the response order verbatim — no
         //    further sorting or filtering on this side. That's what makes
         //    multi-device sync transparent: TV2 sees TV1's order on next
         //    list call without the client knowing anything about overlays.
-        val channelDeferreds = libraries.map { lib ->
-            async { repository.fetchChannels(lib.id) }
-        }
+        val channelsDeferred = async { repository.fetchAllChannels() }
         val groupDeferreds = libraries.map { lib ->
             async { repository.fetchGroups(lib.id) }
         }
@@ -216,7 +214,7 @@ class LiveTvViewModel(
                 .getOrDefault(emptyList())
         }
 
-        val channels = hubTv + channelDeferreds.awaitAll().flatten()
+        val channels = hubTv + channelsDeferred.await()
             .map { ch -> ch.copy(groupName = normalizeGroup(ch.groupName)) }
 
         val groups = (hubTv.map { it.groupName } + groupDeferreds.awaitAll().flatten().map { normalizeGroup(it) })

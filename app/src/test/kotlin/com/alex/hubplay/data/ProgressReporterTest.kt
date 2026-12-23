@@ -289,6 +289,7 @@ class ProgressReporterTest {
         override suspend fun reportChannelFailure(channelId: String, body: com.alex.hubplay.data.api.dto.PlaybackFailureRequest) = TODO()
         override suspend fun leaveChannelViewer(channelId: String, viewerId: String) = TODO()
         override suspend fun listChannels(libraryId: String, active: Boolean, includeHidden: Boolean): ChannelsResponse = TODO()
+        override suspend fun listAllChannels(includeHidden: Boolean): ChannelsResponse = TODO()
         override suspend fun listChannelGroups(libraryId: String): GroupsResponse = TODO()
         override suspend fun replaceChannelOrder(body: ChannelOrderRequest): StatusResponse = TODO()
         override suspend fun resetChannelOrder(): StatusResponse = TODO()

@@ -42,9 +42,10 @@ class LiveTvRepository(
             .map { LiveLibrary(id = it.id, name = it.name.orEmpty()) }
     }
 
-    suspend fun fetchChannels(libraryId: String): List<LiveChannel> {
+    /** Los canales IPTV de todas las listas, en el orden del usuario. */
+    suspend fun fetchAllChannels(): List<LiveChannel> {
         val server = serverUrl()
-        return api.listChannels(libraryId).data.orEmpty()
+        return api.listAllChannels().data.orEmpty()
             .filter { it.isActive }
             .map { it.toDomain(server) }
     }
@@ -53,12 +54,14 @@ class LiveTvRepository(
      * Channels for the personalisation panel: includes channels the user
      * has hidden (so they're toggleable in the UI) and arrives ordered
      * by the user's overlay. Backend already applies admin curation
-     * (admin-hidden channels stay filtered).
+     * (admin-hidden channels stay filtered). Con [ALL_LISTS], los de todas.
      */
     suspend fun fetchChannelsForPersonalisation(libraryId: String): List<LiveChannel> {
         val server = serverUrl()
-        return api.listChannels(libraryId, active = false, includeHidden = true).data.orEmpty()
-            .map { it.toDomain(server) }
+        val response =
+            if (libraryId == ALL_LISTS) api.listAllChannels(includeHidden = true)
+            else api.listChannels(libraryId, active = false, includeHidden = true)
+        return response.data.orEmpty().map { it.toDomain(server) }
     }
 
     /**
@@ -212,6 +215,9 @@ class LiveTvRepository(
     }
 
     companion object {
+        /** En lugar de una biblioteca, al ordenar: todas las listas a la vez. */
+        const val ALL_LISTS = "all"
+
         /** Backend caps `/me/channels/continue-watching` at 20 — ask for the max. */
         const val RECENT_CHANNELS_LIMIT = 20
     }

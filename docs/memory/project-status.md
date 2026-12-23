@@ -63,6 +63,16 @@ y uno HDR de la biblioteca en directo y con buen color; un Dolby y un DTS
 con la barra o receptor (y sin él); cambiar de audio; una fuente online 4K;
 reanudar una a mitad, saltar muy adelante y muy atrás, y cambiar de fuente.
 
+## Todas las listas de TV en un orden (2026-12-23, sin probar)
+
+La TV en vivo y el zapping piden `GET /me/iptv/channels`: los canales de
+todas las listas ya mezclados por el servidor. "Reordenar canales" tiene una
+primera pestaña "Todas las listas" cuando hay más de una.
+**Necesita el servidor de la misma fecha: actualizarlo antes que la app**
+(con uno anterior, la TV en vivo no carga). Probar: mover un canal de Pluto
+entre los de la TDT, ver que la lista, la guía y ↑/↓ siguen ese orden, y que
+al cambiar de pestaña sale lo recién ordenado.
+
 ## HubPlay TV en la app (2026-12-22)
 
 Canales hechos con la biblioteca del servidor (backend: `internal/hubtv`,
