@@ -58,9 +58,11 @@ class LiveTvRepository(
      */
     suspend fun fetchChannelsForPersonalisation(libraryId: String): List<LiveChannel> {
         val server = serverUrl()
-        val response =
-            if (libraryId == ALL_LISTS) api.listAllChannels(includeHidden = true)
-            else api.listChannels(libraryId, active = false, includeHidden = true)
+        val response = if (libraryId == ALL_LISTS) {
+            api.listAllChannels(includeHidden = true)
+        } else {
+            api.listChannels(libraryId, active = false, includeHidden = true)
+        }
         return response.data.orEmpty().map { it.toDomain(server) }
     }
 
