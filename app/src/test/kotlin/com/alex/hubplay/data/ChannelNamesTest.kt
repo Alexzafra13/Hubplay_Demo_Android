@@ -37,8 +37,10 @@ class ChannelNamesTest {
         val labels = mapOf(
             "ES| ATRES PLAYER ᴿᴬᵂ" to "ATRES PLAYER",
             "ES| 24/7 ESPAÑA ⱽᴵᴾ" to "24/7 ESPAÑA",
-            "ES| CINE ᴿᴬᵂ" to "ES| CINE ᴿᴬᵂ",
-            "ES| CINE ᴴᴰ" to "ES| CINE ᴴᴰ",
+            "ES| MAX PPV" to "MAX PPV",
+            "ES| MAX PPV ⁽ᴮᴷ⁾" to "MAX PPV ⁽ᴮᴷ⁾",
+            "ES| DAZN EXCLUSIVE ᴴᴰ/" to "DAZN EXCLUSIVE",
+            "ES| PRIME ᴿᴬᵂ ⁶⁰ᶠ" to "PRIME",
             "AR| ARGENTINA" to "AR| ARGENTINA",
         )
         assertEquals(labels, groupLabels(labels.keys.toList(), "ES"))

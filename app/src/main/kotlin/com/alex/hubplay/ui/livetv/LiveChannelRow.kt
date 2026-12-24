@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
@@ -21,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -29,6 +31,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.semantics
@@ -44,6 +47,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.transformations
 import com.alex.hubplay.R
 import com.alex.hubplay.data.EpgProgram
 import com.alex.hubplay.data.LiveChannel
@@ -106,7 +112,9 @@ internal fun LiveChannelRow(
         focused                -> CellLook.Focused
         else                   -> CellLook.Current
     }
-    val initials = if (channel.logoUrl.isNullOrBlank()) (channel.logoInitials ?: initialsFromName(channel.name)).take(2) else null
+    var logoFailed by remember(channel.logoUrl) { mutableStateOf(false) }
+    val noLogo = channel.logoUrl.isNullOrBlank() || logoFailed
+    val initials = if (noLogo) (channel.logoInitials ?: initialsFromName(channel.name)).take(2) else null
     val logo = look(LiveColumn.Logo)
     val now = CellContent(
         title    = state.now?.title ?: channel.name,
@@ -145,11 +153,18 @@ internal fun LiveChannelRow(
             },
     ) {
         if (initials == null) {
+            // Enfocado, deja ver el contorno.
+            val inset = if (logo == CellLook.Focused) LOGO_FOCUS_INSET else 0.dp
             AsyncImage(
-                model              = channel.logoUrl,
+                model              = rememberLogoRequest(channel.logoUrl),
                 contentDescription = null,
-                contentScale       = ContentScale.Fit,
-                modifier           = Modifier.width(LOGO_WIDTH).fillMaxHeight().padding(horizontal = 8.dp, vertical = 5.dp),
+                contentScale       = ContentScale.Crop,
+                onError            = { logoFailed = true },
+                modifier           = Modifier
+                    .width(LOGO_WIDTH)
+                    .fillMaxHeight()
+                    .padding(inset)
+                    .clip(RoundedCornerShape(CELL_RADIUS - inset / 2)),
             )
         }
         if (state.isFavorite) {
@@ -159,6 +174,23 @@ internal fun LiveChannelRow(
                 tint               = Accent,
                 modifier           = Modifier.offset(x = LOGO_WIDTH - STAR_SIZE - 2.dp, y = 2.dp).size(STAR_SIZE),
             )
+        }
+    }
+}
+
+@Composable
+private fun rememberLogoRequest(url: String?): ImageRequest {
+    val context = LocalPlatformContext.current
+    val density = LocalDensity.current
+    return remember(url, context, density) {
+        with(density) {
+            val width = LOGO_WIDTH.roundToPx()
+            val height = LIVE_ROW_HEIGHT.roundToPx()
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(width * 2, height * 2)
+                .transformations(LogoCell(width, height, LOGO_INSET.roundToPx()))
+                .build()
         }
     }
 }
@@ -237,6 +269,8 @@ private fun CacheDrawScope.logoCell(initials: String?, look: CellLook, text: Liv
 
 private val CELL_RADIUS = 6.dp
 private val STAR_SIZE = 11.dp
+private val LOGO_INSET = 5.dp
+private val LOGO_FOCUS_INSET = 4.dp
 
 /** Textos medidos que se guardan: unas cuatro pantallas de filas. */
 private const val MEASURED_TEXTS = 96

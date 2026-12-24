@@ -16,8 +16,9 @@ private val MULTI_SPACE    = Regex("""\s{2,}""")
 /** Código delante del nombre: "ES| Cine", "ES: La 1", "|UK| News". */
 private val COUNTRY_PREFIX = Regex("""^\|?\s*([A-Z0-9]{2,4})\s*[|:]\s*(?=\S)""")
 
-/** Letras voladas al final ("ᴿᴬᵂ", "ⱽᴵᴾ", "ᴴᴰ"): la calidad de la lista. */
-private val RAISED_TAG = Regex("""\s*[\u02B0-\u02B8\u02E0-\u02E4\u1D2C-\u1D6A\u2070-\u207F\u2C7C\u2C7D]+$""")
+/** Letras voladas al final ("ᴿᴬᵂ", "ᴴᴰ/", "ᴿᴬᵂ ⁶⁰ᶠ"): la calidad de la lista. */
+private val RAISED_TAG =
+    Regex("""(?:\s*[\u02B0-\u02B8\u02E0-\u02E4\u1D2C-\u1D6A\u1D9B-\u1DBF\u2070-\u207F\u2C7C\u2C7D]+/?)+$""")
 
 /** Título metido en la lista como si fuera un canal: "#### CINE ####", "=== ES ===". */
 private val SEPARATOR = Regex("""^\s*([^\p{L}\p{N}\s])\1{1,}.*\1{2,}\s*$""")
@@ -38,11 +39,13 @@ private fun dropHomePrefix(raw: String, country: String): String =
 internal fun cleanGroupName(raw: String, country: String = homeCountry()): String =
     dropHomePrefix(raw.trim(), country).replace(RAISED_TAG, "").trim().ifBlank { raw.trim() }
 
-/** Nombre limpio de cada grupo; si dos quedarían iguales, conservan el suyo. */
+/** Nombre limpio de cada grupo; los que quedarían iguales conservan las letras voladas. */
 internal fun groupLabels(raw: List<String>, country: String = homeCountry()): Map<String, String> {
     val clean = raw.associateWith { cleanGroupName(it, country) }
     val uses = clean.values.groupingBy { it.lowercase(Locale.ROOT) }.eachCount()
-    return clean.mapValues { (name, label) -> if (uses.getValue(label.lowercase(Locale.ROOT)) > 1) name else label }
+    return clean.mapValues { (name, label) ->
+        if (uses.getValue(label.lowercase(Locale.ROOT)) > 1) dropHomePrefix(name, country) else label
+    }
 }
 
 fun cleanChannelName(raw: String, country: String = homeCountry()): String {

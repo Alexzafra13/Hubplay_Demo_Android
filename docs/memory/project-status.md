@@ -73,7 +73,7 @@ primera pestaña "Todas las listas" cuando hay más de una.
 entre los de la TDT, ver que la lista, la guía y ↑/↓ siguen ese orden, y que
 al cambiar de pestaña sale lo recién ordenado.
 
-## La lista de TV: orden y navegación (2026-12-24, sin probar en la tele)
+## La lista de TV: orden, navegación y logos (2026-12-24)
 
 - `LiveTvSession` (en `LiveTvRepository`) une la lista y el reproductor:
   canal puesto, visto y favoritos llegan a la lista mientras espera debajo.
@@ -86,6 +86,13 @@ al cambiar de pestaña sale lo recién ordenado.
 - Fuera los títulos metidos como canales ("#### CINE ####"); siguen en
   "Reordenar canales". Sin "ES|" (el país del aparato) ni letras voladas en
   las categorías, y las de otros países detrás (`ChannelNames.kt`).
+- Logos (`ChannelLogo.kt`): la casilla toma el color de fondo del logo, se
+  recortan sus márgenes y los oscuros transparentes van sobre claro; si
+  falla la descarga, iniciales. Los del proveedor son de 96×96 y muchos
+  vienen ya aplastados: no se puede deshacer (otros son cuadrados de
+  verdad); haría falta otra fuente de logos en el servidor. Misma fluidez.
+- Probado en la Mi TV: entrada, categorías, ←, zapear en la sección y
+  volver, logos. Falta allí: marcar un favorito desde el reproductor.
 - Pendiente: elegir y ordenar categorías (haría falta el servidor).
 
 ## La lista de TV, sin tirones (2026-12-23)
