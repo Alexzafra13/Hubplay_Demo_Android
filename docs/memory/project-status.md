@@ -93,7 +93,7 @@ al cambiar de pestaña sale lo recién ordenado.
   verdad); haría falta otra fuente de logos en el servidor. Misma fluidez.
 - Probado en la Mi TV: entrada, categorías, ←, zapear en la sección y
   volver, logos. Falta allí: marcar un favorito desde el reproductor.
-- Pendiente: elegir y ordenar categorías (haría falta el servidor).
+- Pendiente: elegir y ordenar categorías, y logos mejores: §6, punto 5.
 
 ## La lista de TV, sin tirones (2026-12-23)
 
@@ -640,3 +640,11 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
 3. ~~Rails del cliente configurables en Ajustes → Inicio~~ (hecho 2026-11-29 en la app: opcionales por perfil guardados en la tele).
 4. Baseline profile generado en el aparato (Macrobenchmark) si el de
    comodines se queda corto. Probar en móvil.
+5. TV en directo, para ver con el servidor (su repo no está en este PC):
+   - **Elegir qué categorías salen y en qué orden**, guardado en el servidor
+     para que valga en todos los aparatos. Hoy: el orden del servidor con
+     las de otros países detrás (`liveSections`).
+   - **Logos de canal mejores.** Los del proveedor son de 96×96 y muchos ya
+     vienen aplastados; la app no puede deshacerlo (`ChannelLogo.kt` solo
+     los encuadra). Mirar otra fuente en `/channels/{id}/logo`, que hoy
+     resuelve: subido por el admin → URL del admin → `tvg-logo` de la lista.
