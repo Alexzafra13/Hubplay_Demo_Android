@@ -102,7 +102,6 @@ class LiveTvViewModel(
     }
 
     private fun showInventory(inventory: LiveTvInventory) {
-        val last = lastWatchedId(inventory.channels, inventory.recentIds)
         _ui.update {
             it.copy(
                 isLoading        = false,
@@ -111,8 +110,6 @@ class LiveTvViewModel(
                 groups           = inventory.groups,
                 favorites        = inventory.favorites,
                 recentIds        = inventory.recentIds,
-                // Primera carga: de fondo, el último canal visto.
-                tunedChannelId   = if (it.lastLoadedAt == null) last else it.tunedChannelId,
                 lastLoadedAt     = Instant.now(),
                 nowEpoch         = System.currentTimeMillis(),
             )
@@ -125,8 +122,7 @@ class LiveTvViewModel(
         refreshGuide()
     }
 
-    /** Con la del canal puesto, que se ve de fondo aunque su fila no esté. */
-    private fun refreshGuide() = guide.show(shownIds + listOfNotNull(_ui.value.tunedChannel?.id))
+    private fun refreshGuide() = guide.show(shownIds)
 
     /** Optimistic favourite toggle — flips locally, then calls the server. */
     fun toggleFavorite(channelId: String) {
@@ -258,7 +254,7 @@ data class LiveTvUiState(
     val recentIds:         List<String> = emptyList(),
     /** La guía ya pedida; un canal sin entrada es que aún no ha llegado. */
     val scheduleByChannel: Map<String, List<EpgProgram>> = emptyMap(),
-    /** Canal puesto: el último que se abrió. Es el que se ve arriba. */
+    /** El último que se abrió: a él se vuelve desde el reproductor. */
     val tunedChannelId:    String? = null,
     /** Bumped by the 30s ticker so derived views recompute. */
     val nowEpoch:          Long = System.currentTimeMillis(),
@@ -276,9 +272,6 @@ data class LiveTvUiState(
         return recentIds.mapNotNull { byId[it] }
     }
 
-    /** Se busca una vez por estado: la lista puede tener miles de canales. */
-    val tunedChannel: LiveChannel? by lazy { channels.firstOrNull { it.id == tunedChannelId } ?: channels.firstOrNull() }
-
     /** Returns the program airing on this channel at the current tick, if any. */
     fun nowProgramFor(channelId: String): EpgProgram? {
         val now = Instant.ofEpochMilli(nowEpoch)
@@ -293,10 +286,4 @@ internal fun LiveTvUiState.after(event: LiveTvEvent): LiveTvUiState = when (even
         recentIds = (listOf(event.channelId) + (recentIds - event.channelId)).take(LiveTvRepository.RECENT_CHANNELS_LIMIT),
     )
     is LiveTvEvent.Favorite -> copy(favorites = if (event.on) favorites + event.channelId else favorites - event.channelId)
-}
-
-/** Canal que se ve de fondo al entrar: el último visto que siga existiendo; si no, null (el primero). */
-internal fun lastWatchedId(channels: List<LiveChannel>, recentIds: List<String>): String? {
-    val known = channels.mapTo(HashSet()) { it.id }
-    return recentIds.firstOrNull { it in known }
 }

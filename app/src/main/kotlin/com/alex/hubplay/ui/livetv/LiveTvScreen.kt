@@ -16,6 +16,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -60,8 +61,8 @@ class LiveTvActions(
 
 /**
  * TV en directo, con la estructura de Plex ([LiveTvBoard]): arriba la ficha
- * de lo enfocado y el canal puesto en vídeo; debajo, categorías y canales.
- * El vídeo no cambia al moverse, solo al abrir otro canal con OK.
+ * de lo enfocado y su canal en vídeo; debajo, bloques y canales. El vídeo
+ * sigue al foco cuando se para; pasar rápido no abre cada canal.
  */
 @Composable
 fun LiveTvScreen(
@@ -107,19 +108,19 @@ fun LiveTvContent(
     okHttpClient: OkHttpClient,
 ) {
     val holder = remember { FocusHolder() }
+    var preview by remember { mutableStateOf<LiveChannel?>(null) }
     Box(modifier = Modifier.fillMaxSize().background(BgBase)) {
         FocusHolderNode(holder)
         when {
             ui.channels.isNotEmpty() -> {
-                val tuned = ui.tunedChannel
                 LiveTvBackdrop(
-                    channel      = tuned,
-                    program      = tuned?.let { ui.nowProgramFor(it.id) },
+                    channel      = { preview },
+                    programOf    = ui::nowProgramFor,
                     authState    = authState,
                     okHttpClient = okHttpClient,
                     modifier     = Modifier.fillMaxSize(),
                 )
-                LiveTvBoard(ui, actions, shortcuts, holder)
+                LiveTvBoard(ui, actions, shortcuts, holder, onPreview = { preview = it })
             }
             ui.isLoading -> CircularProgressIndicator(color = Accent, modifier = Modifier.align(Alignment.Center))
             ui.error != null -> ErrorMessage(message = ui.error, holder = holder, onRetry = actions.onRetry)

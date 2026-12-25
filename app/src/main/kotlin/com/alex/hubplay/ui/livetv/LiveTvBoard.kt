@@ -45,8 +45,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alex.hubplay.R
@@ -66,7 +64,14 @@ import java.time.Instant
  * canales, por el 1; moverse por la columna ya enseña cada bloque.
  */
 @Composable
-internal fun LiveTvBoard(ui: LiveTvUiState, actions: LiveTvActions, shortcuts: LiveTvShortcuts, holder: FocusHolder) {
+internal fun LiveTvBoard(
+    ui:        LiveTvUiState,
+    actions:   LiveTvActions,
+    shortcuts: LiveTvShortcuts,
+    holder:    FocusHolder,
+    /** El foco se ha parado en este canal: enseñarlo de fondo. */
+    onPreview: (LiveChannel) -> Unit,
+) {
     val sections = rememberLiveSections(ui)
     val back = rememberLiveReturn()
     val scope = rememberCoroutineScope()
@@ -80,6 +85,7 @@ internal fun LiveTvBoard(ui: LiveTvUiState, actions: LiveTvActions, shortcuts: L
     ShellContentEntry(state.entry)
     ClearShellRail()
     LaunchedEffect(Unit) {
+        onPreview(current.channel)
         holder.handOver {
             state.show(current.section, current.channel.id)
             requestWhenReady(state.row)
@@ -111,10 +117,10 @@ internal fun LiveTvBoard(ui: LiveTvUiState, actions: LiveTvActions, shortcuts: L
                     key == Key.DirectionDown || key == Key.DirectionUp
                 },
             )
-            SettledDetail(state, current, data, Modifier.offset(CONTENT_START, 96.dp))
+            SettledDetail(state, current, data, onPreview, Modifier.offset(CONTENT_START, 96.dp))
             CategoryColumn(state, current)
         }
-        ClockAndTuned(ui.nowEpoch, ui.tunedChannel, current, Modifier.align(Alignment.TopEnd))
+        Clock(ui.nowEpoch, Modifier.align(Alignment.TopEnd))
         ColumnTitle(stringResource(R.string.livetv_on_air), Modifier.offset(NOW_START, TITLES_TOP))
         ColumnTitle(stringResource(R.string.livetv_up_next), Modifier.offset(NEXT_START, TITLES_TOP))
         Box(Modifier.offset(LIST_START, LIST_TOP - 3.dp).width(LIST_WIDTH).height(1.dp).background(Color.White.copy(alpha = 0.3f)))
@@ -125,14 +131,24 @@ internal fun LiveTvBoard(ui: LiveTvUiState, actions: LiveTvActions, shortcuts: L
     }
 }
 
-/** La ficha espera a que el foco se pare: pasar rápido no la recompone en cada fila. */
+/** La ficha y el vídeo de fondo esperan a que el foco se pare: pasar rápido no los cambia en cada fila. */
 @Composable
-private fun SettledDetail(state: LiveBoardState, current: CurrentRow, data: LiveRowData, modifier: Modifier) {
+private fun SettledDetail(
+    state:     LiveBoardState,
+    current:   CurrentRow,
+    data:      LiveRowData,
+    onPreview: (LiveChannel) -> Unit,
+    modifier:  Modifier,
+) {
     val channel = current.channel
     val row = data.rowState(channel, state.column)
     val detail by produceState(channel to row, channel, row) {
         delay(DETAIL_SETTLE_MS)
         value = channel to row
+    }
+    LaunchedEffect(channel) {
+        delay(PREVIEW_SETTLE_MS)
+        onPreview(channel)
     }
     LiveTvDetail(detail.first, detail.second, modifier)
 }
@@ -273,33 +289,18 @@ private fun ChannelList(
     }
 }
 
-/** La hora y, si la ficha es de otro canal, cuál es el que se está viendo. */
 @Composable
-private fun ClockAndTuned(nowEpoch: Long, tuned: LiveChannel?, current: CurrentRow, modifier: Modifier) {
-    val onOther by remember(current, tuned) { derivedStateOf { current.channel.id != tuned?.id } }
-    Box(modifier = modifier.padding(top = 18.dp, end = 64.dp)) {
-        Text(
-            text       = clock(Instant.ofEpochMilli(nowEpoch)),
-            color      = TextPrimary,
-            fontSize   = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier   = Modifier
-                .align(Alignment.TopEnd)
-                .background(LiveShade, CircleShape)
-                .padding(horizontal = 12.dp, vertical = 5.dp),
-        )
-        tuned?.takeIf { onOther }?.let {
-            Text(
-                text      = stringResource(R.string.livetv_now_playing, it.name),
-                color     = TextPrimary,
-                fontSize  = 13.sp,
-                maxLines  = 1,
-                overflow  = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End,
-                modifier  = Modifier.align(Alignment.TopEnd).padding(top = 36.dp).width(300.dp),
-            )
-        }
-    }
+private fun Clock(nowEpoch: Long, modifier: Modifier) {
+    Text(
+        text       = clock(Instant.ofEpochMilli(nowEpoch)),
+        color      = TextPrimary,
+        fontSize   = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier   = modifier
+            .padding(top = 18.dp, end = 64.dp)
+            .background(LiveShade, CircleShape)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+    )
 }
 
 @Composable
@@ -313,6 +314,7 @@ private fun Modifier.onArrowKey(onKey: (key: Key, repeated: Boolean) -> Boolean)
 }
 
 private const val DETAIL_SETTLE_MS = 120L
+private const val PREVIEW_SETTLE_MS = 300L
 private const val CATEGORY_SETTLE_MS = 200L
 private const val MENU_FADE_MS = 140
 

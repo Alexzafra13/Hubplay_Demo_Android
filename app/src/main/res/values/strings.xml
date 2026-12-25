@@ -161,7 +161,6 @@
     <string name="livetv_on_air">AL AIRE</string>
     <string name="livetv_up_next">A CONTINUACIÓN</string>
     <string name="livetv_channel_number">Canal %1$s</string>
-    <string name="livetv_now_playing">Ahora: %1$s</string>
     <string name="livetv_favorite_add_hint">Pulsa OK para añadirlo a favoritos.</string>
     <string name="livetv_favorite_remove_hint">Pulsa OK para quitarlo de favoritos.</string>
     <string name="livetv_after_program_format">DESPUÉS · %1$s · %2$s</string>

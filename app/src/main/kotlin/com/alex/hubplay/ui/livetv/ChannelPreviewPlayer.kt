@@ -32,11 +32,14 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.alex.hubplay.data.AuthState
 import com.alex.hubplay.data.LiveChannel
+import com.alex.hubplay.data.LocalIdleController
 import com.alex.hubplay.data.LocalStreamSessions
 import com.alex.hubplay.data.StreamSessions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import okhttp3.OkHttpClient
 
 /**
@@ -51,7 +54,9 @@ import okhttp3.OkHttpClient
  *  3. **Mismo OkHttp autenticado** que el reproductor (el HLS es privado).
  *  4. **Solo con la app delante**: al salir (HOME) se para y se da de baja
  *     del canal; al volver arranca otra vez.
- *  5. **Sin marco propio**: fondo, recorte y degradados los pone quien la usa.
+ *  5. **Se calla con el salvapantallas** y vuelve al pulsar algo. Mientras
+ *     se ve, el salvapantallas (el nuestro y el de la tele) espera más.
+ *  6. **Sin marco propio**: fondo, recorte y degradados los pone quien la usa.
  *
  * Nunca abre el canal a pantalla completa por su cuenta: eso es cosa de OK.
  */
@@ -78,8 +83,10 @@ fun ChannelPreviewPlayer(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val returns = rememberReturns(controller, lifecycle)
 
-    LaunchedEffect(channel?.id, enabled, returns) {
-        if (!enabled || channel == null) {
+    val asleep = rememberAsleep(isPlaying = state is PreviewState.Playing)
+
+    LaunchedEffect(channel?.id, enabled, returns, asleep) {
+        if (!enabled || channel == null || asleep) {
             controller.stop()
             return@LaunchedEffect
         }
@@ -102,6 +109,7 @@ fun ChannelPreviewPlayer(
                     PlayerView(ctx).apply {
                         player        = controller.exoPlayer
                         useController = false
+                        keepScreenOn  = true
                         setKeepContentOnPlayerReset(true)
                         resizeMode    = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
@@ -111,6 +119,18 @@ fun ChannelPreviewPlayer(
             )
         }
     }
+}
+
+/** Si está puesto el salvapantallas; con el canal en marcha, le pide que espere más. */
+@Composable
+private fun rememberAsleep(isPlaying: Boolean): Boolean {
+    val idle = LocalIdleController.current ?: return false
+    DisposableEffect(idle, isPlaying) {
+        idle.setPreviewing(isPlaying)
+        onDispose { idle.setPreviewing(false) }
+    }
+    val asleep by remember(idle) { idle.state.map { it.isIdle }.distinctUntilChanged() }.collectAsState(initial = false)
+    return asleep
 }
 
 /**

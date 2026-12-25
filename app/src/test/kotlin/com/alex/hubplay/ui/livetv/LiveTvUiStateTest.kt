@@ -38,14 +38,6 @@ class LiveTvUiStateTest {
     }
 
     @Test
-    fun `the backdrop on entry is the last watched channel that still exists`() {
-        val channels = listOf(channel("c1"), channel("c2"))
-
-        assertThat(lastWatchedId(channels, listOf("gone", "c2", "c1"))).isEqualTo("c2")
-        assertThat(lastWatchedId(channels, emptyList())).isNull()
-    }
-
-    @Test
     fun `enters on channel 1, with the HubPlay TV ones above`() {
         assertThat(firstChannelId(listOf(channel("hubtv:a"), channel("c1"), channel("c2")))).isEqualTo("c1")
         assertThat(firstChannelId(listOf(channel("hubtv:a")))).isEqualTo("hubtv:a")

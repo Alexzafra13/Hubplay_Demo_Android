@@ -1,5 +1,6 @@
 package com.alex.hubplay.data
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,6 +28,8 @@ import kotlinx.coroutines.launch
  *     a 2h movie doesn't trip the screensaver every 3 minutes. ExoPlayer
  *     has its own keep-screen-on signal so the device won't sleep
  *     either way.
+ *   - Con un canal en vista previa se espera más ([setPreviewing]): puede
+ *     que se esté viendo. Al saltar, la vista previa se corta sola.
  *   - Login is also a candidate to suspend (no backdrops to show before
  *     the user even has a server), and HubplayNavGraph does that.
  */
@@ -34,11 +37,14 @@ class IdleController(
     private val scope:        CoroutineScope,
     private val idleAfterMs:  Long = DEFAULT_IDLE_MS,
     private val tickEveryMs:  Long = 30_000L,
+    private val now:          () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(IdleState(isIdle = false, suspended = false))
     val state: StateFlow<IdleState> = _state.asStateFlow()
 
-    @Volatile private var lastInteractionMs: Long = System.currentTimeMillis()
+    @Volatile private var lastInteractionMs: Long = now()
+
+    @Volatile private var previewing = false
     private var tickerJob: Job? = null
 
     init {
@@ -47,7 +53,7 @@ class IdleController(
 
     /** Call from every key / touch handler. Cheap — just stamps a Long. */
     fun onInteraction() {
-        lastInteractionMs = System.currentTimeMillis()
+        lastInteractionMs = now()
         // Coming out of idle on input should be instant, not on the next tick.
         if (_state.value.isIdle) {
             _state.update { it.copy(isIdle = false) }
@@ -63,7 +69,12 @@ class IdleController(
         // Reset the timestamp on resume so the user gets a full idle
         // window after closing the player, not "you were idle 10 min
         // while watching, screensaver now."
-        if (!suspended) lastInteractionMs = System.currentTimeMillis()
+        if (!suspended) lastInteractionMs = now()
+    }
+
+    /** Hay un canal en vista previa, con sonido, en alguna pantalla. */
+    fun setPreviewing(on: Boolean) {
+        previewing = on
     }
 
     private fun startTicker() {
@@ -73,8 +84,8 @@ class IdleController(
                 delay(tickEveryMs)
                 val s = _state.value
                 if (s.suspended || s.isIdle) continue
-                val elapsed = System.currentTimeMillis() - lastInteractionMs
-                if (elapsed >= idleAfterMs) {
+                val elapsed = now() - lastInteractionMs
+                if (elapsed >= if (previewing) PREVIEW_IDLE_MS else idleAfterMs) {
                     _state.update { it.copy(isIdle = true) }
                 }
             }
@@ -85,8 +96,12 @@ class IdleController(
         /** Three minutes — matches the default Android TV daydream timeout
          *  so we activate JUST BEFORE the system tries to take over. */
         const val DEFAULT_IDLE_MS = 3L * 60_000L
+        const val PREVIEW_IDLE_MS = 10L * 60_000L
     }
 }
+
+/** Para que una vista previa se calle con el salvapantallas; null en capturas y tests. */
+val LocalIdleController = staticCompositionLocalOf<IdleController?> { null }
 
 data class IdleState(
     val isIdle:    Boolean,

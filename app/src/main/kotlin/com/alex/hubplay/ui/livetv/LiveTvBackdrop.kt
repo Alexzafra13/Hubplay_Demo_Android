@@ -30,25 +30,26 @@ import okhttp3.OkHttpClient
 
 private const val AMBIENT_FADE_MS = 500
 
-/** El canal puesto, en vídeo. No cambia al moverse por la lista, solo al abrir otro. */
+/** El canal en el que se ha parado el foco, en vídeo. Llega como función: al cambiar solo se recompone esto. */
 @Composable
 internal fun LiveTvBackdrop(
-    channel:      LiveChannel?,
-    program:      EpgProgram?,
+    channel:      () -> LiveChannel?,
+    programOf:    (channelId: String) -> EpgProgram?,
     authState:    AuthState,
     okHttpClient: OkHttpClient,
     modifier:     Modifier = Modifier,
 ) {
-    val art = program?.backdropUrl?.takeIf { it.isNotBlank() }
-    val ambient = rememberAmbient(imageUrl = art ?: channel?.logoUrl, colorHex = channel?.logoBg)
+    val shown = channel()
+    val art = shown?.let { programOf(it.id) }?.backdropUrl?.takeIf { it.isNotBlank() }
+    val ambient = rememberAmbient(imageUrl = art ?: shown?.logoUrl, colorHex = shown?.logoBg)
     Box(modifier = modifier) {
         ChannelPreviewPlayer(
             // HubPlay TV no tiene stream que previsualizar: imagen del programa.
-            channel      = channel?.takeUnless { it.isHubTv },
+            channel      = shown?.takeUnless { it.isHubTv },
             authState    = authState,
             okHttpClient = okHttpClient,
             modifier     = Modifier.align(Alignment.TopEnd).size(width = 640.dp, height = 360.dp),
-            fallback     = { BackdropFallback(channel, art, ambient.behindVideo) },
+            fallback     = { BackdropFallback(shown, art, ambient.behindVideo) },
         )
         AmbientLayer(ambient.image)
     }

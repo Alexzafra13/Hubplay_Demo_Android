@@ -23,6 +23,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.alex.hubplay.data.AppContainer
 import com.alex.hubplay.data.AuthState
+import com.alex.hubplay.data.LocalIdleController
 import com.alex.hubplay.data.LocalStreamSessions
 import com.alex.hubplay.data.LocalTrailerHost
 import com.alex.hubplay.data.TrailerHost
@@ -91,6 +92,7 @@ private fun AppScreens(container: AppContainer, authState: AuthState) {
         LocalTrailerHost provides trailerHost,
         LocalVisibleTabs provides rememberVisibleTabs(container),
         LocalStreamSessions provides container.streamSessions,
+        LocalIdleController provides container.idleController,
     ) {
         // Las pantallas con tráiler son transparentes para que se vea.
         TrailerHostOverlay(modifier = Modifier.fillMaxSize())

@@ -264,8 +264,9 @@ class LiveTvScreenshots : ScreenshotTest() {
 
     @Test
     fun backdropTakesTheProgramColours() {
-        ui = ui.copy(tunedChannelId = "hubtv:a")
         show()
+        press(KEYCODE_DPAD_UP)
+        settle(1000)
         snap("livetv_11_art")
     }
 

@@ -46,6 +46,9 @@ mano por el usuario.**
   ← en la ficha abre el menú (`leftOpensMenu`). La rejilla, Explorar y
   Ajustes vuelven a la tarjeta o botón del que saliste. "¿Quién está
   viendo?" entra con foco y lo enseña; el PIN entra solo con la 4.ª cifra.
+- **Salvapantallas con un canal en vista previa** (`IdleController`,
+  `ChannelPreviewPlayer`): espera 10 min en vez de 3 y, al saltar, corta el
+  canal y el sonido; al pulsar algo vuelve al mismo.
 - **Reordenar canales**, además (2026-12-25): el canal enfocado se ve al
   lado (`ChannelOrderPreview`) y OK abre un teclado para escribir su
   posición (`PositionPad`; con números en el mando, se abre con la cifra).
@@ -561,8 +564,8 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   Plex a petición del autor (2026-12-23), tras descartar cuatro diseños
   propios: menús pegados, barra + lista + vista previa, y vídeo a pantalla
   completa con una lista (categorías al lado o en línea). Arriba, ficha de
-  lo enfocado y el canal PUESTO en vídeo (`tunedChannelId`: no cambia al
-  moverse, solo con OK). Debajo, bloques en columna (`liveSections`: Todos,
+  lo enfocado y su canal en vídeo (desde el 2026-12-25 sigue al foco al
+  pararse; antes, solo el abierto con OK). Debajo, bloques en columna (`liveSections`: Todos,
   Favoritos, Recientes y los grupos) y los canales del bloque elegido, con
   "Al aire" y "A continuación". Desde el 2026-12-25, a petición del autor,
   se entra en Todos por el canal 1 y en el orden de "Reordenar canales"
@@ -697,6 +700,11 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
      `online_rail` / `online_list` sin su `key` al ocultar un rail. Mirar si
      hay perfiles con secciones así guardadas y rechazar o conservar la
      `key` cuando falte.
+   - **Canal Sur RAW (09) llega con huecos**: en cada tramo de ~4 s falta
+     1 s de audio y la imagen salta ~440 ms ("Unexpected audio track
+     timestamp discontinuity", siempre +1002 ms). Los otros canales del
+     principio de la lista, sin fallos. Mirar si ya viene así del proveedor
+     o lo hace el corte en segmentos del servidor.
    - **Números tras ordenar**: `PUT /me/iptv/channels/order` manda la lista
      entera (4086 ids) aunque se mueva un canal. Una ruta "este canal, a
      esta posición" ahorraría datos y no fijaría el orden de los demás.
