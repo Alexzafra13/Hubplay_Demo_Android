@@ -17,8 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
@@ -163,6 +166,12 @@ abstract class ScreenshotTest {
         compose.onNode(hasText(text) and hasClickAction(), useUnmergedTree = false)
             .performSemanticsAction(SemanticsActions.RequestFocus)
         settle(1200)
+    }
+
+    /** El texto de lo que tiene el foco ("" si nada lo tiene). */
+    protected fun focusedText(): String = compose.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { node ->
+        val texts = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        (texts + node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")
     }
 
     protected fun snap(name: String) {

@@ -56,7 +56,9 @@ class HomeScreenshots : ScreenshotTest() {
     fun removeFromContinue() {
         val vm = showHome()
         val before = vm.continueIds()
+        assertThat(focusedText()).contains("Oscuro")
         longPress(KEYCODE_DPAD_CENTER)
+        assertThat(focusedText()).isEqualTo("Cancelar")
         snap("home_11_remove_continue")
         press(KEYCODE_DPAD_RIGHT) // a "Quitar"
         snap("home_12_remove_confirm_focus")
@@ -70,11 +72,18 @@ class HomeScreenshots : ScreenshotTest() {
     fun home() {
         showHome()
         snap("home_01_continue")
+        press(KEYCODE_DPAD_UP) // encima no hay nada: ni se mueve ni salta al menú
+        assertThat(focusedText()).contains("Oscuro")
         press(KEYCODE_DPAD_RIGHT, times = 2, settleMs = 1500)
         snap("home_02_continue_moved")
-        listOf("live", "recent", "recommended", "trending", "cinema", "platforms").forEachIndexed { i, row ->
+        val firstCards = mapOf(
+            "live" to "Canal Uno", "recent" to "El Último Faro", "recommended" to "Órbita Cero",
+            "trending" to "Horizonte", "cinema" to "Tormenta", "platforms" to "Raíces",
+        )
+        firstCards.entries.forEachIndexed { i, (row, card) ->
             press(KEYCODE_DPAD_DOWN, settleMs = 1200)
             snap("home_0${i + 3}_$row")
+            assertThat(focusedText()).contains(card)
         }
     }
 
@@ -84,6 +93,7 @@ class HomeScreenshots : ScreenshotTest() {
         val vm = showHome(FakePreferences.only(HomeRowId.RECENT, HomeRowId.PLATFORMS))
         press(KEYCODE_DPAD_DOWN, settleMs = 1200)
         press(KEYCODE_DPAD_UP) // a los botones, no a la fila de encima
+        assertThat(focusedText()).isEqualTo("Netflix")
         press(KEYCODE_DPAD_RIGHT)
         snap("home_15_platform_focused")
         press(KEYCODE_DPAD_CENTER, settleMs = 1500)
@@ -98,6 +108,9 @@ class HomeScreenshots : ScreenshotTest() {
     fun chooseEmptyList() {
         val vm = showHome(FakePreferences.only(HomeRowId.CINEMA, HomeRowId.RECENT))
         press(KEYCODE_DPAD_UP)
+        assertThat(focusedText()).isEqualTo("En cartelera")
+        press(KEYCODE_DPAD_UP) // no escapa al menú
+        assertThat(focusedText()).isEqualTo("En cartelera")
         press(KEYCODE_DPAD_RIGHT)
         press(KEYCODE_DPAD_CENTER, settleMs = 1500)
         snap("home_18_empty_list")
@@ -105,6 +118,7 @@ class HomeScreenshots : ScreenshotTest() {
         press(KEYCODE_DPAD_DOWN, settleMs = 1200)
         press(KEYCODE_DPAD_UP, settleMs = 1200) // vuelve a los botones: no hay tarjetas
         snap("home_19_empty_list_again")
+        assertThat(focusedText()).isEqualTo("Próximos estrenos")
     }
 
     /** Ajustes → Inicio: mostrar, ocultar y mover filas. */

@@ -539,20 +539,16 @@ fun HomeScreen(
                                                 // Capa propia: al desplazar la columna el
                                                 // rail solo se mueve, no se vuelve a dibujar.
                                                 .graphicsLayer()
+                                                // El foco que llega de otra fila va al
+                                                // railRequester (síncrono al layout, sin
+                                                // parpadeo). Delante de focusGroup: así
+                                                // manda al ENTRAR en la fila y no entre las
+                                                // tarjetas y los botones de la misma.
+                                                .focusProperties { enter = { railRequester } }
                                                 .focusGroup()
-                                                // Quitamos `focusRestorer()` exterior: tener dos
-                                                // capas de focusRestorer (Box + LazyRow dentro)
-                                                // causaba el "amago" — la outer asignaba foco
-                                                // a Default tras la inner asignar al item-target
-                                                // correcto. Resultado: parpadeo y pérdida.
-                                                // Usamos `focusProperties.enter` para rutear el
-                                                // foco entrante al railRequester de forma
-                                                // declarativa (síncrono al layout, sin race).
+                                                // Encima de la primera fila no hay nada: ↑
+                                                // no debe escaparse al menú lateral.
                                                 .focusProperties {
-                                                    enter = { railRequester }
-                                                    // Encima del primer rail no hay nada
-                                                    // (el hero no tiene botones): ↑ no
-                                                    // debe escaparse al menú lateral.
                                                     if (index == 0 && section.choices.isEmpty()) {
                                                         up = FocusRequester.Cancel
                                                     }
