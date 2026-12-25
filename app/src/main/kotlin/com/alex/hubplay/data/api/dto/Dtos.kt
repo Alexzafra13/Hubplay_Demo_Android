@@ -241,6 +241,8 @@ data class HomeSectionDto(
     val visible:                  Boolean = true,
     @Json(name = "library_id")    val libraryId:   String? = null,
     @Json(name = "library_name")  val libraryName: String? = null,
+    /** Qué lista online es. Solo la usa la web, pero al guardar hay que devolverla o la pierde. */
+    val key:                      String? = null,
 )
 
 // ─── Stream info ─────────────────────────────────────────────────────────────

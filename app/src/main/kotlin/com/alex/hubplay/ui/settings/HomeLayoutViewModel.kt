@@ -97,12 +97,13 @@ data class HomeLayoutUiState(
 ) {
     /**
      * Rails principales en el orden en que salen en Inicio. A continuación
-     * y Tendencias del servidor no se listan aquí: son opcionales.
+     * y Tendencias del servidor no se listan aquí: son opcionales. Tampoco
+     * los que solo pinta la web (las listas online), aunque se guardan.
      */
     val mainSections: List<HomeSectionDto>
         get() = sections
-            .filter { it.type != "next_up" && it.type != "trending" }
-            .sortedBy { MAIN_ORDER.indexOf(it.type).let { i -> if (i < 0) MAIN_ORDER.size else i } }
+            .filter { it.type in MAIN_ORDER }
+            .sortedBy { MAIN_ORDER.indexOf(it.type) }
 
     private companion object {
         val MAIN_ORDER = listOf("continue_watching", "latest_in_library", "live_now")
