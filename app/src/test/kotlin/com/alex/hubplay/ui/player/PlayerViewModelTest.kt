@@ -78,6 +78,22 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `a file without an index resumes through HLS where it was`() = runTest {
+        val vm = play("DirectPlay")
+        vm.ui.first { it.startParams != null }
+
+        vm.convertFrom(positionSec = 90)
+
+        val params = vm.ui.value.startParams
+        assertThat(params?.isHls).isTrue()
+        assertThat(params?.resumePosSec).isEqualTo(90)
+
+        // Ya convertido no se vuelve a pedir.
+        vm.convertFrom(positionSec = 5)
+        assertThat(vm.ui.value.startParams).isEqualTo(params)
+    }
+
+    @Test
     fun `a network cut keeps playing the file`() = runTest {
         val vm = play("DirectPlay")
         vm.ui.first { it.startParams != null }

@@ -10,6 +10,7 @@ class VodClockTest {
 
     private var position = 60_000L
     private var duration = 300_000L
+    private var seekable = true
     private val calls = mutableListOf<String>()
 
     private val exo = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Player::class.java)) { _, method, args ->
@@ -17,6 +18,7 @@ class VodClockTest {
             "getCurrentPosition"  -> position
             "getBufferedPosition" -> position
             "getDuration"         -> duration
+            "isCurrentMediaItemSeekable" -> seekable
             "seekTo"              -> {
                 position = args[0] as Long
                 calls += "seek $position"
@@ -36,6 +38,27 @@ class VodClockTest {
         val clock = VodClock(exo, converted)
         assertThat(clock.positionMs).isEqualTo(1_260_000)
         assertThat(clock.durationMs).isEqualTo(7_200_000)
+    }
+
+    @Test
+    fun `a file without an index asks for the jump instead of going back to the start`() {
+        seekable = false
+        val clock = VodClock(exo, ownFile = true)
+
+        clock.seekBy(30_000)
+
+        assertThat(clock.pendingMs).isEqualTo(90_000)
+        assertThat(calls).containsExactly("pause")
+    }
+
+    @Test
+    fun `a file with an index jumps by itself`() {
+        val clock = VodClock(exo, ownFile = true)
+
+        clock.seekBy(30_000)
+
+        assertThat(clock.pendingMs).isNull()
+        assertThat(calls).containsExactly("seek 90000")
     }
 
     @Test

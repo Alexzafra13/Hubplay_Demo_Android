@@ -51,8 +51,8 @@ class PlayerViewModel(
     /** Título online (add-ons del servidor): fuentes, salto entre ellas y progreso. */
     private var online: OnlinePlayback? = null
 
-    /** Título propio que ExoPlayer no pudo abrir en directo: el resto, por HLS. */
-    private var undecodable: String? = null
+    /** Título propio que no vale tal cual (no se abre, o no deja saltar): el resto, por HLS. */
+    private var notDirect: String? = null
 
     /** Paso a otra fuente tras un fallo de ExoPlayer (uno a la vez). */
     private var failoverJob: Job? = null
@@ -166,8 +166,26 @@ class PlayerViewModel(
         }
     }
 
-    /** Salto a un punto sin convertir ([positionMs], tiempo de película). */
-    fun seekOnline(positionMs: Long) = changeOnline { it.restart(positionMs / MS_PER_SECOND, ::onTryingAnother) }
+    /** Salto a un punto que ExoPlayer no tiene ([positionMs], tiempo de película). */
+    fun restartAt(positionMs: Long) {
+        val positionSec = positionMs / MS_PER_SECOND
+        if (online != null) changeOnline { it.restart(positionSec, ::onTryingAnother) } else convertFrom(positionSec)
+    }
+
+    /**
+     * El fichero no trae índice y no se puede saltar en él (reanudar empezaba
+     * en 0:00 y eso se guardaba encima de por dónde ibas): sigue por HLS desde
+     * [positionSec]. Hasta que arranca no hay `startParams`, así que se ve la
+     * pantalla de carga y no se guarda nada.
+     */
+    fun convertFrom(positionSec: Long) {
+        val state = _ui.value
+        if (state.mode != PlayerMode.Vod || state.startParams?.isHls != false) return
+        Log.i(TAG, "${state.itemId} is not seekable, HLS from ${positionSec}s")
+        notDirect = state.itemId
+        _ui.update { it.copy(startParams = null) }
+        restartVod(positionSec, audio = state.selectedAudio, burnSub = -1)
+    }
 
     /** Otra fuente de la lista (Opciones › Fuente), desde donde va ExoPlayer. */
     fun selectSource(index: Int, positionMs: Long) {
@@ -365,7 +383,7 @@ class PlayerViewModel(
 
     /** Called every few seconds from the PlayerScreen polling loop. */
     fun onPlaybackTick(positionMs: Long, durationMs: Long, isPlaying: Boolean) {
-        val reporter = progressReporter ?: return
+        val reporter = progressReporter?.takeIf { _ui.value.startParams != null } ?: return
         reporter.reportPosition(
             positionSec = onlinePosition(positionMs),
             durationSec = onlineDuration(durationMs),
@@ -391,6 +409,7 @@ class PlayerViewModel(
      * latest position to /me/progress.
      */
     fun onPlaybackDispose(positionMs: Long, durationMs: Long = 0L) {
+        if (_ui.value.startParams == null) return
         val position = onlinePosition(positionMs)
         // Episodio online acabado: "Seguir viendo" pasa al siguiente.
         if (online?.saveNextIfFinished(position, onlineDuration(durationMs)) == true) return
@@ -461,7 +480,7 @@ class PlayerViewModel(
             val quality = _ui.value.quality
             val method = when {
                 burnSub >= 0 || quality != null -> PlaybackMethod.Transcode
-                id == undecodable               -> null
+                id == notDirect                 -> null
                 else                            -> runCatching {
                     val capabilities = deps.capabilities()
                     api.getStreamInfo(id, capabilities, audio = audio.takeIf { it >= 0 }).data?.method
@@ -511,7 +530,7 @@ class PlayerViewModel(
         val direct = state.mode == PlayerMode.Vod && online == null && state.startParams?.isHls == false
         if (!direct || !LiveFailure.isUndecodable(errorCode)) return
         Log.w(TAG, "direct play of ${state.itemId} failed ($errorCode), falling back to HLS")
-        undecodable = state.itemId
+        notDirect = state.itemId
         restartVod(positionMs / MS_PER_SECOND, audio = state.selectedAudio, burnSub = -1)
     }
 

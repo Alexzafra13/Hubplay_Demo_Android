@@ -1,5 +1,6 @@
 package com.alex.hubplay.ui.search
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -73,6 +79,8 @@ fun SearchScreen(
     onOpenShared:  (Content.Shared) -> Unit = {},
 ) {
     val ui by viewModel.ui.collectAsState()
+    val results = remember { FocusRequester() }
+    val hasResults = ui.query.trim().length >= 2 && (ui.results.isNotEmpty() || ui.sharedResults.isNotEmpty())
 
     TvShell(
         selectedTab     = Tab.Search,
@@ -85,6 +93,7 @@ fun SearchScreen(
                 onChange    = viewModel::onQueryChange,
                 onClear     = viewModel::clear,
                 isSearching = ui.isSearching,
+                onDown      = { hasResults && runCatching { results.requestFocus() }.isSuccess },
             )
 
             Box(modifier = Modifier.fillMaxSize()) {
@@ -93,13 +102,11 @@ fun SearchScreen(
                     ui.query.trim().length < 2               -> EmptyHint()
                     !ui.isSearching && ui.results.isEmpty() && ui.sharedResults.isEmpty() -> NoMatches(ui.query)
                     else                                     -> ResultsGrid(
-                        items         = ui.results,
-                        shared        = ui.sharedResults,
-                        isLoadingMore = ui.isLoadingMore,
-                        canLoadMore   = ui.canLoadMore,
-                        onLoadMore    = viewModel::loadMore,
-                        onOpenItem    = onOpenItem,
-                        onOpenShared  = onOpenShared,
+                        ui           = ui,
+                        onLoadMore   = viewModel::loadMore,
+                        onOpenItem   = onOpenItem,
+                        onOpenShared = onOpenShared,
+                        modifier     = Modifier.focusRequester(results).focusGroup(),
                     )
                 }
             }
@@ -113,6 +120,8 @@ private fun SearchInputBar(
     onChange:    (String) -> Unit,
     onClear:     () -> Unit,
     isSearching: Boolean,
+    /** "Abajo", a los resultados: sin decirlo iba a la X de borrar, que está dentro del campo. */
+    onDown:      () -> Boolean,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -136,7 +145,13 @@ private fun SearchInputBar(
                     modifier    = Modifier.size(20.dp),
                     color       = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                query.isNotEmpty() -> IconButton(onClick = onClear) {
+                query.isNotEmpty() -> IconButton(
+                    // La X desaparece al borrar: sin esto el foco se iba al menú.
+                    onClick = {
+                        onClear()
+                        focus.requestFocus()
+                    },
+                ) {
                     Icon(
                         imageVector        = Icons.Default.Close,
                         contentDescription = stringResource(R.string.action_clear),
@@ -154,19 +169,18 @@ private fun SearchInputBar(
         modifier        = Modifier
             .fillMaxWidth()
             .padding(horizontal = 32.dp, vertical = 12.dp)
-            .focusRequester(focus),
+            .focusRequester(focus)
+            .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown && onDown() },
     )
 }
 
 @Composable
 private fun ResultsGrid(
-    items:         List<Content>,
-    shared:        List<Content.Shared>,
-    isLoadingMore: Boolean,
-    canLoadMore:   Boolean,
-    onLoadMore:    () -> Unit,
-    onOpenItem:    (String, MediaKind) -> Unit,
-    onOpenShared:  (Content.Shared) -> Unit,
+    ui:           SearchUiState,
+    onLoadMore:   () -> Unit,
+    onOpenItem:   (String, MediaKind) -> Unit,
+    onOpenShared: (Content.Shared) -> Unit,
+    modifier:     Modifier,
 ) {
     val gridState = rememberLazyGridState()
 
@@ -178,7 +192,7 @@ private fun ResultsGrid(
         }
     }
     LaunchedEffect(nearBottom) {
-        if (nearBottom && canLoadMore) onLoadMore()
+        if (nearBottom && ui.canLoadMore) onLoadMore()
     }
 
     LazyVerticalGrid(
@@ -187,12 +201,12 @@ private fun ResultsGrid(
         contentPadding        = PaddingValues(start = 32.dp, end = 32.dp, top = 4.dp, bottom = 40.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement   = Arrangement.spacedBy(14.dp),
-        modifier              = Modifier.fillMaxSize(),
+        modifier              = modifier.fillMaxSize(),
     ) {
-        items(items, key = { it.id }) { item ->
+        items(ui.results, key = { it.id }) { item ->
             PortraitCatalogCard(item, onOpenItem)
         }
-        if (shared.isNotEmpty()) {
+        if (ui.sharedResults.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "shared-header") {
                 Text(
                     text       = stringResource(R.string.search_shared_section),
@@ -202,11 +216,11 @@ private fun ResultsGrid(
                     modifier   = Modifier.padding(top = 12.dp),
                 )
             }
-            items(shared, key = { "shared:${it.key}" }) { item ->
+            items(ui.sharedResults, key = { "shared:${it.key}" }) { item ->
                 MediaCard(item = item, style = CardStyle.Portrait, onFocused = {}, onClick = { onOpenShared(item) })
             }
         }
-        if (isLoadingMore) {
+        if (ui.isLoadingMore) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),

@@ -25,9 +25,17 @@ data class VodTimeline(
     val restartable: Boolean = false,
 )
 
-/** Posición, duración y saltos en tiempo de película. */
+/**
+ * Posición, duración y saltos en tiempo de película. [ownFile]: un fichero
+ * nuestro tal cual, que si no trae índice solo se puede ver seguido (un
+ * salto lo devolvía al principio) y para saltar hay que convertirlo.
+ */
 @Stable
-class VodClock(private val exo: Player, private val timeline: VodTimeline = VodTimeline()) {
+class VodClock(
+    private val exo:      Player,
+    private val timeline: VodTimeline = VodTimeline(),
+    private val ownFile:  Boolean = false,
+) {
 
     /** Salto a algo sin convertir: se enseña ya, aunque el vídeo aún no esté. */
     var pendingMs by mutableStateOf<Long?>(null)
@@ -54,7 +62,8 @@ class VodClock(private val exo: Player, private val timeline: VodTimeline = VodT
         val target = targetMs.coerceIn(0L, durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
         val inPlayer = target - timeline.offsetMs
         val converted = exo.duration.coerceAtLeast(0L)
-        if (timeline.restartable && (inPlayer < 0 || inPlayer > converted)) {
+        val outside = timeline.restartable && (inPlayer < 0 || inPlayer > converted)
+        if (outside || ownFile && !exo.isCurrentMediaItemSeekable) {
             pendingMs = target
             exo.pause()
             return target
@@ -76,10 +85,13 @@ class VodClock(private val exo: Player, private val timeline: VodTimeline = VodT
 internal fun rememberVodClock(
     exo:       Player,
     timeline:  VodTimeline,
-    source:    Any?,
+    source:    PlayerStartParams?,
+    online:    Boolean,
     onRestart: (positionMs: Long) -> Unit,
 ): VodClock {
-    val clock = remember(exo, timeline, source) { VodClock(exo, timeline) }
+    val clock = remember(exo, timeline, source) {
+        VodClock(exo, timeline, ownFile = !online && source?.isHls == false)
+    }
     val restart by rememberUpdatedState(onRestart)
     val pending = clock.pendingMs
     LaunchedEffect(clock, pending) {

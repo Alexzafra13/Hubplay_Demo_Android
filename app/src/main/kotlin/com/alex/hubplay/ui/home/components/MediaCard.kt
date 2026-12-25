@@ -282,12 +282,13 @@ private fun BoxScope.ArtworkPlaceholder(title: String) {
     }
 }
 
-/** Barra fina de progreso de reproducción anclada al borde inferior. */
+/** Barra fina de progreso, separada del canto: pegada a él la tapaba el borde de foco. */
 @Composable
 private fun BoxScope.ProgressStripe(progressPct: Float) {
     Box(
         modifier = Modifier
             .align(Alignment.BottomCenter)
+            .padding(horizontal = 8.dp, vertical = 7.dp)
             .fillMaxWidth()
             .height(3.dp)
             .background(Color.Black.copy(alpha = 0.5f)),
@@ -299,6 +300,9 @@ private fun BoxScope.ProgressStripe(progressPct: Float) {
                 .height(3.dp),
             color      = Accent,
             trackColor = Color.Transparent,
+            gapSize    = 0.dp,
+            // El punto del final es de Material: aquí solo confunde.
+            drawStopIndicator = {},
         )
     }
 }

@@ -77,6 +77,7 @@ fun PlayerScreen(
     // vez por canal; el mensaje y "OK para reintentar" valen para los dos.
     ReportLiveFailure(playerState, isLive, ui.liveChannel?.id, viewModel.live::reportLiveFailure)
     VodFailover(viewModel, player, playerState)
+    ResumeUnseekable(viewModel, player, playerState, ui.startParams)
 
     Box(
         modifier         = Modifier
@@ -355,6 +356,18 @@ private fun VodFailover(viewModel: PlayerViewModel, player: HubplayPlayer, state
     if (!viewModel.isOnline) return
     LaunchedEffect(state.isPlaying) {
         if (state.isPlaying) viewModel.onOnlinePlaybackStarted()
+    }
+}
+
+/** Había que empezar a mitad y el fichero no deja saltar: que lo convierta el servidor desde ahí. */
+@OptIn(UnstableApi::class)
+@Composable
+private fun ResumeUnseekable(viewModel: PlayerViewModel, player: HubplayPlayer, state: PlayerState, params: PlayerStartParams?) {
+    LaunchedEffect(state.isReady, params) {
+        val ownFile = params?.takeIf { !it.isHls && !viewModel.isOnline } ?: return@LaunchedEffect
+        if (!state.isReady || ownFile.resumePosSec <= 0 || player.exoPlayer.isCurrentMediaItemSeekable) return@LaunchedEffect
+        player.exoPlayer.pause()
+        viewModel.convertFrom(ownFile.resumePosSec)
     }
 }
 

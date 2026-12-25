@@ -47,7 +47,7 @@ internal fun BoxScope.VodLayer(
 
     VodPlayerLayer(
         info        = rememberVodChromeInfo(ui, source.server),
-        clock       = rememberVodClock(exo, ui.timeline, ui.startParams, viewModel::seekOnline),
+        clock       = rememberVodClock(exo, ui.timeline, ui.startParams, viewModel.isOnline, onRestart = viewModel::restartAt),
         playerState = state,
         preparing   = ui.startParams == null,
         sheetOpen   = trackSection != null || optionsOpen,
