@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -80,7 +81,8 @@ import com.alex.hubplay.ui.theme.TextSecondary
  * Channel reorder + hide screen.
  *
  * Layout: top bar (back + title) → optional library tab row → vertical
- * list of channels with action buttons per row. Each row exposes three
+ * list of channels with action buttons per row, and beside it the focused
+ * channel playing ([ChannelOrderPreview]). Each row exposes three
  * focusable actions: move up, move down, toggle hidden. D-pad ↑/↓
  * traverses rows; ←/→ traverses the action buttons inside a row.
  *
@@ -100,6 +102,7 @@ import com.alex.hubplay.ui.theme.TextSecondary
 @Composable
 fun ChannelOrderScreen(
     viewModel: ChannelOrderViewModel,
+    video:     ChannelOrderVideo?,
     onBack:    () -> Unit,
 ) {
     val ui by viewModel.ui.collectAsState()
@@ -132,17 +135,7 @@ fun ChannelOrderScreen(
                             onDismiss  = viewModel::clearError,
                         )
                     }
-                    Content(
-                        ui              = ui,
-                        onSelectLibrary = viewModel::selectLibrary,
-                        onMoveUp        = { libId, index -> viewModel.moveUp(libId, index) },
-                        onMoveDown      = { libId, index -> viewModel.moveDown(libId, index) },
-                        onToggleHidden  = { libId, channelId -> viewModel.toggleHidden(libId, channelId) },
-                        onAppendDigit   = { channelId, digit -> viewModel.appendMoveDigit(channelId, digit) },
-                        onPopDigit      = viewModel::popMoveDigit,
-                        onCommitMove    = viewModel::commitPendingMove,
-                        onCancelMove    = viewModel::cancelPendingMove,
-                    )
+                    Content(ui, viewModel, video, onBack)
                 }
             }
         }
@@ -151,15 +144,10 @@ fun ChannelOrderScreen(
 
 @Composable
 private fun Content(
-    ui:              ChannelOrderUiState,
-    onSelectLibrary: (String) -> Unit,
-    onMoveUp:        (String, Int) -> Unit,
-    onMoveDown:      (String, Int) -> Unit,
-    onToggleHidden:  (String, String) -> Unit,
-    onAppendDigit:   (String, Char) -> Unit,
-    onPopDigit:      () -> Unit,
-    onCommitMove:    () -> Unit,
-    onCancelMove:    () -> Unit,
+    ui:        ChannelOrderUiState,
+    viewModel: ChannelOrderViewModel,
+    video:     ChannelOrderVideo?,
+    onBack:    () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         if (ui.libraries.size > 1) {
@@ -169,59 +157,76 @@ private fun Content(
                     it.id to if (all) stringResource(R.string.channel_order_all_lists) else it.name.ifBlank { it.id }
                 },
                 selectedId      = ui.selectedLibraryId,
-                onSelect        = onSelectLibrary,
+                onSelect        = viewModel::selectLibrary,
             )
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
-            val libId    = ui.selectedLibraryId
-            val channels = ui.displayChannels
-            if (libId == null || channels.isEmpty()) {
-                EmptyState(
-                    title    = stringResource(R.string.channel_order_empty_title),
-                    subtitle = stringResource(R.string.channel_order_empty_subtitle),
+        val libId    = ui.selectedLibraryId
+        val channels = ui.displayChannels
+        if (libId == null || channels.isEmpty()) {
+            EmptyState(
+                title    = stringResource(R.string.channel_order_empty_title),
+                subtitle = stringResource(R.string.channel_order_empty_subtitle),
+            )
+            return@Column
+        }
+        var focusedId by remember(libId) { mutableStateOf<String?>(null) }
+        Row(Modifier.fillMaxSize()) {
+            ChannelList(
+                channels  = channels,
+                pending   = ui.pendingMove,
+                onFocused = { focusedId = it },
+                modifier  = Modifier.weight(1f),
+            ) { index, channel ->
+                ChannelRowActions(
+                    onMove         = { up -> if (up) viewModel.moveUp(libId, index) else viewModel.moveDown(libId, index) },
+                    onToggleHidden = { viewModel.toggleHidden(libId, channel.id) },
+                    onAppendDigit  = { digit -> viewModel.appendMoveDigit(channel.id, digit) },
+                    onPopDigit     = viewModel::popMoveDigit,
+                    onCommitMove   = viewModel::commitPendingMove,
+                    onCancelMove   = viewModel::cancelPendingMove,
+                    onBack         = onBack,
                 )
-            } else {
-                // Se entra por el primer canal, no por la flecha de volver.
-                val firstRow = remember { FocusRequester() }
-                LaunchedEffect(Unit) {
-                    withFrameNanos { }
-                    runCatching { firstRow.requestFocus() }
-                }
-                LazyColumn(
-                    modifier            = Modifier.fillMaxSize(),
-                    contentPadding      = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    item(key = "header_hint") {
-                        Text(
-                            text  = stringResource(R.string.channel_order_help),
-                            color = TextSecondary,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
-                    }
-                    itemsIndexed(channels, key = { _, ch -> ch.id }) { index, channel ->
-                        ChannelOrderRow(
-                            modifier       = if (index == 0) Modifier.focusRequester(firstRow) else Modifier,
-                            channel        = channel,
-                            position       = index + 1,
-                            isFirst        = index == 0,
-                            isLast         = index == channels.lastIndex,
-                            pendingDigits  = ui.pendingMove?.takeIf { it.channelId == channel.id }?.digits,
-                            actions        = ChannelRowActions(
-                                onMoveUp       = { onMoveUp(libId, index) },
-                                onMoveDown     = { onMoveDown(libId, index) },
-                                onToggleHidden = { onToggleHidden(libId, channel.id) },
-                                onAppendDigit  = { digit -> onAppendDigit(channel.id, digit) },
-                                onPopDigit     = onPopDigit,
-                                onCommitMove   = onCommitMove,
-                                onCancelMove   = onCancelMove,
-                            ),
-                        )
-                    }
-                }
             }
+            ChannelOrderPreview(
+                focused  = { channels.firstOrNull { it.id == focusedId } },
+                video    = video,
+                modifier = Modifier.padding(top = 16.dp, end = 24.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChannelList(
+    channels:  List<LiveChannel>,
+    pending:   PendingMove?,
+    onFocused: (String) -> Unit,
+    modifier:  Modifier,
+    actions:   (index: Int, channel: LiveChannel) -> ChannelRowActions,
+) {
+    // Se entra por el primer canal, no por la flecha de volver.
+    val firstRow = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { firstRow.requestFocus() }
+    }
+    LazyColumn(
+        modifier            = modifier.fillMaxHeight(),
+        contentPadding      = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        itemsIndexed(channels, key = { _, ch -> ch.id }) { index, channel ->
+            ChannelOrderRow(
+                modifier      = (if (index == 0) Modifier.focusRequester(firstRow) else Modifier)
+                    .onFocusChanged { if (it.hasFocus) onFocused(channel.id) },
+                channel       = channel,
+                position      = index + 1,
+                isFirst       = index == 0,
+                isLast        = index == channels.lastIndex,
+                pendingDigits = pending?.takeIf { it.channelId == channel.id }?.digits,
+                actions       = actions(index, channel),
+            )
         }
     }
 }
@@ -316,13 +321,13 @@ private fun LibraryChip(label: String, selected: Boolean, onClick: () -> Unit) {
 
 /** Teclas sobre una fila: mover, ocultar y teclear la posición de destino. */
 private class ChannelRowActions(
-    val onMoveUp:       () -> Unit,
-    val onMoveDown:     () -> Unit,
+    val onMove:         (up: Boolean) -> Unit,
     val onToggleHidden: () -> Unit,
     val onAppendDigit:  (Char) -> Unit,
     val onPopDigit:     () -> Unit,
     val onCommitMove:   () -> Unit,
     val onCancelMove:   () -> Unit,
+    val onBack:         () -> Unit,
 )
 
 @Composable
@@ -391,7 +396,10 @@ private fun ChannelOrderRow(
     }
 }
 
-/** Los números abren un movimiento; con uno abierto, OK lo confirma y Escape lo deja. */
+/**
+ * Los números abren un movimiento; con uno abierto, OK lo confirma y Atrás lo
+ * deja. Sin él, Atrás sale: Compose lo gastaba en pasar del botón a su fila.
+ */
 private fun onRowKey(event: KeyEvent, isMoveTarget: Boolean, actions: ChannelRowActions): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     val char = event.utf16CodePoint.toChar()
@@ -399,24 +407,33 @@ private fun onRowKey(event: KeyEvent, isMoveTarget: Boolean, actions: ChannelRow
         actions.onAppendDigit(char)
         return true
     }
-    if (!isMoveTarget) return false
+    if (!isMoveTarget) {
+        if (event.key == Key.Back) actions.onBack()
+        return event.key == Key.Back
+    }
     when (event.key) {
         Key.Backspace -> actions.onPopDigit()
         Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> actions.onCommitMove()
-        Key.Escape -> actions.onCancelMove()
+        Key.Escape, Key.Back -> actions.onCancelMove()
         else -> return false
     }
     return true
 }
 
+/** "LCN 3 · Deportes · Oculto", con lo que haya. */
 @Composable
-private fun ChannelRowText(channel: LiveChannel, modifier: Modifier) {
+internal fun channelDetails(channel: LiveChannel): String {
     val hiddenBadge = stringResource(R.string.channel_order_hidden_badge)
-    val details = listOfNotNull(
+    return listOfNotNull(
         "LCN ${channel.number}".takeIf { channel.number > 0 },
         channel.groupName.takeIf { it.isNotBlank() },
         hiddenBadge.takeIf { channel.hidden },
-    )
+    ).joinToString(" · ")
+}
+
+@Composable
+private fun ChannelRowText(channel: LiveChannel, modifier: Modifier) {
+    val details = channelDetails(channel)
     Column(modifier) {
         Text(
             text       = channel.name,
@@ -428,7 +445,7 @@ private fun ChannelRowText(channel: LiveChannel, modifier: Modifier) {
         )
         if (details.isNotEmpty()) {
             Text(
-                text     = details.joinToString(" · "),
+                text     = details,
                 color    = TextSecondary,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -455,14 +472,14 @@ private fun RowButtons(
             icon               = Icons.Filled.ArrowUpward,
             contentDescription = stringResource(R.string.channel_order_move_up),
             enabled            = !isFirst,
-            onClick            = actions.onMoveUp,
+            onClick            = { actions.onMove(true) },
             modifier           = Modifier.focusRequester(focus.firstButton).focusProperties { left = focus.row },
         )
         ActionButton(
             icon               = Icons.Filled.ArrowDownward,
             contentDescription = stringResource(R.string.channel_order_move_down),
             enabled            = !isLast,
-            onClick            = actions.onMoveDown,
+            onClick            = { actions.onMove(false) },
         )
         ActionButton(
             icon               = if (isHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,

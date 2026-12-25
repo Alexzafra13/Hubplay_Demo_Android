@@ -6,6 +6,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.alex.hubplay.ui.home.components.Tab
 import com.alex.hubplay.ui.livetv.ChannelOrderScreen
+import com.alex.hubplay.ui.livetv.ChannelOrderVideo
 import com.alex.hubplay.ui.livetv.ChannelOrderViewModel
 import com.alex.hubplay.ui.livetv.LiveGuideRoute
 import com.alex.hubplay.ui.livetv.LiveTvScreen
@@ -76,9 +77,11 @@ private fun NavGraphBuilder.channelOrderRoute(nav: AppNav) {
                 nav.container.tokenStore,
             ),
         )
+        val auth = nav.authState()
         nav.Shell(Tab.LiveTv) {
             ChannelOrderScreen(
                 viewModel = vm,
+                video     = remember(auth) { ChannelOrderVideo(auth, nav.container.http.main) },
                 onBack    = nav::back,
             )
         }
