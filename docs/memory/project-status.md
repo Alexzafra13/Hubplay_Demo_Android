@@ -695,24 +695,30 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
 3. ~~Rails del cliente configurables en Ajustes → Inicio~~ (hecho 2026-11-29 en la app: opcionales por perfil guardados en la tele).
 4. Baseline profile generado en el aparato (Macrobenchmark) si el de
    comodines se queda corto. Probar en móvil.
-5. Para revisar en el servidor (visto desde la app el 2026-12-25):
-   - **`PUT /me/home/layout` sin `key`**: hasta hoy la app devolvía los
-     `online_rail` / `online_list` sin su `key` al ocultar un rail. Mirar si
-     hay perfiles con secciones así guardadas y rechazar o conservar la
-     `key` cuando falte.
-   - **Canal Sur RAW (09) llega con huecos**: en cada tramo de ~4 s falta
-     1 s de audio y la imagen salta ~440 ms ("Unexpected audio track
-     timestamp discontinuity", siempre +1002 ms). Los otros canales del
-     principio de la lista, sin fallos. Mirar si ya viene así del proveedor
-     o lo hace el corte en segmentos del servidor.
-   - **Ficheros sin índice** (Batman Begins, 15 GB): el MKV no trae "Cues" y
-     ExoPlayer solo puede verlo seguido. La app lo detecta y sigue por HLS
-     (`PlayerViewModel.convertFrom`), pero tarda ~10 s en arrancar y el
-     servidor convierte. Mejor que `/info` no diga DirectPlay en esos, o
-     rehacer el fichero (`mkvmerge` le pone el índice sin recodificar).
-   - **Números tras ordenar**: `PUT /me/iptv/channels/order` manda la lista
-     entera (4086 ids) aunque se mueva un canal. Una ruta "este canal, a
-     esta posición" ahorraría datos y no fijaría el orden de los demás.
+5. Servidor, visto desde la app el 2026-12-25 y **revisado en su código el
+   mismo día** (nada cambiado allí todavía):
+   - ~~`PUT /me/home/layout` sin `key`~~: nada que arreglar. El servidor
+     descarta esas secciones desde que existen (`me_home_layout.go`), así que
+     no hay perfiles con ellas guardadas; la web ya usa `home.rows`.
+   - **Canal Sur RAW (09) con huecos**: apunta al proveedor. 1002 ms son 47
+     tramas AAC justas, y el corte en segmentos del servidor, probado con
+     vídeo sintético, no pierde audio y deja pasar igual los huecos que ya
+     vengan. Falta confirmarlo con la URL real:
+     `ffprobe -v error -user_agent "VLC/3.0.20 LibVLC/3.0.20" -read_intervals "%+30" -select_streams a:0 -show_entries packet=pts_time -of csv=p=0 "URL" | tr -d , | awk 'NR>1 && $1-p>0.2{print $1-p} {p=$1}'`
+     (si salen ~1.00, ya viene así).
+   - **Ficheros sin índice** (Batman Begins): **fallo del servidor**, y no
+     es `/info`. El remux lanza un ffmpeg por segmento de ~6 s y, sin Cues,
+     cada uno relee la película desde el principio (2,3 GB leídos para el
+     min 16 de una prueba). Dejar `/info` como está: en directo desde el
+     principio va bien y con el audio original, y HLS salta igual de lento.
+     Arreglo probado a mano: buscar el cluster por tiempo (~10 MB) y dar a
+     ffmpeg `concat:cabecera|subfile` desde ahí; mismos paquetes (falta
+     afinar los primeros DTS). O `mkvmerge` al fichero, fuera de Docker (la
+     biblioteca va montada en solo lectura).
+   - **Números tras ordenar**: funciona; son ~160 KB por guardado. Lo que sí
+     cuesta es que fija los 4086 canales y los cambios de orden del admin ya
+     no llegan. La ruta "este canal, a esta posición" es una mejora con
+     cambios en los dos repos, no un arreglo.
 6. TV en directo, para ver con el servidor (su repo no está en este PC):
    - **Elegir qué categorías salen y en qué orden**, guardado en el servidor
      para que valga en todos los aparatos. Hoy: el orden del servidor con
@@ -721,3 +727,6 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
      vienen aplastados; la app no puede deshacerlo (`ChannelLogo.kt` solo
      los encuadra). Mirar otra fuente en `/channels/{id}/logo`, que hoy
      resuelve: subido por el admin → URL del admin → `tvg-logo` de la lista.
+     Ya hay un botón en el admin que busca en iptv-org, pero se salta los
+     canales que traen logo: bastaría con una opción para sustituirlos
+     (`RefreshLogosFromIPTVOrg`).
