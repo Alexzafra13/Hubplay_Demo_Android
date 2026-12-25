@@ -53,3 +53,12 @@ internal val Content.displayTitle: String
 @Composable
 internal fun episodeLine(item: Content.Episode): String? =
     listOfNotNull(episodeCode(item), episodeName(item)).joinToString(" · ").ifBlank { null }
+
+/** El código del episodio que va junto al título de la tarjeta, venga de donde venga. */
+@Composable
+internal fun cardCode(item: Content): String? = when (item) {
+    is Content.Episode -> episodeCode(item)
+    is Content.Shared  -> sharedEpisodeCode(item)
+    is Content.Online  -> item.progress?.episodeLabel
+    else               -> null
+}

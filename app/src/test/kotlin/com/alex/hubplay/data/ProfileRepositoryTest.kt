@@ -13,7 +13,6 @@ import com.alex.hubplay.data.api.dto.ContinueWatchingResponse
 import com.alex.hubplay.data.api.dto.FavoriteIdsResponse
 import com.alex.hubplay.data.api.dto.FavoriteToggleResponse
 import com.alex.hubplay.data.api.dto.GroupsResponse
-import com.alex.hubplay.data.api.dto.HomeLayoutDto
 import com.alex.hubplay.data.api.dto.HomeLayoutResponse
 import com.alex.hubplay.data.api.dto.IdentifyCandidatesResponse
 import com.alex.hubplay.data.api.dto.IdentifyRequest
@@ -248,7 +247,9 @@ class ProfileRepositoryTest {
         // ─── Unused for these tests ────────────────────────────────────────
         override suspend fun getContinueWatching(): ContinueWatchingResponse = TODO()
         override suspend fun getHomeLayout(): HomeLayoutResponse              = TODO()
-        override suspend fun putHomeLayout(layout: HomeLayoutDto): HomeLayoutResponse = TODO()
+        override suspend fun getHomeHero(): RecommendedResponse = TODO()
+        override suspend fun getMyPreferences(): com.alex.hubplay.data.api.dto.PreferencesResponse = TODO()
+        override suspend fun setMyPreference(key: String, body: com.alex.hubplay.data.api.dto.PreferenceValueDto) = TODO()
         override suspend fun getTrending(limit: Int): TrendingResponse        = TODO()
         override suspend fun getRecommended(limit: Int): RecommendedResponse = TODO()
         override suspend fun getLatest(limit: Int, libraryId: String?, type: String?): LatestResponse = TODO()
@@ -265,8 +266,6 @@ class ProfileRepositoryTest {
         override suspend fun getStreamInfo(itemId: String, capabilities: String, audio: Int?): StreamInfoResponse = TODO()
         override suspend fun stopStreamSession(itemId: String) = TODO()
         override suspend fun removeFromContinueWatching(itemId: String) = TODO()
-        override suspend fun getBecauseYouWatched(limit: Int): com.alex.hubplay.data.api.dto.BecauseYouWatchedResponse = TODO()
-        override suspend fun listFavoriteChannels(): ChannelsResponse = TODO()
         override suspend fun listMySessions(refreshToken: String?): com.alex.hubplay.data.api.dto.MySessionsResponse = TODO()
         override suspend fun revokeMySession(sessionId: String) = TODO()
         override suspend fun reportChannelFailure(channelId: String, body: com.alex.hubplay.data.api.dto.PlaybackFailureRequest) = TODO()

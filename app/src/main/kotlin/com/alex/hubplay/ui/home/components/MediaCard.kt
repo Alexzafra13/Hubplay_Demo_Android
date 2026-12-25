@@ -86,7 +86,7 @@ val CARD_CAPTION_HEIGHT = 40.dp
 /** Alto del artwork de las carátulas 2:3 de los rails de Inicio (era 180 dp). */
 val RAIL_CARD_HEIGHT = 150.dp
 
-/** Alto de las cards 16:9 de Inicio (Continuar viendo, canales): a 150 dp
+/** Alto de las cards 16:9 de Inicio (Seguir viendo, canales): a 150 dp
  *  salían de 267 dp de ancho y dominaban la pantalla frente a las carátulas. */
 val LANDSCAPE_RAIL_CARD_HEIGHT = 110.dp
 
@@ -198,11 +198,7 @@ fun MediaCard(
         if (showCaption) {
             CardCaption(
                 title = item.displayTitle,
-                code = when (item) {
-                    is Content.Episode -> episodeCode(item)
-                    is Content.Shared  -> sharedEpisodeCode(item)
-                    else               -> null
-                },
+                code = cardCode(item),
                 focused = focused,
             )
         }
@@ -227,7 +223,7 @@ private fun Modifier.focusBorder(progress: () -> Float): Modifier = drawWithCont
 
 /**
  * Título bajo el artwork: apagado en reposo, primario y SemiBold al enfocar.
- * En episodios añade el código ("T3 · E1") apagado: en Continuar viendo y
+ * En episodios añade el código ("T3 · E1") apagado: en Seguir viendo y
  * A continuación el título es la serie y dos capítulos se confundían.
  */
 @Composable

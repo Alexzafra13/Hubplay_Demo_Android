@@ -295,6 +295,7 @@ private fun HeroMetaRow(item: Content) {
         when (item) {
             is Content.Episode -> episodeLine(item)
             is Content.Shared  -> sharedEpisodeLine(item)
+            is Content.Online  -> item.progress?.episodeLabel
             else               -> null
         }?.let { line ->
             parts.add {

@@ -281,8 +281,8 @@ class AppContainer(context: Context) {
      */
     val channelOrderStore: ChannelOrderStore = ChannelOrderStore(context.applicationContext)
 
-    /** Rails opcionales de Inicio activados por perfil (Ajustes → Inicio). */
-    val homeRailsStore: HomeRailsStore = HomeRailsStore(context.applicationContext, authStateFlow)
+    /** Qué filas salen en Inicio y en qué orden (Ajustes → Inicio, o la web). */
+    val homeRowsRepository: HomeRowsRepository = HomeRowsRepository(hubplayApi, moshi)
 
     val hubTvRepository: HubTvRepository = HubTvRepository(
         api       = retrofit.create(com.alex.hubplay.data.api.HubTvApi::class.java),

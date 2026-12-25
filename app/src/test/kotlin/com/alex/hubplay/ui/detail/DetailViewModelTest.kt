@@ -3,7 +3,6 @@ package com.alex.hubplay.ui.detail
 import com.alex.hubplay.data.CollectionDetail
 import com.alex.hubplay.data.CollectionSummary
 import com.alex.hubplay.data.Content
-import com.alex.hubplay.data.HomeRailConfig
 import com.alex.hubplay.data.HomeRepository
 import com.alex.hubplay.data.IdentifyCandidate
 import com.alex.hubplay.data.PersonDetail
@@ -189,9 +188,7 @@ class DetailViewModelTest {
         override suspend fun fetchTrending(limit: Int): List<Content> = emptyList()
         override suspend fun fetchRecommended(limit: Int): List<Content> = emptyList()
         override suspend fun fetchLatest(libraryId: String?, type: String?, limit: Int): List<Content> = emptyList()
-        override suspend fun fetchLibraries(): Map<String, String> = emptyMap()
         override suspend fun fetchLiveNow(limit: Int): List<Content.LiveChannel> = emptyList()
-        override suspend fun fetchHomeLayout(): List<HomeRailConfig> = emptyList()
         override suspend fun fetchChildren(parentId: String): List<Content> = emptyList()
         override suspend fun fetchNextUp(): List<Content.Episode> = emptyList()
         override suspend fun fetchCatalogue(

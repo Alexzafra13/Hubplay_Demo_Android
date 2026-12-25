@@ -12,7 +12,6 @@ import com.alex.hubplay.data.api.dto.ContinueWatchingResponse
 import com.alex.hubplay.data.api.dto.FavoriteIdsResponse
 import com.alex.hubplay.data.api.dto.FavoriteToggleResponse
 import com.alex.hubplay.data.api.dto.GroupsResponse
-import com.alex.hubplay.data.api.dto.HomeLayoutDto
 import com.alex.hubplay.data.api.dto.HomeLayoutResponse
 import com.alex.hubplay.data.api.dto.IdentifyCandidatesResponse
 import com.alex.hubplay.data.api.dto.IdentifyRequest
@@ -25,6 +24,8 @@ import com.alex.hubplay.data.api.dto.LiveNowResponse
 import com.alex.hubplay.data.api.dto.MeResponse
 import com.alex.hubplay.data.api.dto.NextUpResponse
 import com.alex.hubplay.data.api.dto.PersonDetailResponse
+import com.alex.hubplay.data.api.dto.PreferenceValueDto
+import com.alex.hubplay.data.api.dto.PreferencesResponse
 import com.alex.hubplay.data.api.dto.ProfilesResponse
 import com.alex.hubplay.data.api.dto.RecommendedResponse
 import com.alex.hubplay.data.api.dto.SearchResponse
@@ -63,13 +64,12 @@ interface HubplayApi {
     @GET("me/continue-watching")
     suspend fun getContinueWatching(): ContinueWatchingResponse
 
-    /** GET /api/v1/me/home/layout */
+    /**
+     * GET /api/v1/me/home/layout — la lista larga de filas de antes; solo se
+     * lee hasta que la persona guarda las suyas (`home.rows`).
+     */
     @GET("me/home/layout")
     suspend fun getHomeLayout(): HomeLayoutResponse
-
-    /** PUT /api/v1/me/home/layout — orden y visibilidad de los rails del usuario (por perfil). */
-    @PUT("me/home/layout")
-    suspend fun putHomeLayout(@Body layout: HomeLayoutDto): HomeLayoutResponse
 
     /** GET /api/v1/me/home/trending — enriched with backdrop / logo / overview. */
     @GET("me/home/trending")
@@ -84,23 +84,24 @@ interface HubplayApi {
     @GET("me/home/recommended")
     suspend fun getRecommended(@Query("limit") limit: Int = 5): RecommendedResponse
 
-    /** GET /api/v1/me/home/because-you-watched — "Porque viste X" (máx. 30). */
-    @GET("me/home/because-you-watched")
-    suspend fun getBecauseYouWatched(
-        @Query("limit") limit: Int = 12,
-    ): com.alex.hubplay.data.api.dto.BecauseYouWatchedResponse
+    /** GET /api/v1/me/home/hero — títulos para la cabecera de Inicio: nuevos, populares y de su gusto. */
+    @GET("me/home/hero")
+    suspend fun getHomeHero(): RecommendedResponse
 
-    /** GET /api/v1/favorites/channels — canales con estrella, completos (rail de Inicio). */
-    @GET("favorites/channels")
-    suspend fun listFavoriteChannels(): ChannelsResponse
+    /** GET /api/v1/me/preferences — clave → valor (JSON en texto), compartidas con la web. */
+    @GET("me/preferences")
+    suspend fun getMyPreferences(): PreferencesResponse
+
+    @PUT("me/preferences/{key}")
+    suspend fun setMyPreference(@Path("key") key: String, @Body body: PreferenceValueDto)
 
     /**
      * GET /api/v1/items/latest — newest items in a library.
      *
      * - When `libraryId` is set + `type=series`, the server returns
      *   activity-aware ordering (latest series with new episodes).
+     * - `type=title` mixes movies and series, without their episodes.
      * - Without `type`, the server mixes movies + series + episodes.
-     *   Always pass `type` so episodes don't pollute Latest rails.
      */
     @GET("items/latest")
     suspend fun getLatest(

@@ -1,12 +1,7 @@
 package com.alex.hubplay.data
 
 import com.alex.hubplay.data.api.HubplayApi
-import com.alex.hubplay.data.api.dto.HomeLayoutDto
-import com.alex.hubplay.data.api.dto.HomeSectionDto
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
 /**
@@ -15,22 +10,13 @@ import kotlinx.coroutines.withContext
  * Retrofit + TokenStore. Tests swap in a [FakeHomeRepository].
  */
 interface HomeRepository {
+    /** Títulos para la cabecera de Inicio (nuevos, populares y del gusto de la persona). */
+    suspend fun fetchHero(): List<Content> = emptyList()
     suspend fun fetchContinueWatching(): List<Content.Resumable>
     suspend fun fetchTrending(limit: Int = 12): List<Content>
     suspend fun fetchRecommended(limit: Int = 5): List<Content>
     suspend fun fetchLatest(libraryId: String? = null, type: String? = null, limit: Int = 20): List<Content>
-    suspend fun fetchLibraries(): Map<String, String>
     suspend fun fetchLiveNow(limit: Int = 10): List<Content.LiveChannel>
-    suspend fun fetchHomeLayout(): List<HomeRailConfig>
-
-    /** Todas las secciones del layout de Inicio, ocultas incluidas (Ajustes → Inicio). */
-    suspend fun fetchHomeSections(): List<HomeSectionDto> = emptyList()
-
-    /** Guarda orden y visibilidad en el servidor; devuelve lo que el servidor dejó. */
-    suspend fun saveHomeSections(sections: List<HomeSectionDto>): List<HomeSectionDto> = sections
-
-    /** Sube cada vez que se guarda el layout: Inicio lo observa para recargar. */
-    val layoutVersion: StateFlow<Int> get() = MutableStateFlow(0)
     suspend fun fetchChildren(parentId: String): List<Content>
     suspend fun fetchNextUp(): List<Content.Episode>
     suspend fun fetchCatalogue(type: String, limit: Int = 60, offset: Int = 0, sortBy: String = "added_at", sortOrder: String = "desc"): List<Content>
@@ -43,14 +29,8 @@ interface HomeRepository {
     suspend fun toggleItemFavorite(itemId: String): Boolean
     suspend fun setItemWatched(itemId: String, watched: Boolean)
 
-    /** Quita un item de Continuar viendo sin marcarlo como visto. */
+    /** Quita un item de Seguir viendo sin marcarlo como visto. */
     suspend fun removeFromContinueWatching(itemId: String) = Unit
-
-    /** "Porque viste X": recomendaciones a partir del último título terminado (null = sin semilla). */
-    suspend fun fetchBecauseYouWatched(limit: Int = RAIL_LIMIT): BecauseYouWatched? = null
-
-    /** Canales marcados con la estrella (rail "Canales favoritos"). */
-    suspend fun fetchFavoriteChannels(): List<Content.LiveChannel> = emptyList()
 
     /** `true` si el usuario del token puede editar metadatos (admin o permiso explícito). */
     suspend fun fetchCanEditMetadata(): Boolean
@@ -74,6 +54,11 @@ class HomeRepositoryImpl(
         return api.getContinueWatching().data.orEmpty().mapNotNull { it.toResumable(server) }
     }
 
+    override suspend fun fetchHero(): List<Content> {
+        val server = serverUrl()
+        return api.getHomeHero().data?.items.orEmpty().map { it.toContent(server) }
+    }
+
     override suspend fun fetchTrending(limit: Int): List<Content> {
         val server = serverUrl()
         return api.getTrending(limit).data?.items.orEmpty().map { it.toContent(server) }
@@ -85,15 +70,9 @@ class HomeRepositoryImpl(
     }
 
     /**
-     * Latest items in a specific library, filtered by content type.
-     *
-     * Why both: passing `library_id` alone returns whatever was added
-     * most recently — including individual episodes when a series
-     * library got new content. The home rail wants the *series* card
-     * with a "+N nuevos episodios" hint instead, which the server
-     * synthesises when `type=series` + a single library_id are both
-     * set. Same idea for movie libraries: `type=movie` strips out
-     * orphan episodes that might exist in a mixed library.
+     * Lo último que ha llegado. Con `type = "title"` salen películas y
+     * series mezcladas, sin episodios sueltos: una serie con capítulos
+     * nuevos cuenta como la serie.
      */
     override suspend fun fetchLatest(
         libraryId: String?,
@@ -106,54 +85,9 @@ class HomeRepositoryImpl(
             .map { it.toContent(server) }
     }
 
-    /**
-     * Library id → content_type ("movies" / "shows" / "livetv" / "mixed").
-     * The home layout rails reference libraries by id; we need the type
-     * to pick the right `type=` filter for `/items/latest`.
-     */
-    override suspend fun fetchLibraries(): Map<String, String> {
-        return api.getLibraries().data.orEmpty().associate { lib ->
-            lib.id to (lib.contentType ?: "mixed")
-        }
-    }
-
     override suspend fun fetchLiveNow(limit: Int): List<Content.LiveChannel> {
         val server = serverUrl()
         return api.getLiveNow(limit).data?.items.orEmpty().map { it.toContent(server) }
-    }
-
-    /**
-     * Per-user home layout. Returns the rail order + visibility the
-     * user configured on the web ("Personalizar inicio"). When no
-     * layout is stored the server synthesises a sensible default;
-     * either way we get a list of [HomeRailConfig] in display order.
-     */
-    private val _layoutVersion = MutableStateFlow(0)
-    override val layoutVersion: StateFlow<Int> = _layoutVersion
-
-    override suspend fun fetchHomeSections(): List<HomeSectionDto> =
-        api.getHomeLayout().data?.sections.orEmpty()
-
-    override suspend fun saveHomeSections(sections: List<HomeSectionDto>): List<HomeSectionDto> {
-        val saved = api.putHomeLayout(HomeLayoutDto(version = 1, sections = sections)).data?.sections ?: sections
-        _layoutVersion.update { it + 1 }
-        return saved
-    }
-
-    override suspend fun fetchHomeLayout(): List<HomeRailConfig> {
-        val data = api.getHomeLayout().data ?: return defaultHomeLayout()
-        return data.sections
-            .filter { it.visible }
-            .mapNotNull { section ->
-                HomeRailType.from(section.type)?.let { type ->
-                    HomeRailConfig(
-                        id        = section.id,
-                        type      = type,
-                        libraryId = section.libraryId,
-                        title     = homeRailTitle(type, section.libraryName),
-                    )
-                }
-            }
     }
 
     /**
@@ -267,16 +201,6 @@ class HomeRepositoryImpl(
     private val metadataTools = MetadataTools(api, tokenStore)
 
     override suspend fun removeFromContinueWatching(itemId: String) = api.removeFromContinueWatching(itemId)
-
-    override suspend fun fetchBecauseYouWatched(limit: Int): BecauseYouWatched? {
-        val server = serverUrl()
-        return api.getBecauseYouWatched(limit).data?.toDomain { it.toContent(server) }
-    }
-
-    override suspend fun fetchFavoriteChannels(): List<Content.LiveChannel> {
-        val server = serverUrl()
-        return api.listFavoriteChannels().data.orEmpty().map { it.toFavorite(absolutize(it.logoUrl, server)) }
-    }
 
     override suspend fun fetchCanEditMetadata(): Boolean = metadataTools.fetchCanEditMetadata()
     override suspend fun refreshItemMetadata(itemId: String) = metadataTools.refreshItemMetadata(itemId)

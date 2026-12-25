@@ -44,6 +44,9 @@ sealed interface Content {
         val progressPct:  Float
         val resumePosSec: Long
         val durationSec:  Long
+
+        /** Última vez que se vio (epoch ms; 0 = no se sabe): ordena Seguir viendo. */
+        val lastPlayedAt: Long
     }
 
     @Immutable
@@ -61,6 +64,7 @@ sealed interface Content {
         override val progressPct:  Float        = 0f,
         override val resumePosSec: Long         = 0L,
         override val durationSec:  Long         = 0L,
+        override val lastPlayedAt: Long         = 0L,
         val trailerKey:            String?      = null,
         val trailerSite:           String?      = null,
         val isFavorite:            Boolean      = false,
@@ -135,6 +139,7 @@ sealed interface Content {
         override val progressPct:  Float        = 0f,
         override val resumePosSec: Long         = 0L,
         override val durationSec:  Long         = 0L,
+        override val lastPlayedAt: Long         = 0L,
         val seriesId:              String?      = null,
         val parentId:              String?      = null,
         val seasonNumber:          Int?         = null,
@@ -187,6 +192,7 @@ sealed interface Content {
         override val progressPct:  Float        = 0f,
         override val resumePosSec: Long         = 0L,
         override val durationSec:  Long         = 0L,
+        override val lastPlayedAt: Long         = 0L,
         val peerId:                String,
         val peerName:              String,
         val libraryId:             String?      = null,
@@ -209,7 +215,35 @@ sealed interface Content {
     }
 
     /**
-     * Saga de TMDb (Star Wars, MCU…) en el rail "Colecciones" de Inicio.
+     * Título de los add-ons que no tienes en tu biblioteca, en Inicio: se
+     * abre en la ficha online. Con [progress] es uno a medias y OK lo reanuda.
+     */
+    @Immutable
+    data class Online(
+        override val id:           String,
+        override val title:        String,
+        override val subtitle:     String?      = null,
+        override val posterUrl:    String?      = null,
+        override val backdropUrl:  String?      = null,
+        override val logoUrl:      String?      = null,
+        override val overview:     String?      = null,
+        override val genres:       List<String> = emptyList(),
+        override val rating:       Float?       = null,
+        override val year:         Int?         = null,
+        /** movie | series, e id para `/addons/meta`. */
+        val onlineType:            String,
+        val onlineId:              String,
+        val progress:              OnlineProgress? = null,
+    ) : Resumable {
+        override val kind:         MediaKind get() = MediaKind.Online
+        override val progressPct:  Float     get() = progress?.progressPct ?: 0f
+        override val resumePosSec: Long      get() = progress?.positionSec ?: 0L
+        override val durationSec:  Long      get() = progress?.durationSec ?: 0L
+        override val lastPlayedAt: Long      get() = progress?.updatedAt ?: 0L
+    }
+
+    /**
+     * Saga de TMDb (Star Wars, MCU…) en la rejilla de Colecciones.
      * Abrirla lleva a su página (`/collections/{id}`); no se reproduce.
      */
     @Immutable
@@ -257,8 +291,8 @@ sealed interface Content {
  * no Content instance yet — e.g. on a deep link or a saved nav back stack.
  */
 enum class MediaKind {
-    /** [Shared] (item de un amigo) y [Collection] (saga) nunca salen de [from]. */
-    Movie, Series, Season, Episode, LiveChannel, Shared, Collection, Unknown;
+    /** [Shared] (item de un amigo), [Online] (add-ons) y [Collection] (saga) nunca salen de [from]. */
+    Movie, Series, Season, Episode, LiveChannel, Shared, Online, Collection, Unknown;
 
     companion object {
         fun from(s: String?): MediaKind = when (s) {

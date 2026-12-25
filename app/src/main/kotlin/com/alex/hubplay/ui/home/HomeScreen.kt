@@ -34,11 +34,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -48,14 +46,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -64,25 +61,18 @@ import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.AuthState
 import com.alex.hubplay.data.Content
-import com.alex.hubplay.data.HomeData
-import com.alex.hubplay.data.HomeRailConfig
-import com.alex.hubplay.data.HomeRailType
 import com.alex.hubplay.data.IdleController
 import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.data.LocalTrailerHost
-import com.alex.hubplay.data.MediaKind
 import com.alex.hubplay.ui.components.SIDEBAR_WIDTH
 import com.alex.hubplay.ui.components.ShellContentEntry
 import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.components.trailerBackdropAlphaSpec
 import com.alex.hubplay.ui.home.components.CARD_CAPTION_HEIGHT
-import com.alex.hubplay.ui.home.components.CardStyle
 import com.alex.hubplay.ui.home.components.HeroInfo
 import com.alex.hubplay.ui.home.components.HomeBackdrop
-import com.alex.hubplay.ui.home.components.HomeRail
 import com.alex.hubplay.ui.home.components.LANDSCAPE_RAIL_CARD_HEIGHT
 import com.alex.hubplay.ui.home.components.LiveChannelHeroFallback
-import com.alex.hubplay.ui.home.components.LiveNowRail
 import com.alex.hubplay.ui.home.components.RAIL_CARD_HEIGHT
 import com.alex.hubplay.ui.home.components.RemoveFromContinueOverlay
 import com.alex.hubplay.ui.home.components.Tab
@@ -104,7 +94,7 @@ private const val HERO_AUTOROTATE_MS = 8000L
  *  `fillParentMaxHeight(0.70)` durante la animación del peso del padre.
  *
  *  - Landscape (240×135 + caption 40): 46 (header) + 135 + 40 + 7 ≈ 228dp.
- *    Para "Continuar viendo" / "Siguiente": el fotograma del episodio
+ *    Para "Seguir viendo": el fotograma del episodio
  *    con la barra de progreso es lo que Netflix/Plex enseñan ahí.
  *  - Portrait (130×195 + caption 40): 46 + 195 + 40 + 4 ≈ 285dp. Para
  *    "Recientes" / "Tendencias": la CARÁTULA es lo que identifica una
@@ -114,18 +104,23 @@ private const val HERO_AUTOROTATE_MS = 8000L
  * Todas las cards de Inicio miden lo MISMO de alto (2026-09-16, pedido
  * por el usuario): carátulas 2:3 y fotogramas 16:9 se alinean en la misma
  * línea base y solo cambia el ancho (120 dp frente a 320 dp). Antes cada
- * rail tenía su altura (228 / 285 dp) y al pasar de "Continuar viendo" a
+ * rail tenía su altura (228 / 285 dp) y al pasar de "Seguir viendo" a
  * "Lo último" la página daba un salto y las tarjetas bailaban.
  * Rail = cabecera 46 + artwork 180 + caption 40 + aire 7 = 273 dp; cabe
  * bajo el hero reducido (540 × 0,54 = 292).
  */
 private val RailHeight: Dp = 46.dp + RAIL_CARD_HEIGHT + CARD_CAPTION_HEIGHT + 7.dp
 
-/** Rails de tarjetas apaisadas (Continuar viendo, canales): más bajos. */
+/** Rails de tarjetas apaisadas (Seguir viendo, canales): más bajos. */
 private val LandscapeRailHeight: Dp = 46.dp + LANDSCAPE_RAIL_CARD_HEIGHT + CARD_CAPTION_HEIGHT + 7.dp
 
-private fun railSlotHeight(config: HomeRailConfig): Dp =
-    if (config.isLandscape) LandscapeRailHeight else RailHeight
+private fun railSlotHeight(section: HomeSection): Dp =
+    if (section.isLandscape) LandscapeRailHeight else RailHeight
+
+/** Dónde empieza cada fila en la columna: la suma de las de encima. */
+private class RailPositions(private val ids: List<String>, val tops: List<Float>) {
+    fun topOf(id: String?): Int = (tops.getOrNull(ids.indexOf(id)) ?: 0f).roundToInt()
+}
 
 /**
  * Lo que asoma del rail SIGUIENTE bajo el rail con foco (estilo Netflix /
@@ -192,9 +187,9 @@ fun HomeScreen(
     val onNavigateToTab = actions.onNavigateToTab
     val onOpenSettings  = actions.onOpenSettings
     val ui by viewModel.ui.collectAsState()
-    // Al volver del reproductor o de una ficha: "Seguir viendo de tus
-    // amigos" no llega por SSE, se repide (consulta local, barata).
-    LaunchedEffect(Unit) { viewModel.refreshSharedContinue() }
+    // Al volver del reproductor o de una ficha: lo que se ve online o en un
+    // amigo no llega por SSE, se repide (consultas locales, baratas).
+    LaunchedEffect(Unit) { viewModel.refreshElsewhere() }
     // focusedItemForUi (150ms debounce) drive heroItem + backdrop —
     // se siente snappy. focusedItem (500ms debounce) sigue siendo el
     // que activa el trailer fetch, evitando spam durante navegación rápida.
@@ -269,7 +264,7 @@ fun HomeScreen(
         onDispose { if (trailerRevealed) idleController?.setSuspended(false) }
     }
 
-    // Mantener OK en Continuar viendo → "¿Quitar de Continuar viendo?".
+    // Mantener OK en Seguir viendo → "¿Quitar de Seguir viendo?".
     // (rail, item) pendiente; al cerrar, el foco vuelve a ese rail.
     var pendingRemoval by remember { mutableStateOf<Pair<String, Content>?>(null) }
     var refocusRail by remember { mutableStateOf<String?>(null) }
@@ -282,25 +277,24 @@ fun HomeScreen(
         color = Color.Transparent,
     ) {
         when {
-            ui.isLoading && ui.data.continueWatching.isEmpty()
-                && ui.data.trending.isEmpty() -> CenteredSpinner()
+            ui.isLoading && ui.sections.isEmpty() -> CenteredSpinner()
             ui.error != null -> ErrorBanner(
                 message = ui.error!!,
                 onRetry = viewModel::refresh,
             )
             else -> {
-                val optionalRails by viewModel.optionalRails.collectAsState()
-                // Orden fijo y solo rails con algo (Continuar viendo aparece si
-                // hay algo pendiente); los opcionales, si el perfil los activó.
-                val rails = remember(ui.data, optionalRails) { homeRailsToShow(ui.data, optionalRails) }
+                val sections = ui.sections
                 val scrollSnapshot by viewModel.scrollSnapshot.collectAsState()
-                // Posición de cada rail en la columna: suma de los de encima
-                // (los apaisados miden menos que los de carátulas).
+                // Las filas apaisadas miden menos que las de carátulas.
                 val density = LocalDensity.current
-                val railTops = remember(rails, density) {
-                    rails.runningFold(0f) { top, config -> top + with(density) { railSlotHeight(config).toPx() } }
+                val rowIds = sections.map { it.id }
+                val positions = remember(rowIds, density) {
+                    RailPositions(
+                        ids  = rowIds,
+                        tops = sections.runningFold(0f) { top, s -> top + with(density) { railSlotHeight(s).toPx() } },
+                    )
                 }
-                val currentRailTops by rememberUpdatedState(railTops)
+                val currentPositions by rememberUpdatedState(positions)
 
                 // Columna con scroll (no perezosa): Inicio tiene pocos rails y
                 // así todos existen siempre en su sitio. Subir/bajar no compone
@@ -308,13 +302,13 @@ fun HomeScreen(
                 // posición se guarda (rememberSaveable) y arranca en el rail
                 // que tenía el foco al volver de una ficha.
                 val railsScroll = rememberScrollState(
-                    initial = (railTops.getOrNull(scrollSnapshot.railIndex) ?: 0f).roundToInt(),
+                    initial = positions.topOf(scrollSnapshot.railId),
                 )
-                var activeRailIndex by remember { mutableIntStateOf(scrollSnapshot.railIndex) }
+                var activeRailId by remember { mutableStateOf(scrollSnapshot.railId) }
 
                 val perRailFocused = remember { mutableMapOf<String, String>() }
                 // Un FocusRequester por rail — los crea HomeScreen y se los
-                // pasamos a cada `RenderRail`. Al re-entrar la pantalla, el
+                // pasamos a cada fila. Al re-entrar la pantalla, el
                 // LaunchedEffect de abajo pide foco al requester del rail
                 // que tenía el foco antes — fuerza al sistema a meter el
                 // foco en los rails (no en el sidebar) y deja que el chain
@@ -330,52 +324,51 @@ fun HomeScreen(
                 DisposableEffect(Unit) {
                     perRailFocused.putAll(scrollSnapshot.focusedItemIdByRail)
                     onDispose {
-                        // Usamos `activeRailIndex` (que se setea síncronamente
-                        // en `onCardFocused`) y no la posición del scroll: si el
+                        // Usamos `activeRailId` (cambia con el foco) y no la
+                        // posición del scroll: si el
                         // usuario enfoca un rail y pulsa OK muy rápido, la
                         // animación aún no ha llegado y se guardaba otro rail.
                         viewModel.saveScrollSnapshot(
-                            railIndex           = activeRailIndex,
+                            railId              = activeRailId,
                             focusedItemIdByRail = perRailFocused.toMap(),
                         )
                     }
                 }
 
-                // Aterrizaje: el foco va directo al primer rail (no hay botones
-                // en el hero). Una sola vez: si luego aparece Continuar viendo
-                // arriba, no se le roba el foco al usuario.
-                var landed by rememberSaveable { mutableStateOf(false) }
-                LaunchedEffect(rails.isNotEmpty()) {
-                    if (landed || rails.isEmpty() || scrollSnapshot.focusedItemIdByRail.isNotEmpty()) {
-                        return@LaunchedEffect
-                    }
+                // Aterrizaje: el foco va a la fila en la que estabas (al volver de
+                // una ficha) o a la primera; no hay botones en el hero. Una sola
+                // vez: si luego llega otra fila por encima, no se le roba el
+                // foco al usuario. Sin esto iría a la lupa del menú lateral.
+                val focusable = sections.filter { it.items.isNotEmpty() || it.choices.isNotEmpty() }
+                val landing = focusable.firstOrNull { it.id == scrollSnapshot.railId } ?: focusable.firstOrNull()
+                var landed by remember { mutableStateOf(false) }
+                LaunchedEffect(landing != null) {
+                    if (landed || landing == null) return@LaunchedEffect
                     withFrameNanos { }
-                    railFocusRequesters[rails.first().id]?.let { runCatching { it.requestFocus() } }
+                    railFocusRequesters[landing.id]?.let { runCatching { it.requestFocus() } }
                     landed = true
                 }
 
-                // Restauración del foco al re-entrar tras back: todos los rails
-                // están compuestos, basta un frame para que estén colocados.
-                // El sidebar iría por defecto a la lupa (primer focusable del
-                // Row) sin esto.
-                LaunchedEffect(rails, scrollSnapshot) {
-                    val rail = rails.getOrNull(scrollSnapshot.railIndex) ?: return@LaunchedEffect
-                    if (!scrollSnapshot.focusedItemIdByRail.containsKey(rail.id)) return@LaunchedEffect
-                    withFrameNanos { }
-                    railFocusRequesters[rail.id]?.let { runCatching { it.requestFocus() } }
-                }
-
-                // El índice se observa con snapshotFlow y NO como clave de un
-                // LaunchedEffect: leerlo en composición hacía que cada cambio
+                // La fila se observa con snapshotFlow y NO como clave de un
+                // LaunchedEffect: leerla en composición hacía que cada cambio
                 // de rail recompusiera Inicio entero (hero incluido, ~95 ms
                 // en la Mi TV) justo en el frame de la pulsación.
                 LaunchedEffect(railsScroll) {
-                    snapshotFlow { activeRailIndex }.collectLatest { railIndex ->
+                    var anchoredId = activeRailId
+                    snapshotFlow { activeRailId to currentPositions }.collectLatest { (railId, rails) ->
+                        if (railId == anchoredId) {
+                            // La misma fila en otro sitio: ha llegado (o se ha ido)
+                            // una por encima. Se la sigue sin animar, ya medida.
+                            withFrameNanos { }
+                            railsScroll.scrollTo(rails.topOf(railId))
+                            return@collectLatest
+                        }
+                        anchoredId = railId
                         // El rail con foco queda arriba del hueco de rails. Spring StiffnessMedium sin
                         // rebote (~250-300 ms): el por defecto tardaba ~500 ms y
                         // en D-pad se sentía lag.
                         railsScroll.animateScrollTo(
-                            value         = (currentRailTops.getOrNull(railIndex) ?: 0f).roundToInt(),
+                            value         = rails.topOf(railId),
                             animationSpec = spring(
                                 dampingRatio = Spring.DampingRatioNoBouncy,
                                 stiffness    = Spring.StiffnessMedium,
@@ -393,13 +386,8 @@ fun HomeScreen(
                     // → desde el menú lateral: vuelve al rail en el que
                     // estabas (su focusRestorer elige la tarjeta), sin
                     // mover el scroll. Sin esto iba al primer rail.
-                    val currentRails by rememberUpdatedState(rails)
-                    val railEntry = remember {
-                        {
-                            currentRails.getOrNull(activeRailIndex)
-                                ?.let { railFocusRequesters[it.id] }
-                        }
-                    }
+                    val firstRailId by rememberUpdatedState(landing?.id)
+                    val railEntry = remember { { (activeRailId ?: firstRailId)?.let { railFocusRequesters[it] } } }
                     ShellContentEntry(railEntry)
 
                     // ── Layer 0: Full-screen backdrop ──────────────────
@@ -508,8 +496,7 @@ fun HomeScreen(
                                 onPlay = { it?.let(actions::play) },
                                 onDetails = { it?.let(actions::open) },
                                 // Sin botones: Inicio arranca con el foco en el
-                                // primer rail (Continuar viendo o, si no hay
-                                // nada pendiente, Lo último en Pelis).
+                                // primer rail.
                                 showControls = false,
                                 requestInitialFocus = false,
                                 modifier = Modifier
@@ -535,17 +522,20 @@ fun HomeScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .fadeCutRailOnTop(railsScroll) { currentRailTops }
+                                        .fadeCutRailOnTop(railsScroll) { currentPositions.tops }
                                         .verticalScroll(railsScroll),
                                 ) {
-                                    rails.forEachIndexed { index, config ->
-                                    key(config.id) {
+                                    sections.forEachIndexed { index, section ->
+                                    key(section.id) {
                                         val railRequester = railFocusRequesters
-                                            .getOrPut(config.id) { FocusRequester() }
+                                            .getOrPut(section.id) { FocusRequester() }
                                         Box(
                                             modifier = Modifier
-                                                .height(railSlotHeight(config))
+                                                .height(railSlotHeight(section))
                                                 .fillMaxWidth()
+                                                // También con el foco en los botones de la
+                                                // fila, no solo en sus tarjetas.
+                                                .onFocusChanged { if (it.hasFocus) activeRailId = section.id }
                                                 // Capa propia: al desplazar la columna el
                                                 // rail solo se mueve, no se vuelve a dibujar.
                                                 .graphicsLayer()
@@ -563,25 +553,30 @@ fun HomeScreen(
                                                     // Encima del primer rail no hay nada
                                                     // (el hero no tiene botones): ↑ no
                                                     // debe escaparse al menú lateral.
-                                                    if (index == 0) {
+                                                    if (index == 0 && section.choices.isEmpty()) {
                                                         up = FocusRequester.Cancel
                                                     }
                                                 },
                                             contentAlignment = Alignment.TopStart,
                                         ) {
-                                            RenderRail(
-                                                config = config,
-                                                data = ui.data,
-                                                initialFocusedItemId = scrollSnapshot
-                                                    .focusedItemIdByRail[config.id],
-                                                railFocusRequester = railRequester,
-                                                onCardFocused = { item ->
-                                                    viewModel.onCardFocused(item)
-                                                    activeRailIndex = index
-                                                    perRailFocused[config.id] = item.id
-                                                },
-                                                actions = actions,
-                                                onLongSelect = { item -> pendingRemoval = config.id to item },
+                                            HomeSectionRail(
+                                                section              = section,
+                                                events               = SectionEvents(
+                                                    actions       = actions,
+                                                    onCardFocused = { item ->
+                                                        viewModel.onCardFocused(item)
+                                                        perRailFocused[section.id] = item.id
+                                                    },
+                                                    onLongSelect  = { item ->
+                                                        if (ui.data.continueSources.canRemove(item)) {
+                                                            pendingRemoval = section.id to item
+                                                        }
+                                                    },
+                                                    onChoose      = { list -> viewModel.chooseList(section.id, list) },
+                                                ),
+                                                initialFocusedItemId = scrollSnapshot.focusedItemIdByRail[section.id],
+                                                requester            = railRequester,
+                                                first                = index == 0,
                                             )
                                         }
                                     }
@@ -605,7 +600,7 @@ fun HomeScreen(
                 }
             }
         }
-        // Encima de todo (zIndex): "¿Quitar de Continuar viendo?".
+        // Encima de todo (zIndex): "¿Quitar de Seguir viendo?".
         pendingRemoval?.let { (railId, item) ->
             RemoveFromContinueOverlay(
                 title     = item.title,
@@ -619,103 +614,6 @@ fun HomeScreen(
                     refocusRail = railId
                 },
             )
-        }
-    }
-}
-
-@Composable
-private fun RenderRail(
-    config:               HomeRailConfig,
-    data:                 HomeData,
-    onCardFocused:        (Content) -> Unit,
-    actions:              HomeActions,
-    initialFocusedItemId: String? = null,
-    railFocusRequester:   FocusRequester? = null,
-    onLongSelect:         (Content) -> Unit = {},
-) {
-    // Tarjeta con foco de este rail: la pulsación larga actúa sobre ella.
-    var focused by remember { mutableStateOf<Content?>(null) }
-    val onFocused: (Content) -> Unit = { item ->
-        focused = item
-        onCardFocused(item)
-    }
-    // Todo rail que no es "En directo" se pinta igual: solo cambian los
-    // items, la forma de la tarjeta y qué hace OK.
-    val (items, style, onClick) = when (config.type) {
-        HomeRailType.ContinueWatching -> RailSpec(data.continueWatching, CardStyle.Landscape, actions::play)
-        HomeRailType.NextUp           -> RailSpec(data.nextUp, CardStyle.Landscape) { actions.onPlayItem(it.id, 0L) }
-        HomeRailType.Trending         -> RailSpec(data.trending, CardStyle.PosterCompact, actions::open)
-        HomeRailType.LatestInLibrary  -> RailSpec(
-            data.latestByRailId[config.id].orEmpty(), CardStyle.PosterCompact, actions::open,
-        )
-        HomeRailType.SharedContinue   -> RailSpec(data.sharedContinue, CardStyle.PosterCompact, actions::play)
-        HomeRailType.SharedRecent     -> RailSpec(data.sharedRecent, CardStyle.PosterCompact, actions::open)
-        HomeRailType.BecauseYouWatched -> RailSpec(data.becauseYouWatched, CardStyle.PosterCompact, actions::open)
-        HomeRailType.Recommended      -> RailSpec(data.recommended, CardStyle.PosterCompact, actions::open)
-        HomeRailType.Collections      -> RailSpec(data.collections, CardStyle.PosterCompact, actions::open)
-        HomeRailType.LiveNow,
-        HomeRailType.FavoriteChannels -> {
-            LiveNowRail(
-                title = config.title,
-                items = if (config.type == HomeRailType.LiveNow) data.liveNow else data.favoriteChannels,
-                onFocused = onCardFocused,
-                onClick = { actions.onPlayChannel(it.id) },
-                initialFocusedItemId = initialFocusedItemId,
-                railFocusRequester = railFocusRequester,
-            )
-            return
-        }
-    }
-    // Solo Continuar viendo se puede "quitar" (es nuestro progreso).
-    val removable = config.type == HomeRailType.ContinueWatching
-    HomeRail(
-        title = config.title,
-        items = items,
-        style = style,
-        onFocused = onFocused,
-        onClick = onClick,
-        modifier = if (removable) Modifier.onLongSelect { focused?.let(onLongSelect) } else Modifier,
-        initialFocusedItemId = initialFocusedItemId,
-        railFocusRequester = railFocusRequester,
-    )
-}
-
-/** Items, forma de tarjeta y acción de OK de un rail de Inicio. */
-private data class RailSpec(
-    val items:   List<Content>,
-    val style:   CardStyle,
-    val onClick: (Content) -> Unit,
-)
-
-/**
- * Lo que Inicio puede hacer al elegir algo. Reproducir y abrir distinguen
- * el tipo (canal, item de un amigo o de nuestro catálogo) en un solo
- * sitio, para el hero y para los rails.
- */
-@androidx.compose.runtime.Immutable
-class HomeActions(
-    val onOpenItem:      (itemId: String, kind: MediaKind) -> Unit,
-    val onPlayItem:      (itemId: String, resumePosSec: Long) -> Unit,
-    val onPlayChannel:   (channelId: String) -> Unit,
-    val onOpenShared:    (Content.Shared) -> Unit,
-    val onPlayShared:    (Content.Shared, Long) -> Unit,
-    val onNavigateToTab: (Tab) -> Unit,
-    val onOpenSettings:  () -> Unit = {},
-) {
-    fun play(item: Content) {
-        when (item) {
-            is Content.Shared      -> onPlayShared(item, item.resumePosSec)
-            is Content.LiveChannel -> onPlayChannel(item.id)
-            is Content.Collection  -> onOpenItem(item.id, item.kind)
-            else                   -> onPlayItem(item.id, (item as? Content.Resumable)?.resumePosSec ?: 0L)
-        }
-    }
-
-    fun open(item: Content) {
-        when (item) {
-            is Content.Shared      -> onOpenShared(item)
-            is Content.LiveChannel -> onPlayChannel(item.id)
-            else                   -> onOpenItem(item.id, item.kind)
         }
     }
 }

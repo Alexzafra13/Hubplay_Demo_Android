@@ -4,6 +4,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import com.alex.hubplay.data.FakePeersApi
+import com.alex.hubplay.data.FakePreferences
+import com.alex.hubplay.data.HomeRowId
 import com.alex.hubplay.data.PeersRepository
 import com.alex.hubplay.data.SharedLibrary
 import com.alex.hubplay.data.TICKS_PER_SECOND
@@ -12,7 +14,7 @@ import com.alex.hubplay.data.api.dto.PeerItemDto
 import com.alex.hubplay.data.api.dto.PeerLibraryDto
 import com.alex.hubplay.data.api.dto.PeerProgressDto
 import com.alex.hubplay.ui.components.TvShell
-import com.alex.hubplay.ui.home.HomeActions
+import com.alex.hubplay.ui.home.HomeFeed
 import com.alex.hubplay.ui.home.HomeScreen
 import com.alex.hubplay.ui.home.HomeViewModel
 import com.alex.hubplay.ui.home.components.Tab
@@ -134,24 +136,15 @@ class SharedScreenshots : ScreenshotTest() {
 
     @Test
     fun homeRails() {
-        val vm = HomeViewModel(SampleHomeRepository(), emptyFlow(), repo)
-        setTvContent {
-            HomeScreen(
-                viewModel = vm,
-                actions = HomeActions(
-                    onOpenItem = { _, _ -> }, onPlayItem = { _, _ -> }, onPlayChannel = {},
-                    onOpenShared = {}, onPlayShared = { _, _ -> }, onNavigateToTab = {},
-                ),
-                profileName = "Alex",
-            )
-        }
+        // Lo de los amigos a medias va en Seguir viendo, con su nombre en la carátula.
+        val prefs = FakePreferences.only(HomeRowId.FRIENDS, HomeRowId.CONTINUE)
+        val vm = HomeViewModel(HomeFeed(SampleHomeRepository(), prefs.repository, peers = repo), emptyFlow())
+        setTvContent { HomeScreen(viewModel = vm, actions = sampleHomeActions(), profileName = "Alex") }
         settle(2500)
         press(KEYCODE_DPAD_DOWN) // menú lateral
-        press(KEYCODE_DPAD_RIGHT) // hero
-        // Bajar hasta los rails de amigos (al final de Inicio, tras Recomendados).
-        press(KEYCODE_DPAD_DOWN, times = 8, settleMs = 900)
-        snap("shared_05_home_continue")
+        press(KEYCODE_DPAD_RIGHT, settleMs = 1200) // primera fila
+        snap("shared_05_home_recent")
         press(KEYCODE_DPAD_DOWN, settleMs = 1200)
-        snap("shared_06_home_recent")
+        snap("shared_06_home_continue")
     }
 }

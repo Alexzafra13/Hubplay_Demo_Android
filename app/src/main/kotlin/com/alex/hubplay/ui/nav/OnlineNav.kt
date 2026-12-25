@@ -10,6 +10,7 @@ import androidx.navigation.navArgument
 import com.alex.hubplay.data.AppContainer
 import com.alex.hubplay.data.AuthState
 import com.alex.hubplay.data.MediaKind
+import com.alex.hubplay.data.OnlineList
 import com.alex.hubplay.data.OnlinePlayRequest
 import com.alex.hubplay.data.OnlineTitle
 import com.alex.hubplay.ui.explore.ExploreActions
@@ -44,6 +45,9 @@ internal class OnlineNav(
         }
     }
 
+    /** "Ver todo" de una lista. */
+    fun openList(list: OnlineList) = navController.navigate(Route.OnlineList.route(list.key))
+
     fun play(request: OnlinePlayRequest) {
         navController.navigate(Route.OnlinePlayer.route(container.onlineRepository.stage(request)))
     }
@@ -60,7 +64,7 @@ internal fun NavGraphBuilder.onlineRoutes(nav: OnlineNav) {
             actions   = ExploreActions(
                 onOpenTitle   = nav::openTitle,
                 onResume      = { progress -> nav.play(progress.playRequest()) },
-                onOpenList    = { list -> nav.navController.navigate(Route.OnlineList.route(list.key)) },
+                onOpenList    = nav::openList,
                 onTabSelected = nav.navigateToTab,
                 onSettings    = nav.openSettings,
             ),

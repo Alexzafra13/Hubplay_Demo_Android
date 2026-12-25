@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.ui.theme.TextSecondary
 
-private val RailContentPadding = 24.dp
+internal val RailContentPadding = 24.dp
 private const val RAIL_SCROLL_MS = 260
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -133,6 +133,24 @@ internal fun <T : Content> BaseRail(
     extras:               RailExtras = NoExtras,
     card: @Composable (item: T, onItemFocused: (T) -> Unit, modifier: Modifier) -> Unit,
 ) {
+    if (items.isEmpty()) return
+    Column(modifier = modifier.fillMaxWidth()) {
+        RailTitle(title = title, badge = extras.badge)
+        RailCards(items, onFocused, initialFocusedItemId, railFocusRequester, extras.trailing, card)
+    }
+}
+
+/** La tira de tarjetas de un rail, sin título: Inicio le pone encima el suyo cuando lleva botones. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun <T : Content> RailCards(
+    items:                List<T>,
+    onFocused:            (T) -> Unit,
+    initialFocusedItemId: String?,
+    railFocusRequester:   FocusRequester?,
+    trailing:             (@Composable () -> Unit)?,
+    card: @Composable (item: T, onItemFocused: (T) -> Unit, modifier: Modifier) -> Unit,
+) {
     // El LazyRow usa `id` como key y Compose ABORTA el proceso si se
     // repite ("Key … was already used"). El backend puede devolver el
     // mismo canal dos veces en "En directo ahora" (mismo canal en dos
@@ -140,7 +158,6 @@ internal fun <T : Content> BaseRail(
     // que es donde vive la key.
     @Suppress("NAME_SHADOWING")
     val items = remember(items) { items.distinctBy { it.id } }
-    if (items.isEmpty()) return
 
     val restoreIndex = remember(initialFocusedItemId, items) {
         if (initialFocusedItemId != null) items.indexOfFirst { it.id == initialFocusedItemId } else -1
@@ -153,7 +170,7 @@ internal fun <T : Content> BaseRail(
     // Volver al rail = volver a su última tarjeta. Antes con `focusRestorer`,
     // que "fija" (pin) esa tarjeta en la LazyRow al salir el foco; si luego
     // desaparecía de los datos (SSE de otro dispositivo, "Quitar de
-    // Continuar viendo") Compose 1.7 la liberaba dos veces y la app se
+    // Seguir viendo") Compose 1.7 la liberaba dos veces y la app se
     // cerraba al salir de Inicio ("Release should only be called once").
     // Sin pin: un FocusRequester por tarjeta y `enter` apunta a la última
     // enfocada si sigue en el rail y está compuesta (el rail la desplaza al
@@ -182,43 +199,39 @@ internal fun <T : Content> BaseRail(
         }
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        RailTitle(title = title, badge = extras.badge)
-
-        LazyRow(
-            state                 = listState,
-            contentPadding        = PaddingValues(horizontal = RailContentPadding),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier              = Modifier.fillMaxWidth()
-                .let { m -> if (railFocusRequester != null) m.focusRequester(railFocusRequester) else m }
-                .focusProperties {
-                    enter = {
-                        val id = lastFocusedId
-                        val composed = id != null &&
-                            listState.layoutInfo.visibleItemsInfo.any { info -> info.key == id }
-                        (if (composed) id?.let { cardRequesters[it] } else null) ?: FocusRequester.Default
-                    }
+    LazyRow(
+        state                 = listState,
+        contentPadding        = PaddingValues(horizontal = RailContentPadding),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier              = Modifier.fillMaxWidth()
+            .let { m -> if (railFocusRequester != null) m.focusRequester(railFocusRequester) else m }
+            .focusProperties {
+                enter = {
+                    val id = lastFocusedId
+                    val composed = id != null &&
+                        listState.layoutInfo.visibleItemsInfo.any { info -> info.key == id }
+                    (if (composed) id?.let { cardRequesters[it] } else null) ?: FocusRequester.Default
                 }
-                .focusGroup(),
-        ) {
-            items(
-                count = items.size,
-                key   = { index -> items[index].id },
-            ) { index ->
-                val item = items[index]
-                val requester = cardRequesters.getOrPut(item.id) { FocusRequester() }
-                card(
-                    item,
-                    { focusedItem ->
-                        focusedIndex = index
-                        lastFocusedId = focusedItem.id
-                        onFocused(focusedItem)
-                    },
-                    Modifier.focusRequester(requester),
-                )
             }
-            extras.trailing?.let { trailing -> item(key = TRAILING_KEY) { trailing() } }
+            .focusGroup(),
+    ) {
+        items(
+            count = items.size,
+            key   = { index -> items[index].id },
+        ) { index ->
+            val item = items[index]
+            val requester = cardRequesters.getOrPut(item.id) { FocusRequester() }
+            card(
+                item,
+                { focusedItem ->
+                    focusedIndex = index
+                    lastFocusedId = focusedItem.id
+                    onFocused(focusedItem)
+                },
+                Modifier.focusRequester(requester),
+            )
         }
+        trailing?.let { item(key = TRAILING_KEY) { it() } }
     }
 }
 
@@ -226,7 +239,7 @@ private const val TRAILING_KEY = "rail:trailing"
 
 /** Título del rail; con [badge], una píldora apagada a su derecha. */
 @Composable
-private fun RailTitle(title: String, badge: String?) {
+internal fun RailTitle(title: String, badge: String? = null) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier          = Modifier.padding(

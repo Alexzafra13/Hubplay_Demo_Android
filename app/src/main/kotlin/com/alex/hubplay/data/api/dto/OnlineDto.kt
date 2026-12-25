@@ -46,6 +46,8 @@ data class OnlineListDto(
     val genres: List<String>? = null,
     val paged: Boolean = false,
     @Json(name = "default_hidden") val defaultHidden: Boolean = false,
+    /** Nombre de la plataforma ("Netflix") en las listas de TMDb que son de una. */
+    val platform: String? = null,
 )
 
 @JsonClass(generateAdapter = true)

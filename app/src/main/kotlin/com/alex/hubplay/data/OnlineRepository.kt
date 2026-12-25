@@ -32,8 +32,11 @@ class OnlineRepository(
 ) {
     val lang: String get() = appLang()
 
+    /** País de las listas de TMDb que eligió la persona (null = el del servidor). */
+    @Volatile var region: String? = null
+
     suspend fun home(): OnlineHome {
-        val dto = api.home(lang).data
+        val dto = api.home(lang, region).data
         val server = serverUrl()
         return OnlineHome(
             rails = dto?.rails.orEmpty().mapNotNull { rail ->
@@ -50,7 +53,7 @@ class OnlineRepository(
     fun knownList(key: String): OnlineList? = knownLists[key]
 
     suspend fun listPage(list: OnlineList, skip: Int = 0, limit: Int? = null): OnlinePage {
-        val dto = api.list(list.addon, list.type, list.id, skip = skip, limit = limit, lang = lang).data
+        val dto = api.list(list.addon, list.type, list.id, skip = skip, limit = limit, lang = lang, region = region).data
         val server = serverUrl()
         return OnlinePage(items = dto?.items.orEmpty().map { it.toDomain(server) }, next = dto?.next)
     }
@@ -197,6 +200,7 @@ class OnlineRepository(
         positionSec  = position.toLong(),
         durationSec  = duration.toLong(),
         bingeGroup   = bingeGroup?.takeIf { it.isNotBlank() },
+        updatedAt    = epochMillis(updatedAt),
     )
 
     companion object {
@@ -225,6 +229,7 @@ private fun OnlineListDto.toDomain() = OnlineList(
     name          = name.orEmpty().ifBlank { addonName.orEmpty() },
     paged         = paged,
     defaultHidden = defaultHidden,
+    platform      = platform?.takeIf { it.isNotBlank() },
 )
 
 private fun OnlineCandidateDto.toDomain() = OnlineCandidate(
@@ -289,8 +294,17 @@ data class OnlineList(
     val name:          String,
     val paged:         Boolean,
     val defaultHidden: Boolean,
+    /** Nombre corto si es de una plataforma: "Netflix" ([name] es "Popular en Netflix"). */
+    val platform:      String? = null,
 ) {
     val key: String get() = "$addon/$type/$id"
+
+    /** Las de TMDb (tendencias, cine, plataformas) ya tienen su fila en Inicio. */
+    val isTmdb: Boolean get() = addon == TMDB_ADDON
+
+    private companion object {
+        const val TMDB_ADDON = "tmdb"
+    }
 }
 
 @Immutable
@@ -385,6 +399,8 @@ data class OnlineProgress(
     val positionSec:  Long,
     val durationSec:  Long,
     val bingeGroup:   String?,
+    /** Última vez que se vio (epoch ms; 0 = no se sabe). */
+    val updatedAt:    Long = 0L,
 ) {
     /** Lo que se reproduce: el episodio en series, si no el título. */
     val playId: String get() = episodeId ?: titleId

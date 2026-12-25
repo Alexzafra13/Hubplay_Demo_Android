@@ -76,7 +76,7 @@ fun Modifier.onLongSelect(onLongSelect: () -> Unit): Modifier = composed {
 }
 
 /**
- * "¿Quitar de Continuar viendo?": no marca como visto ni borra el
+ * "¿Quitar de Seguir viendo?": no marca como visto ni borra el
  * historial, solo deja de enseñarlo ahí (`DELETE /me/continue-watching/{id}`).
  *
  * Overlay dentro del árbol de Inicio y no `Dialog`, por lo mismo que

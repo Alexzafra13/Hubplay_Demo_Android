@@ -1,20 +1,9 @@
 package com.alex.hubplay.ui.explore
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -25,16 +14,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,7 +40,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.alex.hubplay.R
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.OnlineList
@@ -64,14 +47,15 @@ import com.alex.hubplay.data.OnlineProgress
 import com.alex.hubplay.data.OnlineTitle
 import com.alex.hubplay.ui.home.components.BaseRail
 import com.alex.hubplay.ui.home.components.CardStyle
+import com.alex.hubplay.ui.home.components.GhostCards
 import com.alex.hubplay.ui.home.components.HomeRail
 import com.alex.hubplay.ui.home.components.MediaCard
-import com.alex.hubplay.ui.home.components.RAIL_CARD_HEIGHT
 import com.alex.hubplay.ui.home.components.RailExtras
+import com.alex.hubplay.ui.home.components.SeeAllCard
+import com.alex.hubplay.ui.home.components.ghostPulse
 import com.alex.hubplay.ui.home.components.railCardWidth
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.TextMuted
-import com.alex.hubplay.ui.theme.TextPrimary
 import com.alex.hubplay.ui.theme.TextSecondary
 
 // ─── Filas ──────────────────────────────────────────────────────────────────
@@ -238,62 +222,10 @@ private fun SourceRail(
     }
 }
 
-/** "Ver todo" al final de la fila, del tamaño de una carátula. */
-@Composable
-private fun SeeAllCard(onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val progress by animateFloatAsState(
-        targetValue   = if (focused) 1f else 0f,
-        animationSpec = tween(SEARCH_FOCUS_MS, easing = FastOutSlowInEasing),
-        label         = "see-all-focus",
-    )
-    val shape = RoundedCornerShape(8.dp)
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier            = Modifier
-            .zIndex(if (focused) 1f else 0f)
-            .width(railCardWidth(CardStyle.PosterCompact))
-            .height(RAIL_CARD_HEIGHT)
-            .graphicsLayer {
-                val scale = 1f + (SEE_ALL_SCALE - 1f) * progress
-                scaleX = scale
-                scaleY = scale
-            }
-            .background(Color.White.copy(alpha = SEARCH_BG_IDLE + (SEARCH_BG_FOCUS - SEARCH_BG_IDLE) * progress), shape)
-            .border(3.dp, Color.White.copy(alpha = progress), shape)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication        = null,
-                onClick           = onClick,
-            ),
-    ) {
-        Icon(
-            imageVector        = Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = null,
-            tint               = if (focused) TextPrimary else TextSecondary,
-            modifier           = Modifier.size(28.dp),
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text       = stringResource(R.string.explore_see_all),
-            style      = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color      = if (focused) TextPrimary else TextSecondary,
-        )
-    }
-}
-
 /** Fila cargando: título y carátulas fantasma que laten, en lugar de "Cargando…". */
 @Composable
 private fun SkeletonRail(title: String?, badge: String? = null) {
-    val pulse by rememberInfiniteTransition(label = "skeleton").animateFloat(
-        initialValue  = SKELETON_ALPHA_MIN,
-        targetValue   = SKELETON_ALPHA_MAX,
-        animationSpec = infiniteRepeatable(tween(SKELETON_PULSE_MS), RepeatMode.Reverse),
-        label         = "skeleton-alpha",
-    )
+    val pulse = ghostPulse()
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -315,26 +247,12 @@ private fun SkeletonRail(title: String?, badge: String? = null) {
                     modifier = Modifier
                         .width(160.dp)
                         .height(18.dp)
-                        .graphicsLayer { alpha = pulse }
+                        .graphicsLayer { alpha = pulse.value }
                         .background(Color.White, RoundedCornerShape(6.dp)),
                 )
             }
         }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier              = Modifier.padding(start = 24.dp),
-        ) {
-            val w = railCardWidth(CardStyle.PosterCompact)
-            repeat(SKELETON_CARDS) {
-                Box(
-                    modifier = Modifier
-                        .width(w)
-                        .height(RAIL_CARD_HEIGHT)
-                        .graphicsLayer { alpha = pulse }
-                        .background(Color.White, RoundedCornerShape(8.dp)),
-                )
-            }
-        }
+        GhostCards()
     }
 }
 
@@ -363,12 +281,6 @@ internal fun badgeOf(title: OnlineTitle, local: String, other: String): String? 
 }
 
 private val PeekFadeHeight = 56.dp
-
-private const val SEE_ALL_SCALE = 1.07f
-private const val SKELETON_CARDS = 9
-private const val SKELETON_PULSE_MS = 900
-private const val SKELETON_ALPHA_MIN = 0.04f
-private const val SKELETON_ALPHA_MAX = 0.10f
 
 /** Sin desplazamiento automático: lo hace [ExploreRows] al rail enfocado. */
 @OptIn(ExperimentalFoundationApi::class)

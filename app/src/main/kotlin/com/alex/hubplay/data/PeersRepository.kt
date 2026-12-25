@@ -197,6 +197,7 @@ class PeersRepository(
             progressPct  = (percentage / PERCENT).toFloat().coerceIn(0f, 1f),
             resumePosSec = positionSec,
             durationSec  = durationSec,
+            lastPlayedAt = epochMillis(lastPlayedAt),
             peerId       = peerId,
             peerName     = peerName.orEmpty(),
             libraryId    = libraryId,

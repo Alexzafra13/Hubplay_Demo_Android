@@ -6,7 +6,7 @@ import com.alex.hubplay.data.Content
  * Qué episodio pone Reproducir en una serie. Mismo criterio que la web
  * (`web/src/hooks/useSeriesResumeTarget.ts`):
  *
- *   1. RESUME  — uno a medias (Continuar viendo; el servidor ya quita los vistos).
+ *   1. RESUME  — uno a medias (Seguir viendo; el servidor ya quita los vistos).
  *   2. NEXT_UP — el siguiente al último visto.
  *   3. START   — sin empezar (o vista entera): el primero de la primera temporada.
  *   4. NONE    — la serie aún no tiene episodios.

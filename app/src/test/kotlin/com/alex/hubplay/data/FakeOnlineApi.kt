@@ -39,13 +39,21 @@ class FakeOnlineApi(
     val stopped = mutableListOf<String>()
     val saved = mutableListOf<OnlineProgressDto>()
     val streamCalls = mutableListOf<Boolean>()
+    val deleted = mutableListOf<String>()
 
     data class PlayCall(val key: String, val start: Long?, val anyLang: Boolean, val why: String?, val audio: Int? = null)
 
-    override suspend fun home(lang: String?) = OnlineHomeResponse(home)
+    override suspend fun home(lang: String?, region: String?) = OnlineHomeResponse(home)
 
-    override suspend fun list(addon: String, type: String, id: String, skip: Int, limit: Int?, lang: String?) =
-        OnlineListPageResponse(OnlineListPageDto(items = lists[id].orEmpty(), next = null))
+    override suspend fun list(
+        addon:  String,
+        type:   String,
+        id:     String,
+        skip:   Int,
+        limit:  Int?,
+        lang:   String?,
+        region: String?,
+    ) = OnlineListPageResponse(OnlineListPageDto(items = lists[id].orEmpty(), next = null))
 
     override suspend fun search(query: String, lang: String?) = OnlineSearchResponse(emptyList())
 
@@ -78,7 +86,9 @@ class FakeOnlineApi(
         saved += body
     }
 
-    override suspend fun deleteProgress(type: String, id: String) = Unit
+    override suspend fun deleteProgress(type: String, id: String) {
+        deleted += "$type/$id"
+    }
 
     private fun error(code: String): HttpException {
         val status = if (code == "SOURCE_FAILED") 502 else 422

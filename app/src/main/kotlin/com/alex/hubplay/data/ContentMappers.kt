@@ -10,6 +10,7 @@ import com.alex.hubplay.data.api.dto.NextUpItemDto
 import com.alex.hubplay.data.api.dto.PersonFilmographyEntryDto
 import com.alex.hubplay.data.api.dto.PersonRefDto
 import com.alex.hubplay.data.api.dto.UserDataDto
+import java.time.OffsetDateTime
 
 // De lo que manda el servidor a [Content], con las imágenes ya absolutas
 // ([server] = URL emparejada, sin `/` final).
@@ -243,6 +244,7 @@ internal fun ContinueWatchingEntryDto.toResumable(server: String): Content.Resum
             progressPct  = progress,
             resumePosSec = resumeSec,
             durationSec  = totalSec,
+            lastPlayedAt = epochMillis(lastPlayedAt),
         )
         MediaKind.Episode -> Content.Episode(
             id            = id,
@@ -260,6 +262,7 @@ internal fun ContinueWatchingEntryDto.toResumable(server: String): Content.Resum
             parentId      = parentId,
             seasonNumber  = seasonIndex,
             episodeNumber = episodeIndex,
+            lastPlayedAt  = epochMillis(lastPlayedAt),
         )
         else -> null
     }
@@ -282,7 +285,7 @@ private fun ContinueWatchingEntryDto.episodeLogoPath(): String? = logoUrl ?: ser
  */
 internal fun NextUpItemDto.toEpisode(server: String): Content.Episode {
     // Card 16:9 y fondo del hero: fotograma del episodio; si no hay,
-    // el fondo de la serie (mismo criterio que Continuar viendo).
+    // el fondo de la serie (mismo criterio que Seguir viendo).
     val still = backdropUrl ?: posterUrl
     return Content.Episode(
         id            = id,
@@ -295,6 +298,7 @@ internal fun NextUpItemDto.toEpisode(server: String): Content.Episode {
         seasonNumber  = seasonNumber,
         episodeNumber = episodeNumber,
         durationSec   = durationTicks?.let(::ticksToSeconds) ?: 0L,
+        lastPlayedAt  = epochMillis(lastPlayedAt),
     )
 }
 
@@ -313,6 +317,54 @@ internal fun LiveNowChannelDto.toContent(server: String): Content.LiveChannel {
         logoFg       = logoFg,
     )
 }
+
+/**
+ * Un título de los add-ons en Inicio. Si lo tienes en tu biblioteca es el
+ * tuyo (misma ficha, mismo tráiler); si no, [Content.Online].
+ */
+internal fun OnlineTitle.toHomeContent(): Content = when {
+    localId == null -> Content.Online(
+        id          = key,
+        title       = title,
+        posterUrl   = posterUrl,
+        backdropUrl = backdropUrl,
+        overview    = overview,
+        rating      = rating,
+        year        = year,
+        onlineType  = type,
+        onlineId    = id,
+    )
+    isSeries -> Content.Series(
+        id          = localId,
+        title       = title,
+        posterUrl   = posterUrl,
+        backdropUrl = backdropUrl,
+        overview    = overview,
+        rating      = rating,
+        year        = year,
+    )
+    else -> Content.Movie(
+        id          = localId,
+        title       = title,
+        posterUrl   = posterUrl,
+        backdropUrl = backdropUrl,
+        overview    = overview,
+        rating      = rating,
+        year        = year,
+    )
+}
+
+/** Lo online a medias, en la fila Seguir viendo de Inicio. */
+internal fun OnlineProgress.toHomeContent() = Content.Online(
+    id          = "continue:$type:$titleId",
+    title       = title,
+    subtitle    = episodeLabel,
+    posterUrl   = posterUrl,
+    backdropUrl = backdropUrl,
+    onlineType  = type,
+    onlineId    = titleId,
+    progress    = this,
+)
 
 /**
  * Recommendation → [Content.Movie], or null for candidates the user
@@ -388,3 +440,7 @@ private const val PERCENT = 100f
 
 /** .NET ticks → seconds. 10_000_000 ticks per second (100ns each). */
 private fun ticksToSeconds(ticks: Long): Long = ticks / TICKS_PER_SECOND
+
+/** Fecha del servidor (RFC 3339) en epoch ms; 0 si falta o no se entiende. */
+internal fun epochMillis(date: String?): Long =
+    date?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() } ?: 0L

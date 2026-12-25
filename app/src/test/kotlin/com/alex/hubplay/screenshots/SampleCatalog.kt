@@ -3,8 +3,6 @@ package com.alex.hubplay.screenshots
 import com.alex.hubplay.data.CollectionDetail
 import com.alex.hubplay.data.CollectionSummary
 import com.alex.hubplay.data.Content
-import com.alex.hubplay.data.HomeRailConfig
-import com.alex.hubplay.data.HomeRailType
 import com.alex.hubplay.data.HomeRepository
 import com.alex.hubplay.data.IdentifyCandidate
 import com.alex.hubplay.data.PersonDetail
@@ -187,27 +185,17 @@ object SampleCatalog {
 
     val trending: List<Content> =
         listOf(movies[9], shows[5], movies[0], shows[0], movies[1], movies[3], shows[2], movies[7])
-
-    val layout = listOf(
-        HomeRailConfig("cw", HomeRailType.ContinueWatching, null, "Continuar viendo"),
-        HomeRailConfig("nu", HomeRailType.NextUp, null, "A continuación"),
-        HomeRailConfig("tr", HomeRailType.Trending, null, "Tendencias"),
-        HomeRailConfig("ln", HomeRailType.LiveNow, null, "En directo"),
-        HomeRailConfig("lm", HomeRailType.LatestInLibrary, "lib-movies", "Últimas películas"),
-        HomeRailConfig("ls", HomeRailType.LatestInLibrary, "lib-shows", "Últimas series"),
-    )
 }
 
 /** Repositorio en memoria con [SampleCatalog]. */
 open class SampleHomeRepository : HomeRepository {
+    override suspend fun fetchHero() = SampleCatalog.trending.take(5)
     override suspend fun fetchContinueWatching() = SampleCatalog.continueWatching
     override suspend fun fetchTrending(limit: Int) = SampleCatalog.trending.take(limit)
     override suspend fun fetchRecommended(limit: Int) = SampleCatalog.trending.take(limit)
     override suspend fun fetchLatest(libraryId: String?, type: String?, limit: Int): List<Content> =
-        if (libraryId == "lib-shows" || type == "series") SampleCatalog.shows else SampleCatalog.movies
-    override suspend fun fetchLibraries() = mapOf("lib-movies" to "Películas", "lib-shows" to "Series")
+        if (type == "series") SampleCatalog.shows else SampleCatalog.movies
     override suspend fun fetchLiveNow(limit: Int) = SampleCatalog.liveNow
-    override suspend fun fetchHomeLayout() = SampleCatalog.layout
     override suspend fun fetchChildren(parentId: String): List<Content> = when {
         parentId.startsWith("s") && !parentId.contains("-") -> (1..3).map { n ->
             Content.Season(

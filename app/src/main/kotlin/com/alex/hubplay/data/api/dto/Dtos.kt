@@ -239,8 +239,10 @@ data class HomeSectionDto(
     val id:                       String,
     val type:                     String,                   // continue_watching | next_up | trending | live_now | latest_in_library
     val visible:                  Boolean = true,
-    @Json(name = "library_id")    val libraryId:   String? = null,
-    @Json(name = "library_name")  val libraryName: String? = null,
+    /** Qué lista de un add-on es, si lo es (`tmdb/movie/upcoming`). */
+    val key:                      String? = null,
+    /** La apagó el servidor porque no puede tener nada, no la persona. */
+    val unavailable:              Boolean = false,
 )
 
 // ─── Stream info ─────────────────────────────────────────────────────────────
@@ -404,6 +406,8 @@ data class NextUpItemDto(
     @Json(name = "series_poster_url")   val seriesPosterUrl:   String? = null,
     @Json(name = "series_backdrop_url") val seriesBackdropUrl: String? = null,
     @Json(name = "series_logo_url")     val seriesLogoUrl:     String? = null,
+    /** Cuándo se vio el episodio anterior: su sitio en Seguir viendo. */
+    @Json(name = "last_played_at")      val lastPlayedAt:      String? = null,
 )
 
 @JsonClass(generateAdapter = true)
@@ -749,19 +753,11 @@ data class MySessionDto(
 @JsonClass(generateAdapter = true)
 data class MySessionsResponse(val data: List<MySessionDto>? = null)
 
-/** Título semilla de "Porque viste X". */
-@JsonClass(generateAdapter = true)
-data class BecauseSeedDto(
-    val id:    String,
-    val title: String? = null,
-)
+// ─── Preferencias ────────────────────────────────────────────────────────────
 
-/** `GET /me/home/because-you-watched` → `{data:{seed, items}}` (seed null en frío). */
+/** `GET /me/preferences`: clave → valor, que es JSON en texto. */
 @JsonClass(generateAdapter = true)
-data class BecauseYouWatchedPayload(
-    val seed:  BecauseSeedDto? = null,
-    val items: List<ItemSummaryDto> = emptyList(),
-)
+data class PreferencesResponse(val data: Map<String, String>? = null)
 
 @JsonClass(generateAdapter = true)
-data class BecauseYouWatchedResponse(val data: BecauseYouWatchedPayload? = null)
+data class PreferenceValueDto(val value: String)

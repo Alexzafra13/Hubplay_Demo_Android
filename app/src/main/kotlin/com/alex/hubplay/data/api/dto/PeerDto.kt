@@ -95,6 +95,7 @@ data class PeerContinueDto(
     @Json(name = "position_ticks") val positionTicks: Long = 0L,
     @Json(name = "duration_ticks") val durationTicks: Long = 0L,
     val percentage: Double = 0.0,
+    @Json(name = "last_played_at") val lastPlayedAt:  String? = null,
     /** Solo episodios (los rellena el cliente al guardar el progreso). */
     @Json(name = "series_id")      val seriesId:      String? = null,
     @Json(name = "series_title")   val seriesTitle:   String? = null,

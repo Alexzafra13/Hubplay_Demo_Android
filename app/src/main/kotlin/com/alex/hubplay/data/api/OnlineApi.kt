@@ -25,9 +25,12 @@ import retrofit2.http.Query
  */
 interface OnlineApi {
 
-    /** Filas trending/new/top con títulos, y las listas (sin títulos) de cada fuente. */
+    /**
+     * Filas trending/new/top con títulos, y las listas (sin títulos) de cada
+     * fuente. `region`: país de las listas de TMDb (null = el del servidor).
+     */
     @GET("home")
-    suspend fun home(@Query("lang") lang: String?): OnlineHomeResponse
+    suspend fun home(@Query("lang") lang: String?, @Query("region") region: String? = null): OnlineHomeResponse
 
     /** Una página de una lista de un add-on (o de TMDb). */
     @GET("addons/list")
@@ -38,6 +41,7 @@ interface OnlineApi {
         @Query("skip")  skip:  Int = 0,
         @Query("limit") limit: Int? = null,
         @Query("lang")  lang:  String? = null,
+        @Query("region") region: String? = null,
     ): OnlineListPageResponse
 
     /** Descubrir: lo que existe en los catálogos con ese texto. */

@@ -27,7 +27,9 @@ import com.alex.hubplay.ui.collections.CollectionsViewModel
 import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.detail.DetailScreen
 import com.alex.hubplay.ui.detail.DetailViewModel
+import com.alex.hubplay.ui.explore.playRequest
 import com.alex.hubplay.ui.home.HomeActions
+import com.alex.hubplay.ui.home.HomeFeed
 import com.alex.hubplay.ui.home.HomeScreen
 import com.alex.hubplay.ui.home.HomeViewModel
 import com.alex.hubplay.ui.home.components.Tab
@@ -214,14 +216,19 @@ fun HubplayNavGraph(
                 ) { content() }
             }
 
+        val onlineNav = OnlineNav(navController, container, authState, navigateToTab, openSettings, shell)
+
         // ── Home ─────────────────────────────────────────────────────
         composable(Route.Home.path) {
             val viewModel = viewModel<HomeViewModel>(
                 factory = HomeViewModel.factory(
-                    container.homeRepository,
-                    container.meEventsStream,
-                    container.peersRepository,
-                    container.homeRailsStore.enabled,
+                    feed   = HomeFeed(
+                        catalog = container.homeRepository,
+                        prefs   = container.homeRowsRepository,
+                        peers   = container.peersRepository,
+                        online  = container.onlineRepository,
+                    ),
+                    events = container.meEventsStream.events(),
                 ),
             )
             val actions = remember(viewModel) {
@@ -232,8 +239,12 @@ fun HubplayNavGraph(
                     },
                     onPlayItem      = playItem,
                     onPlayChannel   = playChannel,
-                    onOpenShared    = openShared,
-                    onPlayShared    = playShared,
+                    shared          = HomeActions.SharedActions(onOpen = openShared, onPlay = playShared),
+                    online          = HomeActions.OnlineActions(
+                        onOpen     = { type, id -> navController.navigate(Route.OnlineDetail.route(type, id)) },
+                        onResume   = { progress -> onlineNav.play(progress.playRequest()) },
+                        onOpenList = onlineNav::openList,
+                    ),
                     onNavigateToTab = navigateToTab,
                     onOpenSettings  = openSettings,
                 )
@@ -404,10 +415,10 @@ fun HubplayNavGraph(
             }
         }
 
-        // ── Ajustes → Inicio (rails: orden y visibilidad, por perfil) ─
+        // ── Ajustes → Inicio (filas: orden y visibilidad, por perfil) ─
         composable(Route.HomeLayout.path) {
             val vm = viewModel<HomeLayoutViewModel>(
-                factory = HomeLayoutViewModel.factory(container.homeRepository, container.homeRailsStore),
+                factory = HomeLayoutViewModel.factory(container.homeRowsRepository, container.onlineRepository),
             )
             shell(null, true, true) {
                 HomeLayoutScreen(
@@ -552,9 +563,7 @@ fun HubplayNavGraph(
 
         // ── Collections grid ─────────────────────────────────────────
         // ── Explorar y lo online (add-ons del servidor) ─────────────
-        onlineRoutes(
-            nav = OnlineNav(navController, container, authState, navigateToTab, openSettings, shell),
-        )
+        onlineRoutes(onlineNav)
 
         composable(Route.Collections.path) {
             val vm = viewModel<CollectionsViewModel>(
