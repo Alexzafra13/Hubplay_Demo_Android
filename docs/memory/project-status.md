@@ -696,7 +696,7 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
 4. Baseline profile generado en el aparato (Macrobenchmark) si el de
    comodines se queda corto. Probar en móvil.
 5. Servidor, visto desde la app el 2026-12-25 y **revisado en su código el
-   mismo día** (nada cambiado allí todavía):
+   mismo día**:
    - ~~`PUT /me/home/layout` sin `key`~~: nada que arreglar. El servidor
      descarta esas secciones desde que existen (`me_home_layout.go`), así que
      no hay perfiles con ellas guardadas; la web ya usa `home.rows`.
@@ -706,14 +706,14 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
      vengan. Falta confirmarlo con la URL real:
      `ffprobe -v error -user_agent "VLC/3.0.20 LibVLC/3.0.20" -read_intervals "%+30" -select_streams a:0 -show_entries packet=pts_time -of csv=p=0 "URL" | tr -d , | awk 'NR>1 && $1-p>0.2{print $1-p} {p=$1}'`
      (si salen ~1.00, ya viene así).
-   - **Ficheros sin índice** (Batman Begins): **fallo del servidor**, y no
-     es `/info`. El remux lanza un ffmpeg por segmento de ~6 s y, sin Cues,
-     cada uno relee la película desde el principio (2,3 GB leídos para el
-     min 16 de una prueba). Dejar `/info` como está: en directo desde el
-     principio va bien y con el audio original, y HLS salta igual de lento.
-     Arreglo probado a mano: buscar el cluster por tiempo (~10 MB) y dar a
-     ffmpeg `concat:cabecera|subfile` desde ahí; mismos paquetes (falta
-     afinar los primeros DTS). O `mkvmerge` al fichero, fuera de Docker (la
+   - **Ficheros sin índice** (Batman Begins): era fallo del servidor, no de
+     `/info`: por HLS releía la película desde el principio en cada segmento
+     de ~6 s. **Arreglado en la rama `claude/mkv-sin-indice` del servidor**
+     (de 2,7 GB a 34 MB leídos por segmento en una prueba); falta pasarla a
+     `main`, actualizar y probar en la tele: reanudar y saltar en ella.
+     `/info` se queda como está: en directo desde el principio va bien y con
+     el audio original. Al convertir (calidad, subtítulos quemados) sigue
+     lento; `mkvmerge` al fichero lo quita del todo (fuera de Docker: la
      biblioteca va montada en solo lectura).
    - **Números tras ordenar**: funciona; son ~160 KB por guardado. Lo que sí
      cuesta es que fija los 4086 canales y los cambios de orden del admin ya
