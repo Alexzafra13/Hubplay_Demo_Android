@@ -16,11 +16,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -39,6 +36,8 @@ import com.alex.hubplay.data.MediaKind
 import com.alex.hubplay.data.PersonDetail
 import com.alex.hubplay.ui.catalog.PortraitCatalogCard
 import com.alex.hubplay.ui.components.BackPill
+import com.alex.hubplay.ui.components.CenteredSpinner
+import com.alex.hubplay.ui.components.ErrorState
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.BgElevated
 
@@ -59,7 +58,7 @@ fun PersonDetailScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = BgBase) {
         when {
             ui.isLoading     -> CenteredSpinner()
-            ui.error != null -> ErrorBanner(message = ui.error!!, onRetry = viewModel::load)
+            ui.error != null -> ErrorState(message = ui.error!!, onRetry = viewModel::load)
             ui.person != null -> PersonContent(
                 person     = ui.person!!,
                 onOpenItem = onOpenItem,
@@ -152,31 +151,6 @@ private fun PersonHeader(person: PersonDetail, onBack: () -> Unit) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun CenteredSpinner() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-    }
-}
-
-@Composable
-private fun ErrorBanner(message: String, onRetry: () -> Unit) {
-    Column(
-        modifier            = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text      = message,
-            style     = MaterialTheme.typography.bodyLarge,
-            color     = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.padding(top = 6.dp))
-        TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
     }
 }
 

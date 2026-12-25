@@ -122,17 +122,17 @@ class PlayerViewModelTest {
         }
         val vm = player(api, PlayerRequest("b", live = true), section = listOf("b", "d", "a"))
         runCurrent()
-        vm.surfChannel(+1)
+        vm.live.surfChannel(+1)
         assertThat(vm.ui.value.liveChannel?.id).isEqualTo("d")
         advanceTimeBy(3_000)
-        vm.surfChannel(+1)
+        vm.live.surfChannel(+1)
         assertThat(vm.ui.value.liveChannel?.id).isEqualTo("a")
         advanceTimeBy(9_000)
         assertThat(watched).isEmpty()
         advanceTimeBy(2_000)
         assertThat(watched).containsExactly("a")
         // Fin de la sección: se queda.
-        vm.surfChannel(+1)
+        vm.live.surfChannel(+1)
         assertThat(vm.ui.value.liveChannel?.id).isEqualTo("a")
         // Al salir se para su reloj; si no, la prueba no acaba nunca.
         store.clear()

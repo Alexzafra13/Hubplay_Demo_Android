@@ -4,11 +4,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,13 +18,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.zIndex
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.alex.hubplay.data.AppContainer
+import com.alex.hubplay.data.AuthState
 import com.alex.hubplay.data.LocalStreamSessions
 import com.alex.hubplay.data.LocalTrailerHost
 import com.alex.hubplay.data.TrailerHost
 import com.alex.hubplay.ui.components.BrandIntro
+import com.alex.hubplay.ui.components.BrandIntroGate
 import com.alex.hubplay.ui.components.CertTrustDialog
 import com.alex.hubplay.ui.components.TrailerHostOverlay
 import com.alex.hubplay.ui.home.components.LocalVisibleTabs
@@ -32,154 +35,153 @@ import com.alex.hubplay.ui.home.components.Tab
 import com.alex.hubplay.ui.nav.HubplayNavGraph
 import com.alex.hubplay.ui.nav.Route
 import com.alex.hubplay.ui.screensaver.ScreensaverOverlay
-import com.alex.hubplay.ui.theme.BgBase
 
-/** El intro de marca va por encima del salvapantallas (100f). */
+private const val SCREENSAVER_Z_INDEX = 100f
+private const val SCREENSAVER_IN_MS = 800
+private const val SCREENSAVER_OUT_MS = 400
+
+/** El intro de marca va por encima del salvapantallas. */
 private const val INTRO_Z_INDEX = 200f
 
 /**
- * Root composable. Owns the NavController and decides the start
- * destination based on whether we already have a valid session.
- *
- * The session check is reactive — if the AuthInterceptor wipes tokens
- * mid-session (refresh chain revoked) the app pops back to Login
- * automatically without an explicit "log out" call.
- *
- * Also hosts the global [ScreensaverOverlay]. It sits on top of the
- * NavHost via z-index + AnimatedVisibility so its fade-in/out doesn't
- * unmount the underlying screens (the user returns exactly where they
- * left). Suppressed unless authenticated — there's nothing meaningful
- * to show before pairing.
+ * Raíz de la app: tráiler (al fondo), navegación, salvapantallas, intro de
+ * marca y el diálogo de certificado, que vive aquí y no en Login porque los
+ * certificados caducan con la app ya emparejada.
  */
 @Composable
 fun HubplayApp(container: AppContainer) {
-    val navController         = rememberNavController()
-    val authState             by container.authStateFlow.collectAsState()
-    val idleState             by container.idleController.state.collectAsState()
-    val slides                by container.screensaverImageSource.slides.collectAsState()
-    val pendingCertChallenge  by container.certChallengeBus.pending.collectAsState()
-    val collectionsAvailable  by container.collectionsAvailability.hasAny.collectAsState()
-    val hasPeers              by container.sharedAvailability.hasPeers.collectAsState()
+    val authState by container.authStateFlow.collectAsState()
 
-    // Trigger the availability fetch on first paint of any TopNav-
-    // bearing screen — cheap, idempotent thanks to ensureLoaded().
-    androidx.compose.runtime.LaunchedEffect(authState.isAuthenticated) {
-        if (authState.isAuthenticated) container.collectionsAvailability.ensureLoaded()
-    }
+    // El fondo lo pone la ventana (themes.xml): otro aquí era una pasada más por fotograma.
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Leer la sesión del disco tarda unos ms: sin esperarla se montaba
+        // Login (con su búsqueda en la red) para cambiarlo enseguida por
+        // Inicio. Mientras, lo que se ve es el intro.
+        if (authState.isLoaded) AppScreens(container, authState)
 
-    // Hide the Collections tab when the server has no sagas. Set
-    // recomputes only when the boolean flips, so TopNav doesn't churn.
-    // Y "Compartido" solo con algún servidor amigo emparejado.
-    val visibleTabs = androidx.compose.runtime.remember(collectionsAvailable, hasPeers) {
-        Tab.entries.filterTo(mutableSetOf()) { tab ->
-            when (tab) {
-                Tab.Collections -> collectionsAvailable
-                Tab.Shared      -> hasPeers
-                else            -> true
-            }
-        }
-    }
+        ScreensaverLayer(container, authState)
+        IntroLayer()
 
-    // Three-state startup gate:
-    //   - no token        → Login
-    //   - token, no pick  → WhoIsWatching (auto-skips to Home if ≤ 1 profile)
-    //   - token + picked  → Home directly
-    // We only evaluate this on first composition; subsequent transitions
-    // (login, switch-profile) are handled by explicit navigate() calls
-    // in HubplayNavGraph so the back stack stays clean.
-    val startRoute = when {
-        !authState.isAuthenticated          -> Route.Login
-        authState.activeProfileId.isNullOrBlank() -> Route.WhoIsWatching
-        else                                -> Route.Home
-    }
-
-    // TrailerHost singleton — un único WebView vive aquí mientras la app
-    // está abierta. Las pantallas claman/liberan el trailer activo; al
-    // navegar entre Home → Detail del mismo item, el vídeo no se interrumpe.
-    val trailerScope = rememberCoroutineScope()
-    val trailerHost  = remember { TrailerHost(trailerScope) }
-
-    // Limpieza agresiva al entrar en pantallas que NO muestran trailer
-    // (Movies grid, Series grid, Search, Settings, Player, etc). Si el
-    // usuario venía de Home/Detail/Series con un trailer activo, lo cerramos
-    // al instante — sin esto el debounce de 500ms del host dejaba el audio
-    // sonando medio segundo y la WebView visible si la pantalla destino
-    // tiene áreas transparentes. Sólo las 3 pantallas con trailer hero
-    // (Home, Detail, Series) están exentas.
-    val currentBackEntry by navController.currentBackStackEntryAsState()
-    val keyboard = LocalSoftwareKeyboardController.current
-    androidx.compose.runtime.LaunchedEffect(currentBackEntry?.destination?.route) {
-        val route = currentBackEntry?.destination?.route ?: return@LaunchedEffect
-        val isTrailerScreen = route == Route.Home.path ||
-            route.startsWith("detail/") ||
-            route.startsWith("series/")
-        if (!isTrailerScreen) trailerHost.hideNow()
-        // El teclado del TV se quedaba abierto sobre Inicio si el usuario
-        // confirmaba la URL con la tecla "Ir" del propio teclado: el IME
-        // seguía "solicitado" tras cambiar de pantalla. Ninguna pantalla
-        // fuera de Login/Buscar arranca con un campo de texto, así que
-        // cerrarlo al navegar es siempre correcto.
-        if (route != Route.Login.path) keyboard?.hide()
-    }
-
-    Box(modifier = Modifier.fillMaxSize().background(BgBase)) {
-        // Capa 0: el WebView del trailer, detrás de todo el contenido. Las
-        // pantallas tienen fondos transparentes (o backdrops con alpha
-        // condicionada al estado revealed del host) para que se vea.
-        CompositionLocalProvider(LocalTrailerHost provides trailerHost) {
-            TrailerHostOverlay(modifier = Modifier.fillMaxSize())
-
-            CompositionLocalProvider(
-                LocalVisibleTabs provides visibleTabs,
-                LocalStreamSessions provides container.streamSessions,
-            ) {
-                HubplayNavGraph(
-                    navController = navController,
-                    startRoute    = startRoute,
-                    container     = container,
-                )
-            }
-        }
-
-        // The screensaver only ever shows when:
-        //   1. The user is logged in (no pool to show otherwise).
-        //   2. Idle timer has fired (idleState.isIdle).
-        //   3. The player isn't suspending the controller (idleState.suspended).
-        // AnimatedVisibility keeps the overlay mounted just long enough
-        // to fade out cleanly, so the next swipe / button press feels
-        // responsive instead of cutting hard.
-        AnimatedVisibility(
-            visible  = idleState.isIdle && !idleState.suspended && authState.isAuthenticated,
-            enter    = fadeIn(animationSpec = tween(800)),
-            exit     = fadeOut(animationSpec = tween(400)),
-            modifier = Modifier.fillMaxSize().zIndex(100f),
-        ) {
-            ScreensaverOverlay(slides = slides)
-        }
-
-        // Intro de marca (una vez por proceso) por encima de todo mientras
-        // el NavHost carga debajo: al fundirse, la app ya está lista.
-        var introDone by remember { mutableStateOf(false) }
-        if (!introDone) {
-            Box(modifier = Modifier.fillMaxSize().zIndex(INTRO_Z_INDEX)) {
-                BrandIntro(onFinished = { introDone = true })
-            }
-        }
-
-        // Cert-trust dialog promoted from LoginScreen to the app root.
-        // Why: certs rotate every ~90 days with Let's Encrypt; if the
-        // user is already paired and the rotation happens, the API
-        // call from Home / Player / Search would have hard-failed with
-        // a generic network error and forced a re-pair through Login.
-        // Now the dialog catches the rotation in place — accept once,
-        // ExoPlayer + Retrofit + Coil all share the same OkHttp with
-        // the same TrustManager, so everything resumes.
-        pendingCertChallenge?.let { challenge ->
+        val certChallenge by container.certChallengeBus.pending.collectAsState()
+        certChallenge?.let { challenge ->
             CertTrustDialog(
                 challenge = challenge,
                 onTrust   = { container.certChallengeBus.accept(it) },
                 onCancel  = { container.certChallengeBus.dismiss() },
             )
         }
+    }
+}
+
+/** Las pantallas y, debajo de ellas, el único WebView de tráilers. */
+@Composable
+private fun AppScreens(container: AppContainer, authState: AuthState) {
+    val navController = rememberNavController()
+    val trailerScope  = rememberCoroutineScope()
+    val trailerHost   = remember { TrailerHost(trailerScope) }
+    // Se decide una vez: después mandan las navegaciones explícitas. Si
+    // siguiera a la sesión, elegir perfil o emparejar rehacía el grafo entero
+    // (y cargaba Inicio dos veces).
+    val startRoute    = remember { startRouteFor(authState) }
+
+    SessionLostGuard(navController, authState.isAuthenticated)
+    RouteChangeCleanup(navController, trailerHost)
+
+    CompositionLocalProvider(
+        LocalTrailerHost provides trailerHost,
+        LocalVisibleTabs provides rememberVisibleTabs(container),
+        LocalStreamSessions provides container.streamSessions,
+    ) {
+        // Las pantallas con tráiler son transparentes para que se vea.
+        TrailerHostOverlay(modifier = Modifier.fillMaxSize())
+        HubplayNavGraph(
+            navController = navController,
+            startRoute    = startRoute,
+            container     = container,
+        )
+    }
+}
+
+/**
+ * Sin sesión → Login. Con sesión y sin perfil → "¿Quién está viendo?" (que
+ * pasa sola a Inicio si solo hay uno). Con perfil → Inicio.
+ */
+private fun startRouteFor(auth: AuthState): Route = when {
+    !auth.isAuthenticated                -> Route.Login
+    auth.activeProfileId.isNullOrBlank() -> Route.WhoIsWatching
+    else                                 -> Route.Home
+}
+
+/** El servidor revocó la sesión con la app abierta: de vuelta a Login. */
+@Composable
+private fun SessionLostGuard(navController: NavHostController, isAuthenticated: Boolean) {
+    LaunchedEffect(isAuthenticated) {
+        val route = navController.currentDestination?.route ?: return@LaunchedEffect
+        if (isAuthenticated || route == Route.Login.path) return@LaunchedEffect
+        navController.navigate(Route.Login.path) {
+            popUpTo(navController.graph.id) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+}
+
+/**
+ * Al cambiar de pantalla: fuera el tráiler si la nueva no lleva (sin esto el
+ * sonido seguía medio segundo) y fuera el teclado, que se quedaba abierto
+ * sobre Inicio al confirmar la URL con su tecla "Ir".
+ */
+@Composable
+private fun RouteChangeCleanup(navController: NavHostController, trailerHost: TrailerHost) {
+    val entry by navController.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(route) {
+        if (route == null) return@LaunchedEffect
+        if (!hasTrailer(route)) trailerHost.hideNow()
+        if (route != Route.Login.path) keyboard?.hide()
+    }
+}
+
+private fun hasTrailer(route: String): Boolean =
+    route == Route.Home.path || route.startsWith("detail/") || route.startsWith("series/")
+
+/** Colecciones y Compartido solo salen en el menú si hay algo que enseñar. */
+@Composable
+private fun rememberVisibleTabs(container: AppContainer): Set<Tab> {
+    val hasCollections by container.collectionsAvailability.hasAny.collectAsState()
+    val hasPeers       by container.sharedAvailability.hasPeers.collectAsState()
+    return remember(hasCollections, hasPeers) {
+        Tab.entries.filterTo(mutableSetOf()) { tab ->
+            when (tab) {
+                Tab.Collections -> hasCollections
+                Tab.Shared      -> hasPeers
+                else            -> true
+            }
+        }
+    }
+}
+
+/** Por encima de las pantallas, sin desmontarlas: al salir todo sigue donde estaba. */
+@Composable
+private fun ScreensaverLayer(container: AppContainer, authState: AuthState) {
+    val idle   by container.idleController.state.collectAsState()
+    val slides by container.screensaverImageSource.slides.collectAsState()
+    AnimatedVisibility(
+        visible  = idle.isIdle && !idle.suspended && authState.isAuthenticated,
+        enter    = fadeIn(animationSpec = tween(SCREENSAVER_IN_MS)),
+        exit     = fadeOut(animationSpec = tween(SCREENSAVER_OUT_MS)),
+        modifier = Modifier.fillMaxSize().zIndex(SCREENSAVER_Z_INDEX),
+    ) {
+        ScreensaverOverlay(slides = slides)
+    }
+}
+
+/** Intro de marca, una vez por proceso, mientras la primera pantalla carga debajo. */
+@Composable
+private fun IntroLayer() {
+    var visible by remember { mutableStateOf(!BrandIntroGate.played) }
+    if (!visible) return
+    Box(modifier = Modifier.fillMaxSize().zIndex(INTRO_Z_INDEX)) {
+        BrandIntro(onFinished = { visible = false })
     }
 }

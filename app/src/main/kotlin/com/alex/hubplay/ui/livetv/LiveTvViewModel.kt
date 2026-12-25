@@ -13,14 +13,13 @@ import com.alex.hubplay.data.LiveTvRepository
 import com.alex.hubplay.data.MeEvent
 import com.alex.hubplay.data.MeEventsStream
 import com.alex.hubplay.data.isHubTv
+import com.alex.hubplay.data.savedThenFresh
 import com.alex.hubplay.ui.friendlyError
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
@@ -85,34 +84,39 @@ class LiveTvViewModel(
     fun load() {
         _ui.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
-            runCatching { fetchInventory() }
-                .onSuccess { snapshot ->
-                    val entry = entryChannelId(snapshot.channels, snapshot.recentIds)
-                    _ui.update {
-                        it.copy(
-                            isLoading        = false,
-                            error            = null,
-                            channels         = snapshot.channels,
-                            groups           = snapshot.groups,
-                            favorites        = snapshot.favorites,
-                            recentIds        = snapshot.recentIds,
-                            // Primera carga: se entra en el último canal visto.
-                            focusedChannelId = if (it.lastLoadedAt == null) entry else it.focusedChannelId,
-                            tunedChannelId   = if (it.lastLoadedAt == null) entry else it.tunedChannelId,
-                            lastLoadedAt     = Instant.now(),
-                            nowEpoch         = System.currentTimeMillis(),
-                        )
-                    }
-                }
-                .onFailure { err ->
+            // Lo guardado solo vale para abrir: al recargar (se ha cambiado el
+            // orden) enseñaría un momento el de antes.
+            val saved = repository.saved.takeIf { _ui.value.lastLoadedAt == null }
+            savedThenFresh(saved, repository) { fetchInventory() }
+                .catch { err ->
                     Log.w(TAG, "load failed", err)
                     _ui.update {
                         it.copy(
                             isLoading = false,
-                            error     = friendlyError(err, "No se pudo cargar la TV en vivo"),
+                            error     = if (it.channels.isEmpty()) friendlyError(err, "No se pudo cargar la TV en vivo") else null,
                         )
                     }
                 }
+                .collect(::showInventory)
+        }
+    }
+
+    private fun showInventory(inventory: LiveTvInventory) {
+        val entry = entryChannelId(inventory.channels, inventory.recentIds)
+        _ui.update {
+            it.copy(
+                isLoading        = false,
+                error            = null,
+                channels         = inventory.channels,
+                groups           = inventory.groups,
+                favorites        = inventory.favorites,
+                recentIds        = inventory.recentIds,
+                // Primera carga: se entra en el último canal visto.
+                focusedChannelId = if (it.lastLoadedAt == null) entry else it.focusedChannelId,
+                tunedChannelId   = if (it.lastLoadedAt == null) entry else it.tunedChannelId,
+                lastLoadedAt     = Instant.now(),
+                nowEpoch         = System.currentTimeMillis(),
+            )
         }
     }
 
@@ -184,53 +188,6 @@ class LiveTvViewModel(
         }
     }
 
-    private suspend fun fetchInventory(): InventorySnapshot = coroutineScope {
-        // 1) Discover IPTV libraries. If there are zero, we surface an
-        //    empty state in the UI rather than crashing.
-        val hubTvDeferred = async { repository.fetchHubTvChannels() }
-        val libraries = repository.fetchLiveLibraries()
-        val hubTv = hubTvDeferred.await()
-        if (libraries.isEmpty() && hubTv.isEmpty()) {
-            return@coroutineScope InventorySnapshot(
-                channels  = emptyList(),
-                groups    = emptyList(),
-                favorites = emptySet(),
-                recentIds = emptyList(),
-            )
-        }
-
-        // 2) Fan out: channels, groups per library, plus favourites once.
-        //    The channels endpoint already returns the user-personalised
-        //    view (admin overlay + per-user order + hidden filter applied
-        //    server-side), so we keep the response order verbatim — no
-        //    further sorting or filtering on this side. That's what makes
-        //    multi-device sync transparent: TV2 sees TV1's order on next
-        //    list call without the client knowing anything about overlays.
-        val channelsDeferred = async { repository.fetchAllChannels() }
-        val groupDeferreds = libraries.map { lib ->
-            async { repository.fetchGroups(lib.id) }
-        }
-        val favoritesDeferred = async { repository.fetchFavoriteIds() }
-        // Best-effort: an empty recents list just hides the sidebar filter,
-        // it must never take the whole Live TV screen down with it.
-        val recentsDeferred = async {
-            runCatching { repository.fetchRecentChannelIds() }
-                .onFailure { Log.w(TAG, "fetchRecentChannelIds failed", it) }
-                .getOrDefault(emptyList())
-        }
-
-        val channels = hubTv + channelsDeferred.await()
-            .map { ch -> ch.copy(groupName = normalizeGroup(ch.groupName)) }
-
-        val groups = (hubTv.map { it.groupName } + groupDeferreds.awaitAll().flatten().map { normalizeGroup(it) })
-            .filter { it.isNotBlank() }
-            .distinct()
-        val favorites = favoritesDeferred.await()
-        val recentIds = recentsDeferred.await()
-
-        InventorySnapshot(channels, groups, favorites, recentIds)
-    }
-
     /**
      * The reorder screen writes a cache entry through [ChannelOrderStore]
      * on every successful backend write — we treat that emission as a
@@ -278,36 +235,9 @@ class LiveTvViewModel(
         }
     }
 
-    private data class InventorySnapshot(
-        val channels:  List<LiveChannel>,
-        val groups:    List<String>,
-        val favorites: Set<String>,
-        val recentIds: List<String>,
-    )
-
     companion object {
         private const val TAG                  = "LiveTvViewModel"
         private const val NOW_TICK_MS          = 30_000L
-
-        /**
-         * Visible spelling of a raw group name as it arrives from the
-         * backend. Handles the two common shapes:
-         *   - "Comedy;Public" → "Comedy" (XMLTV semicolon-joined)
-         *   - "comedy"        → "Comedy" (title-cased)
-         *   - "" / null       → ""       (filtered upstream)
-         *
-         * Title-casing is intentionally simple — non-ASCII letters keep
-         * their first-letter uppercase, which is fine for Spanish /
-         * Catalan / English alike.
-         */
-        internal fun normalizeGroup(raw: String?): String {
-            if (raw.isNullOrBlank()) return ""
-            val first = raw.split(';').firstOrNull()?.trim().orEmpty()
-            if (first.isEmpty()) return ""
-            return first.replaceFirstChar { c ->
-                if (c.isLowerCase()) c.titlecase() else c.toString()
-            }
-        }
 
         fun factory(
             repository:        LiveTvRepository,

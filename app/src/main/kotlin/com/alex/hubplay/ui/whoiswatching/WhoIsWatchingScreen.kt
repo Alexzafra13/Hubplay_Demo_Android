@@ -1,5 +1,6 @@
 package com.alex.hubplay.ui.whoiswatching
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,21 +18,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,10 +37,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,6 +56,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.alex.hubplay.R
 import com.alex.hubplay.data.Profile
+import com.alex.hubplay.ui.components.ReportContentReady
+import com.alex.hubplay.ui.components.TvButton
 import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.TextSecondary
@@ -77,6 +82,7 @@ fun WhoIsWatchingScreen(
     onSignOut:      () -> Unit,
 ) {
     val ui by viewModel.ui.collectAsState()
+    ReportContentReady(ready = !ui.isLoading)
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
@@ -95,7 +101,7 @@ fun WhoIsWatchingScreen(
         ) {
             when {
                 ui.isLoading -> LoadingState()
-                ui.error != null && ui.profiles.isEmpty() -> ErrorState(
+                ui.error != null && ui.profiles.isEmpty() -> ProfilesError(
                     onRetry   = viewModel::load,
                     onSignOut = viewModel::signOut,
                 )
@@ -132,7 +138,8 @@ private fun LoadingState() {
 }
 
 @Composable
-private fun ErrorState(onRetry: () -> Unit, onSignOut: () -> Unit) {
+private fun ProfilesError(onRetry: () -> Unit, onSignOut: () -> Unit) {
+    val retry = rememberInitialFocus()
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text       = stringResource(R.string.who_error),
@@ -143,14 +150,21 @@ private fun ErrorState(onRetry: () -> Unit, onSignOut: () -> Unit) {
         )
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onRetry) {
-                Text(stringResource(R.string.action_retry))
-            }
-            TextButton(onClick = onSignOut) {
-                Text(stringResource(R.string.settings_action_logout))
-            }
+            TvButton(stringResource(R.string.action_retry), onRetry, Modifier.focusRequester(retry))
+            TvButton(label = stringResource(R.string.settings_action_logout), onClick = onSignOut)
         }
     }
+}
+
+/** Pide el foco al aparecer: sin él la pantalla parece muerta hasta la segunda pulsación. */
+@Composable
+private fun rememberInitialFocus(): FocusRequester {
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { requester.requestFocus() }
+    }
+    return requester
 }
 
 @Composable
@@ -159,6 +173,7 @@ private fun ProfileGrid(
     switching: Boolean,
     onSelect:  (Profile) -> Unit,
 ) {
+    val first = rememberInitialFocus()
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier            = Modifier.widthIn(max = 960.dp).fillMaxWidth(),
@@ -186,11 +201,11 @@ private fun ProfileGrid(
             verticalArrangement   = Arrangement.spacedBy(32.dp),
             modifier              = Modifier.fillMaxWidth(),
         ) {
-            items(profiles, key = { it.id }) { profile ->
+            itemsIndexed(profiles, key = { _, profile -> profile.id }) { index, profile ->
                 ProfileTile(
                     profile  = profile,
-                    enabled  = !switching,
-                    onClick  = { onSelect(profile) },
+                    onClick  = { if (!switching) onSelect(profile) },
+                    modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
                 )
             }
         }
@@ -199,23 +214,34 @@ private fun ProfileGrid(
 
 @Composable
 private fun ProfileTile(
-    profile: Profile,
-    enabled: Boolean,
-    onClick: () -> Unit,
+    profile:  Profile,
+    onClick:  () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) FOCUSED_SCALE else 1f, label = "profile-focus")
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier            = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+        modifier            = modifier
+            .onFocusChanged { focused = it.isFocused }
+            // Sin el velo gris de Material: el foco es el aro blanco.
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(8.dp),
     ) {
-        AvatarCircle(profile = profile, size = 132.dp)
+        AvatarCircle(
+            profile  = profile,
+            size     = 132.dp,
+            focused  = focused,
+            modifier = Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+        )
         Spacer(Modifier.height(14.dp))
         Text(
             text       = profile.displayName.ifBlank { "—" },
             style      = MaterialTheme.typography.titleMedium,
-            color      = MaterialTheme.colorScheme.onBackground,
+            color      = if (focused) MaterialTheme.colorScheme.onBackground else TextSecondary,
             fontWeight = FontWeight.Medium,
             textAlign  = TextAlign.Center,
         )
@@ -240,16 +266,20 @@ private fun ProfileTile(
 }
 
 @Composable
-private fun AvatarCircle(profile: Profile, size: Dp) {
+private fun AvatarCircle(profile: Profile, size: Dp, focused: Boolean, modifier: Modifier = Modifier) {
     val bgColor = remember(profile.avatarColor, profile.displayName) {
         avatarBackgroundColor(profile)
     }
     Box(
-        modifier         = Modifier
+        modifier         = modifier
             .size(size)
             .clip(CircleShape)
             .background(bgColor)
-            .border(width = 2.dp, color = Color.White.copy(alpha = 0.06f), shape = CircleShape),
+            .border(
+                width = if (focused) 4.dp else 2.dp,
+                color = if (focused) Color.White else Color.White.copy(alpha = 0.06f),
+                shape = CircleShape,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         val avatarUrl = profile.avatarUrl
@@ -279,6 +309,9 @@ private fun PinDialog(
     onDismiss:    () -> Unit,
 ) {
     var pin by remember(target.id) { mutableStateOf("") }
+    val field = rememberInitialFocus()
+    // PIN malo: se vacía para teclearlo otra vez.
+    LaunchedEffect(isError, isSubmitting) { if (isError && !isSubmitting) pin = "" }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -295,13 +328,19 @@ private fun PinDialog(
                 Spacer(Modifier.height(16.dp))
                 OutlinedTextField(
                     value           = pin,
-                    onValueChange   = { value -> pin = value.filter(Char::isDigit).take(MAX_PIN_LEN) },
+                    onValueChange   = { value ->
+                        val typed = value.filter(Char::isDigit).take(MAX_PIN_LEN)
+                        if (!isSubmitting && typed != pin) {
+                            pin = typed
+                            // Con la última cifra entra solo, sin bajar hasta el botón.
+                            if (typed.length == MAX_PIN_LEN) onSubmit(typed)
+                        }
+                    },
                     label           = { Text(stringResource(R.string.who_pin_input_hint)) },
                     singleLine      = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     isError         = isError,
-                    enabled         = !isSubmitting,
-                    modifier        = Modifier.fillMaxWidth(),
+                    modifier        = Modifier.fillMaxWidth().focusRequester(field),
                 )
                 if (isError) {
                     Spacer(Modifier.height(8.dp))
@@ -314,22 +353,20 @@ private fun PinDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            TvButton(
+                label   = stringResource(R.string.who_pin_action_unlock),
                 onClick = { onSubmit(pin) },
                 enabled = pin.length == MAX_PIN_LEN && !isSubmitting,
-            ) {
-                Text(stringResource(R.string.who_pin_action_unlock))
-            }
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isSubmitting) {
-                Text(stringResource(R.string.who_pin_action_cancel))
-            }
+            TvButton(label = stringResource(R.string.who_pin_action_cancel), onClick = onDismiss, enabled = !isSubmitting)
         },
     )
 }
 
 private const val MAX_PIN_LEN = 4
+private const val FOCUSED_SCALE = 1.08f
 
 /**
  * Mirrors `avatarColorFor(seed)` in web/src/utils/avatarColor.ts so the

@@ -4,12 +4,58 @@
 > sesión (medidas, por qué de cada decisión) está en `archive/`; los
 > últimos volcados son `archive/project-status-detalle-2026-11-28.md` y
 > `archive/project-status-detalle-2026-11-29.md`.
-> Última actualización: **2026-12-23** (HubPlay TV tras la primera prueba en la tele; antes, 2026-12-22: auditoría de la app y HubPlay TV; antes, 2026-12-20: Explorar / online, rama
+> Última actualización: **2026-12-25** (rendimiento, caché y mando; antes, 2026-12-23: HubPlay TV tras la primera prueba en la tele; antes, 2026-12-22: auditoría de la app y HubPlay TV; antes, 2026-12-20: Explorar / online, rama
 > `claude/sharp-einstein-w49dz4`; lo anterior es del 2026-12-10 y 2026-11-29). Lo del 2026-11-29/30 ya está commiteado en `main`
 > (commits "1" y "2", CI verde).
 >
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
+
+## Rendimiento, caché y mando (2026-12-25)
+
+Medido en la Mi TV y recorrido con el mando en el emulador. **Sin probar a
+mano por el usuario.**
+
+- **Lo que frenaba la tele era la GPU, no el código**: Inicio pintaba la
+  pantalla 4 veces por fotograma. Reglas para no volver ahí:
+  - El fondo lo pone la ventana (`windowBackground` en `themes.xml`), no
+    Compose en la raíz.
+  - Un degradado a pantalla completa va con `Modifier.bakedScrim`
+    (`ui/components/BakedScrim.kt`: varios en una textura pequeña).
+  - Un fundido a pantalla completa va con alpha de pintura o
+    `CompositingStrategy.ModulateAlpha`; un `graphicsLayer { alpha }` a
+    secas abre otra pantalla entera que componer.
+  - Para verlo: `adb shell setprop debug.hwui.overdraw show` y relanzar.
+- **Arranque**: el splash del sistema es el primer fotograma de
+  `BrandIntro` (mismo mando, mismo sitio); se desliza, sale "HubPlay" y se
+  funde con Inicio ya cargado. Inicio se carga detrás, una sola vez.
+- **Datos: primero lo guardado, luego lo fresco** (`savedThenFresh`,
+  `data/SavedThenFresh.kt`). Caché HTTP en disco (`data/JsonCache.kt`): solo
+  las rutas de `CACHED_PATHS`, por perfil (`X-HubPlay-Profile` en Vary), y se
+  vacía al cerrar sesión. Fichas, búsqueda y reproducción no se guardan.
+  Los clientes OkHttp están en `data/HttpClients.kt`; el SSE va aparte.
+- **Inicio**: `HomePlan` decide qué filas, `HomeLoader` las trae (las de
+  arriba primero) y una fila que falla conserva lo que tenía. Los rails
+  apagados no se piden. Al volver tras 10 min se refresca.
+- **TV**: las categorías salen de los propios canales (antes, una petición
+  por lista, y si fallaba no había TV).
+- **Mando**: errores con foco en Reintentar (`ErrorState`), botones blancos
+  con el foco (`TvButton`), "Cerrar sesión" y "Cambiar servidor" piden un
+  segundo OK (`ConfirmTvButton`), los campos de texto abren el teclado al
+  pulsar OK (`EditOnOk`), el menú no suelta el foco por arriba ni por abajo,
+  ← en la ficha abre el menú (`leftOpensMenu`). La rejilla, Explorar y
+  Ajustes vuelven a la tarjeta o botón del que saliste. "¿Quién está
+  viendo?" entra con foco y lo enseña; el PIN entra solo con la 4.ª cifra.
+- **Reordenar canales**: con el mando no se llegaba a ↑ ↓ ni al ojo. La
+  búsqueda geométrica no entra en lo que hay DENTRO de lo enfocado: si una
+  fila enfocable lleva botones, hay que decirle `right = primerBotón`.
+- **PIN malo**: es un 401 (`INVALID_CREDENTIALS`) y `AuthInterceptor` lo
+  repetía tras renovar la sesión: contaba doble para el bloqueo por intentos.
+- **Código**: ninguna función exenta de `LongMethod`. Navegación en `ui/nav/*Routes.kt`
+  con `AppNav`; reproductor en `LiveLayer`/`VodLayer` y `LivePlayback`.
+- **Probar sin servidor**: `tools/tvperf/fakeserver.py`; con `--video` también
+  se reproduce (película, episodio, canal y online). Recorrido así en el
+  emulador; con vídeo de verdad en la tele, pendiente.
 
 ## Auditoría de la app (2026-12-22)
 
@@ -42,9 +88,7 @@ con la app abierta y seguir sin emparejar; una serie con Especiales; ver
 un episodio entero y volver (marca de visto y el siguiente en el botón); en
 TV en directo, con la vista previa sonando, pulsar Inicio (se calla) y volver.
 
-**Queda de la auditoría** (funciona, sin prisa): ficheros grandes con una
-sola función larga (`HubplayNavGraph` 725 líneas, `HomeScreen` 750,
-`PlayerScreen` 700, `PlayerViewModel` 880); el orden de canales se pierde si
+**Queda de la auditoría** (funciona, sin prisa): el orden de canales se pierde si
 se sale antes de 300 ms; "¿Quién está viendo?" enseña el error técnico;
 textos de error de los ViewModels solo en español.
 
@@ -298,9 +342,9 @@ que casi todo es nuevo allí. Lo prueba el usuario con Claude Code en su PC.
      tarda más de lo normal (pide clasificación y títulos a TMDb).
 3. **Instalar la app** (Git Bash, ver CLAUDE.md § Entorno Windows):
    ```bash
-   adb connect 192.168.1.132        # si falla: adb disconnect; adb connect …
+   adb connect 192.168.1.136        # si falla: adb disconnect; adb connect …
    JAVA_HOME=~/.jdks/jbr-21.0.7 ./gradlew :app:installTv   # la debug va a tirones
-   adb -s 192.168.1.132:5555 shell cmd package compile -m speed -f com.alex.hubplay.debug
+   adb -s 192.168.1.136:5555 shell cmd package compile -m speed -f com.alex.hubplay.debug
    source tools/tvperf/tvkeys.sh && launch
    ```
    La debug es `com.alex.hubplay.debug` (convive con la release). Si dice
@@ -329,7 +373,7 @@ que casi todo es nuevo allí. Lo prueba el usuario con Claude Code en su PC.
      conectados (cerrar otra sesión); Compartido con un amigo (película y
      serie; su servidor también al día); mantener OK en Continuar viendo.
 6. **Si algo falla**, guardar la prueba antes de reintentar:
-   `adb -s 192.168.1.132:5555 logcat -d -v time > fallo.txt` y
+   `adb -s 192.168.1.136:5555 logcat -d -v time > fallo.txt` y
    `docker logs --since 10m hubplay` en el servidor. No subir esos ficheros
    al repo (pueden llevar direcciones y claves). Un cierre de la app sale
    también en Ajustes.
@@ -372,7 +416,7 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
 
 ## 2. Cómo se prueba
 
-- **Mi TV**: `adb connect 192.168.1.132` (Android 11, 960×540 dp). Se cae
+- **Mi TV**: `adb connect 192.168.1.136` (Android 14 desde diciembre, 960×540 dp). Se cae
   a menudo: `adb disconnect …; adb connect …`; si no hay ping, está
   apagada. Compilar desde Git Bash con `JAVA_HOME=~/.jdks/jbr-21.0.7`:
   `./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug -q`.
@@ -436,7 +480,7 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   y debajo una columna con `verticalScroll` (no perezosa): todos los rails
   existen siempre en su sitio, subir/bajar no compone nada y el foco
   siempre encuentra el de al lado. Al entrar, el foco va al primer rail;
-  ↑ desde él no hace nada. Orden fijo (`homeRailsToShow`): Continuar
+  ↑ desde él no hace nada. Orden fijo (`planHome`): Continuar
   viendo (solo si hay algo) → Lo último en Pelis → en Series → otras
   bibliotecas → En directo → opcionales → amigos. Un rail sin items no se
   pinta. Opcionales (A continuación, Tendencias, Porque viste,
@@ -444,10 +488,9 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   activan en Ajustes → Inicio y se guardan en la tele por servidor+perfil
   (`HomeRailsStore`). Carátulas a 150 dp de alto y tarjetas 16:9
   (Continuar viendo, canales) a 110 dp: cada rail mide según su tipo
-  (`railSlotHeight`) y el scroll suma alturas. El último rail queda abajo
+  (`HomeRailConfig.height`) y el scroll suma alturas. El último rail queda abajo
   del todo (`LAST_RAIL_BOTTOM_PAD`) y el rail cortado arriba se funde
-  (`fadeCutRailOnTop`, capa offscreen + `DstIn`, solo si hay trozo
-  cortado). Rails: `animateScrollBy` con `LinearOutSlowIn` (la tarjeta
+  (`fadeAsItLeaves`: alpha por rail, sin capa offscreen). Rails: `animateScrollBy` con `LinearOutSlowIn` (la tarjeta
   enfocada anclada a la izquierda); tarjeta con un solo `focusProgress`
   para escala y borde. Layout de rails: `GET/PUT /me/home/layout` por
   usuario (= por perfil), solo para mostrar/ocultar los principales (el
@@ -579,6 +622,14 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   `./gradlew detektBaseline` y commitear.
 
 ## 4. Rendimiento (Mi TV, referencia)
+
+- **2026-12-25, versión optimizada** (antes → ahora; GPU mediana por
+  fotograma): Inicio 32 → 16 ms; abrir el menú 38 → 18; moverse por el
+  menú 57 → 18. Fotogramas tarde (hueco > 25 ms): abrir el menú 34-41 → 10,
+  por el menú 45-56 → 8, vertical 6-13 → 3-6. Catálogo: 1 % de tirones.
+  Arranque en frío 0,86-1,3 → 0,7-0,8 s. Medir con `fs.py`: el "Janky" de
+  gfxinfo cuenta la cola y engaña, y el emulador no sirve para fluidez
+  (la misma APK da de 12 a 86 % según la carga del PC).
 
 - Rail con caché caliente: 29 % de frames con tirón en debug, 18 % en
   release. Con tráiler el box va a ~28 fps fijos (GPU): es el suelo.

@@ -7,11 +7,14 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.alex.hubplay.data.CollectionSummary
 import com.alex.hubplay.data.HomeRepository
+import com.alex.hubplay.data.savedThenFresh
 import com.alex.hubplay.ui.catalog.alphabeticalSortKey
 import com.alex.hubplay.ui.friendlyError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -31,25 +34,19 @@ class CollectionsViewModel(
     init { load() }
 
     fun load() {
-        _ui.value = _ui.value.copy(isLoading = true, error = null)
+        _ui.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
-            runCatching { repository.fetchCollections() }
-                .onSuccess { entries ->
-                    // De la A a la Z (sin artículo): mismo orden y mismo paso
-                    // rápido por letras que Películas y Series.
-                    _ui.value = CollectionsUi(
-                        isLoading = false,
-                        entries   = entries.sortedBy { alphabeticalSortKey(it.name) },
-                    )
-                }
-                .onFailure { err ->
+            // De la A a la Z (sin artículo): mismo orden y mismo paso rápido
+            // por letras que Películas y Series.
+            savedThenFresh(repository.saved, repository) {
+                fetchCollections().sortedBy { alphabeticalSortKey(it.name) }
+            }
+                .catch { err ->
                     Log.w(TAG, "load collections failed", err)
-                    _ui.value = CollectionsUi(
-                        isLoading = false,
-                        entries   = _ui.value.entries,
-                        error     = friendlyError(err, "No se pudieron cargar las colecciones"),
-                    )
+                    val error = friendlyError(err, "No se pudieron cargar las colecciones")
+                    _ui.update { it.copy(isLoading = false, error = error.takeIf { _ -> it.entries.isEmpty() }) }
                 }
+                .collect { entries -> _ui.value = CollectionsUi(entries = entries) }
         }
     }
 

@@ -1,17 +1,10 @@
 package com.alex.hubplay.ui.nav
 
-import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import com.alex.hubplay.data.AppContainer
-import com.alex.hubplay.data.AuthState
-import com.alex.hubplay.data.MediaKind
-import com.alex.hubplay.data.OnlinePlayRequest
-import com.alex.hubplay.data.OnlineTitle
 import com.alex.hubplay.ui.explore.ExploreActions
 import com.alex.hubplay.ui.explore.ExploreScreen
 import com.alex.hubplay.ui.explore.ExploreViewModel
@@ -25,32 +18,8 @@ import com.alex.hubplay.ui.player.PlayerRequest
 import com.alex.hubplay.ui.player.PlayerScreen
 import com.alex.hubplay.ui.player.PlayerViewModel
 
-/** Lo que las rutas online toman del grafo principal. */
-internal class OnlineNav(
-    val navController: NavHostController,
-    val container:     AppContainer,
-    val authState:     AuthState,
-    val navigateToTab: (Tab) -> Unit,
-    val openSettings:  () -> Unit,
-    val shell:         @Composable (Tab?, Boolean, Boolean, @Composable () -> Unit) -> Unit,
-) {
-    /** Un título que ya tienes abre la ficha local; si no, la online. */
-    fun openTitle(title: OnlineTitle) {
-        val local = title.localId
-        if (local != null) {
-            navController.navigate(itemRoute(local, if (title.isSeries) MediaKind.Series else MediaKind.Movie))
-        } else {
-            navController.navigate(Route.OnlineDetail.route(title.type, title.id))
-        }
-    }
-
-    fun play(request: OnlinePlayRequest) {
-        navController.navigate(Route.OnlinePlayer.route(container.onlineRepository.stage(request)))
-    }
-}
-
 /** Explorar, "Ver todo", la ficha online y su reproductor. */
-internal fun NavGraphBuilder.onlineRoutes(nav: OnlineNav) {
+internal fun NavGraphBuilder.onlineRoutes(nav: AppNav) {
     val repo = nav.container.onlineRepository
 
     composable(Route.Explore.path) {
@@ -59,10 +28,10 @@ internal fun NavGraphBuilder.onlineRoutes(nav: OnlineNav) {
             viewModel = vm,
             actions   = ExploreActions(
                 onOpenTitle   = nav::openTitle,
-                onResume      = { progress -> nav.play(progress.playRequest()) },
+                onResume      = { progress -> nav.playOnline(progress.playRequest()) },
                 onOpenList    = { list -> nav.navController.navigate(Route.OnlineList.route(list.key)) },
-                onTabSelected = nav.navigateToTab,
-                onSettings    = nav.openSettings,
+                onTabSelected = nav::navigateToTab,
+                onSettings    = nav::openSettings,
             ),
         )
     }
@@ -73,7 +42,7 @@ internal fun NavGraphBuilder.onlineRoutes(nav: OnlineNav) {
     ) { entry ->
         val key = decodeArg(entry.arguments?.getString(Route.OnlineList.ARG_KEY)).orEmpty()
         val vm = viewModel<OnlineListViewModel>(factory = OnlineListViewModel.factory(repo, key))
-        nav.shell(Tab.Explore, true, false) {
+        nav.Shell(Tab.Explore) {
             OnlineListScreen(viewModel = vm, onOpenTitle = nav::openTitle)
         }
     }
@@ -88,12 +57,12 @@ internal fun NavGraphBuilder.onlineRoutes(nav: OnlineNav) {
         val type = decodeArg(entry.arguments?.getString(Route.OnlineDetail.ARG_TYPE)).orEmpty()
         val id = decodeArg(entry.arguments?.getString(Route.OnlineDetail.ARG_ID)).orEmpty()
         val vm = viewModel<OnlineDetailViewModel>(factory = OnlineDetailViewModel.factory(repo, type, id))
-        nav.shell(Tab.Explore, false, false) {
+        nav.Shell(Tab.Explore, padContent = false) {
             OnlineDetailScreen(
                 viewModel   = vm,
-                onPlay      = nav::play,
+                onPlay      = nav::playOnline,
                 onOpenTitle = nav::openTitle,
-                onBack      = { nav.navController.popBackStack() },
+                onBack      = nav::back,
             )
         }
     }
@@ -107,10 +76,10 @@ internal fun NavGraphBuilder.onlineRoutes(nav: OnlineNav) {
         val vm = viewModel<PlayerViewModel>(factory = PlayerViewModel.factory(nav.container.playerDeps, request))
         PlayerScreen(
             viewModel      = vm,
-            authState      = nav.authState,
-            okHttpClient   = nav.container.mainOkHttp,
+            authState      = nav.authState(),
+            okHttpClient   = nav.container.http.main,
             idleController = nav.container.idleController,
-            onBack         = { nav.navController.popBackStack() },
+            onBack         = nav::back,
         )
     }
 }

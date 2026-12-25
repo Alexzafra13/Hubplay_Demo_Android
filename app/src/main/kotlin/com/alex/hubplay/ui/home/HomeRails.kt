@@ -1,82 +1,87 @@
 package com.alex.hubplay.ui.home
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.alex.hubplay.data.Content
-import com.alex.hubplay.data.HomeData
 import com.alex.hubplay.data.HomeRailConfig
+import com.alex.hubplay.data.HomeRailContent
 import com.alex.hubplay.data.HomeRailType
+import com.alex.hubplay.ui.home.components.CARD_CAPTION_HEIGHT
+import com.alex.hubplay.ui.home.components.CardStyle
+import com.alex.hubplay.ui.home.components.HomeRail
+import com.alex.hubplay.ui.home.components.LANDSCAPE_RAIL_CARD_HEIGHT
+import com.alex.hubplay.ui.home.components.LiveNowRail
+import com.alex.hubplay.ui.home.components.RAIL_CARD_HEIGHT
+import com.alex.hubplay.ui.home.components.onLongSelect
 
-/**
- * Rails opcionales de Inicio: no salen salvo que el perfil los active en
- * Ajustes → Inicio (se guardan en la tele, ver `HomeRailsStore`). Por
- * defecto Inicio queda en Continuar viendo, lo último de cada biblioteca y
- * los canales en directo.
- */
-val OPTIONAL_HOME_RAILS: List<HomeRailType> = listOf(
-    HomeRailType.NextUp,
-    HomeRailType.Trending,
-    HomeRailType.BecauseYouWatched,
-    HomeRailType.Recommended,
-    HomeRailType.Collections,
-    HomeRailType.FavoriteChannels,
+/** Cabecera del rail y aire de debajo. */
+private val RailChrome: Dp = 46.dp + 7.dp
+
+/** Altura FIJA de un rail de carátulas: así la columna sabe dónde cae cada uno sin medir. */
+internal val PosterRailHeight: Dp = RailChrome + RAIL_CARD_HEIGHT + CARD_CAPTION_HEIGHT
+
+/** Rails de tarjetas apaisadas (Continuar viendo, canales): más bajos. */
+private val LandscapeRailHeight: Dp = RailChrome + LANDSCAPE_RAIL_CARD_HEIGHT + CARD_CAPTION_HEIGHT
+
+private val LANDSCAPE_RAILS = setOf(
+    HomeRailType.ContinueWatching, HomeRailType.NextUp, HomeRailType.LiveNow, HomeRailType.FavoriteChannels,
 )
 
-/**
- * Rails que pinta Inicio, en orden fijo:
- * 1. Continuar viendo (solo si hay algo pendiente).
- * 2. Lo último en películas, luego en series y luego el resto de bibliotecas.
- * 3. En directo ahora.
- * 4. Los opcionales activados, en el orden de [OPTIONAL_HOME_RAILS].
- * 5. Los de amigos.
- *
- * Un rail sin items no se pinta (antes dejaba su hueco en blanco). Dentro
- * de un mismo grupo se respeta el orden del servidor.
- */
-internal fun homeRailsToShow(data: HomeData, enabledOptional: Set<HomeRailType>): List<HomeRailConfig> =
-    data.rails
-        .asSequence()
-        .distinctBy { it.id }
-        .filter { it.type !in OPTIONAL_HOME_RAILS || it.type in enabledOptional }
-        .filter { data.railItems(it).isNotEmpty() }
-        .sortedBy { it.rank() }
-        .toList()
+internal val HomeRailConfig.isLandscape: Boolean get() = type in LANDSCAPE_RAILS
 
-/** Rails de tarjetas 16:9 (más bajos que los de carátulas). */
-internal val HomeRailConfig.isLandscape: Boolean
-    get() = type == HomeRailType.ContinueWatching || type == HomeRailType.NextUp ||
-        type == HomeRailType.LiveNow || type == HomeRailType.FavoriteChannels
+internal val HomeRailConfig.height: Dp get() = if (isLandscape) LandscapeRailHeight else PosterRailHeight
 
-/** Items de un rail de Inicio (lo mismo que pinta `RenderRail`). */
-internal fun HomeData.railItems(config: HomeRailConfig): List<Content> = when (config.type) {
-    HomeRailType.ContinueWatching  -> continueWatching
-    HomeRailType.NextUp            -> nextUp
-    HomeRailType.Trending          -> trending
-    HomeRailType.LiveNow           -> liveNow
-    HomeRailType.LatestInLibrary   -> latestByRailId[config.id].orEmpty()
-    HomeRailType.SharedContinue    -> sharedContinue
-    HomeRailType.SharedRecent      -> sharedRecent
-    HomeRailType.BecauseYouWatched -> becauseYouWatched
-    HomeRailType.Recommended       -> recommended
-    HomeRailType.Collections       -> collections
-    HomeRailType.FavoriteChannels  -> favoriteChannels
-}
-
-private fun HomeRailConfig.rank(): Int = when (type) {
-    HomeRailType.ContinueWatching -> RANK_CONTINUE
-    HomeRailType.LatestInLibrary  -> when (libraryKind) {
-        "movies" -> RANK_LATEST_MOVIES
-        "shows"  -> RANK_LATEST_SHOWS
-        else     -> RANK_LATEST_OTHER
+/** Un rail de Inicio: los de canales con su tarjeta; el resto, igual salvo la forma y lo que hace OK. */
+@Composable
+internal fun HomeRailRow(
+    rail:          HomeRailContent,
+    actions:       HomeActions,
+    initialItemId: String?,
+    requester:     FocusRequester,
+    onFocused:     (Content) -> Unit,
+    onLongSelect:  (Content) -> Unit,
+) {
+    val config = rail.config
+    if (config.type == HomeRailType.LiveNow || config.type == HomeRailType.FavoriteChannels) {
+        LiveNowRail(
+            title                = config.title,
+            items                = remember(rail.items) { rail.items.filterIsInstance<Content.LiveChannel>() },
+            onFocused            = onFocused,
+            onClick              = actions::open,
+            initialFocusedItemId = initialItemId,
+            railFocusRequester   = requester,
+        )
+        return
     }
-    HomeRailType.LiveNow          -> RANK_LIVE
-    HomeRailType.SharedContinue   -> RANK_SHARED
-    HomeRailType.SharedRecent     -> RANK_SHARED + 1
-    else                          -> RANK_OPTIONAL + OPTIONAL_HOME_RAILS.indexOf(type)
+    // Tarjeta con foco de este rail: la pulsación larga actúa sobre ella.
+    var focused by remember { mutableStateOf<Content?>(null) }
+    // Solo de Continuar viendo se puede quitar algo (es nuestro progreso).
+    val removable = config.type == HomeRailType.ContinueWatching
+    HomeRail(
+        title                = config.title,
+        items                = rail.items,
+        style                = if (config.isLandscape) CardStyle.Landscape else CardStyle.PosterCompact,
+        onFocused            = { item ->
+            focused = item
+            onFocused(item)
+        },
+        onClick              = { actions.select(config.type, it) },
+        modifier             = if (removable) Modifier.onLongSelect { focused?.let(onLongSelect) } else Modifier,
+        initialFocusedItemId = initialItemId,
+        railFocusRequester   = requester,
+    )
 }
 
-private const val RANK_CONTINUE      = 0
-private const val RANK_LATEST_MOVIES = 1
-private const val RANK_LATEST_SHOWS  = 2
-private const val RANK_LATEST_OTHER  = 3
-private const val RANK_LIVE          = 4
-private const val RANK_OPTIONAL      = 10
-private const val RANK_SHARED        = 100
+/** OK sobre una tarjeta: lo que está a medias se reproduce; lo demás abre su ficha. */
+private fun HomeActions.select(type: HomeRailType, item: Content) = when (type) {
+    HomeRailType.ContinueWatching, HomeRailType.SharedContinue -> play(item)
+    HomeRailType.NextUp                                        -> onPlayItem(item.id, 0L)
+    else                                                       -> open(item)
+}

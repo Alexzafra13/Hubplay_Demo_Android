@@ -4,18 +4,17 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
@@ -56,7 +55,7 @@ internal fun HeroBackdrop(item: Content, trailerResumeSec: Long) {
         onDispose { token?.let { trailerHost.deactivate(it) } }
     }
 
-    val backdropAlpha by animateFloatAsState(
+    val backdropAlpha = animateFloatAsState(
         targetValue   = if (trailerRevealed) 0f else 1f,
         animationSpec = trailerBackdropAlphaSpec(trailerRevealed, trailerHost.fadeOutOnHide.value),
         label         = "backdrop-fade",
@@ -79,31 +78,28 @@ internal fun HeroBackdrop(item: Content, trailerResumeSec: Long) {
                 .graphicsLayer {
                     scaleX = settle.value
                     scaleY = settle.value
-                }
-                .alpha(backdropAlpha),
+                    alpha  = backdropAlpha.value
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                },
         )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0f                 to BgBase.copy(alpha = LEFT_FADE_START_ALPHA),
-                        LEFT_FADE_MID_STOP to BgBase.copy(alpha = LEFT_FADE_MID_ALPHA),
-                        1f                 to Color.Transparent,
-                    ),
-                ),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        1f to BgBase.copy(alpha = BOTTOM_FADE_ALPHA),
-                    ),
-                ),
-        )
+        Box(Modifier.fillMaxSize().detailScrim())
     }
+}
+
+private fun Modifier.detailScrim(): Modifier = bakedScrim {
+    drawRect(
+        Brush.horizontalGradient(
+            0f                 to BgBase.copy(alpha = LEFT_FADE_START_ALPHA),
+            LEFT_FADE_MID_STOP to BgBase.copy(alpha = LEFT_FADE_MID_ALPHA),
+            1f                 to Color.Transparent,
+        ),
+    )
+    drawRect(
+        Brush.verticalGradient(
+            0f to Color.Transparent,
+            1f to BgBase.copy(alpha = BOTTOM_FADE_ALPHA),
+        ),
+    )
 }
 
 /** Degradado izquierdo de legibilidad y fundido inferior del backdrop. */

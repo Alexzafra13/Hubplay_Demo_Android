@@ -349,54 +349,7 @@ private fun InfoColumn(
         Spacer(Modifier.height(6.dp))
 
         if (nowProgram != null) {
-            Text(
-                text       = nowProgram.title,
-                color      = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize   = 24.sp,
-                maxLines   = 2,
-                overflow   = TextOverflow.Ellipsis,
-                lineHeight = 28.sp,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text     = buildMetaLine(nowProgram, nowInstant, remainingLabel(nowProgram, nowInstant)),
-                color    = Color(0xFFCBD2DD),
-                fontSize = 13.sp,
-            )
-            if (!nowProgram.description.isNullOrBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text       = nowProgram.description,
-                    color      = Color(0xFFB0B7C5),
-                    fontSize   = 12.sp,
-                    lineHeight = 16.sp,
-                    maxLines   = 2,
-                    overflow   = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            LinearProgressIndicator(
-                progress   = { nowProgram.progressAt(nowInstant) },
-                modifier   = Modifier
-                    .fillMaxWidth(0.7f)
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp)),
-                color      = Accent,
-                trackColor = Color(0x44FFFFFF),
-            )
-            if (nextProgram != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text       = stringResource(R.string.livetv_after_program_format, formatTime(nextProgram.startTime), nextProgram.title),
-                    color      = Color(0xFF8892A5),
-                    fontSize   = 10.sp,
-                    letterSpacing = 0.6.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines   = 1,
-                    overflow   = TextOverflow.Ellipsis,
-                )
-            }
+            ProgramInfo(nowProgram, nextProgram, nowInstant)
         } else {
             // Elegant fallback — no "Sin información del programa",
             // no "Reproduciendo en directo" subline. Just the channel
@@ -412,6 +365,59 @@ private fun InfoColumn(
                 lineHeight = 28.sp,
             )
         }
+    }
+}
+
+/** Lo que echan: título, horario, sinopsis, por dónde va y qué viene después. */
+@Composable
+private fun ProgramInfo(program: EpgProgram, nextProgram: EpgProgram?, nowInstant: Instant) {
+    Text(
+        text       = program.title,
+        color      = Color.White,
+        fontWeight = FontWeight.Bold,
+        fontSize   = 24.sp,
+        maxLines   = 2,
+        overflow   = TextOverflow.Ellipsis,
+        lineHeight = 28.sp,
+    )
+    Spacer(Modifier.height(4.dp))
+    Text(
+        text     = buildMetaLine(program, nowInstant, remainingLabel(program, nowInstant)),
+        color    = Color(0xFFCBD2DD),
+        fontSize = 13.sp,
+    )
+    if (!program.description.isNullOrBlank()) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text       = program.description,
+            color      = Color(0xFFB0B7C5),
+            fontSize   = 12.sp,
+            lineHeight = 16.sp,
+            maxLines   = 2,
+            overflow   = TextOverflow.Ellipsis,
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+    LinearProgressIndicator(
+        progress   = { program.progressAt(nowInstant) },
+        modifier   = Modifier
+            .fillMaxWidth(0.7f)
+            .height(3.dp)
+            .clip(RoundedCornerShape(2.dp)),
+        color      = Accent,
+        trackColor = Color(0x44FFFFFF),
+    )
+    if (nextProgram != null) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text       = stringResource(R.string.livetv_after_program_format, formatTime(nextProgram.startTime), nextProgram.title),
+            color      = Color(0xFF8892A5),
+            fontSize   = 10.sp,
+            letterSpacing = 0.6.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines   = 1,
+            overflow   = TextOverflow.Ellipsis,
+        )
     }
 }
 

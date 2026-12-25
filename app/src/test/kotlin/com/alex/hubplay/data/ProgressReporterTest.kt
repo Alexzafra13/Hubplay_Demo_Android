@@ -12,7 +12,6 @@ import com.alex.hubplay.data.api.dto.CollectionsListResponse
 import com.alex.hubplay.data.api.dto.ContinueWatchingResponse
 import com.alex.hubplay.data.api.dto.FavoriteIdsResponse
 import com.alex.hubplay.data.api.dto.FavoriteToggleResponse
-import com.alex.hubplay.data.api.dto.GroupsResponse
 import com.alex.hubplay.data.api.dto.HomeLayoutDto
 import com.alex.hubplay.data.api.dto.HomeLayoutResponse
 import com.alex.hubplay.data.api.dto.IdentifyCandidatesResponse
@@ -290,7 +289,6 @@ class ProgressReporterTest {
         override suspend fun leaveChannelViewer(channelId: String, viewerId: String) = TODO()
         override suspend fun listChannels(libraryId: String, active: Boolean, includeHidden: Boolean): ChannelsResponse = TODO()
         override suspend fun listAllChannels(includeHidden: Boolean): ChannelsResponse = TODO()
-        override suspend fun listChannelGroups(libraryId: String): GroupsResponse = TODO()
         override suspend fun replaceChannelOrder(body: ChannelOrderRequest): StatusResponse = TODO()
         override suspend fun resetChannelOrder(): StatusResponse = TODO()
         override suspend fun setChannelVisibility(channelId: String, body: ChannelVisibilityRequest): StatusResponse = TODO()

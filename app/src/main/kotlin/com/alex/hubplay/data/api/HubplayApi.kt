@@ -11,7 +11,6 @@ import com.alex.hubplay.data.api.dto.CollectionsListResponse
 import com.alex.hubplay.data.api.dto.ContinueWatchingResponse
 import com.alex.hubplay.data.api.dto.FavoriteIdsResponse
 import com.alex.hubplay.data.api.dto.FavoriteToggleResponse
-import com.alex.hubplay.data.api.dto.GroupsResponse
 import com.alex.hubplay.data.api.dto.HomeLayoutDto
 import com.alex.hubplay.data.api.dto.HomeLayoutResponse
 import com.alex.hubplay.data.api.dto.IdentifyCandidatesResponse
@@ -269,10 +268,6 @@ interface HubplayApi {
         @Path("channelId") channelId: String,
         @Body body: ChannelVisibilityRequest,
     ): StatusResponse
-
-    /** GET /api/v1/libraries/{id}/channels/groups — group_name strings for filter chips. */
-    @GET("libraries/{id}/channels/groups")
-    suspend fun listChannelGroups(@Path("id") libraryId: String): GroupsResponse
 
     /**
      * POST /api/v1/channels/schedule — EPG for many channels in one round-trip.

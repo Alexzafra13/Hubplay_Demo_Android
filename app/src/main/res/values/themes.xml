@@ -8,6 +8,8 @@
         <item name="android:statusBarColor" tools:targetApi="21">@android:color/transparent</item>
         <item name="android:navigationBarColor" tools:targetApi="21">@android:color/transparent</item>
         <item name="android:windowLightStatusBar" tools:targetApi="23">false</item>
+        <!-- El único fondo de toda la app (BgBase): Compose no pinta otro encima. -->
+        <item name="android:windowBackground">@color/bg_base</item>
     </style>
 
     <!-- Splash theme. Launches the Activity with a branded splash —
@@ -22,16 +24,12 @@
          post-splash theme clean (no splash-only state lingering after
          Activity onCreate).
 
-         Why the icon size is 144dp: SplashScreen library expects the
-         vector to be CENTERED inside a 288dp canvas with ~40 % padding,
-         so the actual artwork is 144dp tall. brand_mark.xml is square
-         and already sized to that — see drawable/brand_mark.xml. -->
+         El mando de splash_icon.xml es el primer fotograma del intro
+         (ui/components/BrandIntro.kt): mismo sitio y mismo tamaño. -->
     <style name="Theme.HubPlay.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#07090E</item>
-        <!-- splash_icon = brand_mark escalado al 52 %: la máscara circular
-             de SplashScreen recortaba el mando en diagonal. -->
+        <item name="windowSplashScreenBackground">@color/bg_base</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
-        <item name="windowSplashScreenIconBackgroundColor">#07090E</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/bg_base</item>
         <item name="postSplashScreenTheme">@style/Theme.HubPlay</item>
     </style>
 </resources>

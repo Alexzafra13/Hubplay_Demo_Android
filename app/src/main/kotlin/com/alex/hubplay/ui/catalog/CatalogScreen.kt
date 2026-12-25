@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -18,13 +16,16 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -35,11 +36,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.MediaKind
+import com.alex.hubplay.ui.components.CenteredSpinner
+import com.alex.hubplay.ui.components.ErrorState
 import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.home.components.CardStyle
 import com.alex.hubplay.ui.home.components.MediaCard
@@ -76,7 +78,7 @@ fun CatalogScreen(
             )
             when {
                 isLoading && items.isEmpty() -> CenteredSpinner()
-                error != null && items.isEmpty() -> ErrorBanner(message = error, onRetry = onRetry)
+                error != null && items.isEmpty() -> ErrorState(message = error, onRetry = onRetry)
                 items.isEmpty() -> EmptyBanner(emptyText)
                 else -> CatalogGrid(
                     items         = items,
@@ -112,9 +114,14 @@ private fun CatalogGrid(
     LaunchedEffect(nearBottom) {
         if (nearBottom && canLoadMore) onLoadMore()
     }
-    val firstCardRequester = remember { FocusRequester() }
+    // La tarjeta en la que se estaba, también al volver de una ficha (la
+    // rejilla ya recuerda su scroll). La primera vez, la primera.
+    var lastId by rememberSaveable { mutableStateOf<String?>(null) }
+    val entryId = remember { lastId?.takeIf { id -> items.any { it.id == id } } ?: items.first().id }
+    val entryRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        runCatching { firstCardRequester.requestFocus() }
+        withFrameNanos { }
+        runCatching { entryRequester.requestFocus() }
     }
 
     val fastScroll = rememberFastScrollState()
@@ -150,7 +157,7 @@ private fun CatalogGrid(
             modifier              = Modifier.fillMaxSize().fastScrollBackdrop(fastScroll),
         ) {
             itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
-                // Foco inicial en la primera tarjeta: sin esto el
+                // Foco inicial en una tarjeta: sin esto el
                 // sistema lo deja en el menú lateral y la rejilla
                 // parece muerta hasta que el usuario pulsa →.
                 // propagateMinConstraints: sin él la Box soltaba
@@ -158,8 +165,13 @@ private fun CatalogGrid(
                 // más estrecha que las demás.
                 Box(
                     modifier = Modifier
-                        .then(if (index == 0) Modifier.focusRequester(firstCardRequester) else Modifier)
-                        .onFocusChanged { if (it.hasFocus) fastScroll.focusedIndex = index },
+                        .then(if (item.id == entryId) Modifier.focusRequester(entryRequester) else Modifier)
+                        .onFocusChanged {
+                            if (it.hasFocus) {
+                                fastScroll.focusedIndex = index
+                                lastId = item.id
+                            }
+                        },
                     propagateMinConstraints = true,
                 ) {
                     cardContent(item)
@@ -186,31 +198,6 @@ private fun CatalogGrid(
 // Margen amplio: en paso rápido se baja muchas filas por segundo y con 8 la
 // rejilla se quedaba esperando a la página siguiente.
 private const val LOAD_MORE_THRESHOLD = 40
-
-@Composable
-private fun CenteredSpinner() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-    }
-}
-
-@Composable
-private fun ErrorBanner(message: String, onRetry: () -> Unit) {
-    Column(
-        modifier              = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement   = Arrangement.Center,
-        horizontalAlignment   = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text      = message,
-            style     = MaterialTheme.typography.bodyLarge,
-            color     = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(12.dp))
-        TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
-    }
-}
 
 @Composable
 private fun EmptyBanner(text: String?) {

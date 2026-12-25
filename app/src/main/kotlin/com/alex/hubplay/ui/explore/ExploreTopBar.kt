@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
+import com.alex.hubplay.ui.components.rememberEditOnOk
 import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.TextPrimary
 import com.alex.hubplay.ui.theme.TextSecondary
@@ -82,6 +84,7 @@ internal fun ExploreTopBar(query: String, isSearching: Boolean, onChange: (Strin
 @Composable
 private fun SearchPill(query: String, isSearching: Boolean, onChange: (String) -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val edit = rememberEditOnOk()
     val glow by animateFloatAsState(
         targetValue   = if (focused) 1f else 0f,
         animationSpec = tween(SEARCH_FOCUS_MS, easing = FastOutSlowInEasing),
@@ -93,6 +96,7 @@ private fun SearchPill(query: String, isSearching: Boolean, onChange: (String) -
         value           = query,
         onValueChange   = onChange,
         singleLine      = true,
+        readOnly        = edit.readOnly,
         textStyle       = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
         cursorBrush     = SolidColor(Accent),
         keyboardOptions = KeyboardOptions(
@@ -102,7 +106,8 @@ private fun SearchPill(query: String, isSearching: Boolean, onChange: (String) -
         modifier        = Modifier
             .width(width)
             .height(SearchHeight)
-            .onFocusChanged { focused = it.isFocused },
+            .onFocusChanged { focused = it.isFocused }
+            .then(edit.modifier()),
         decorationBox   = { field ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -116,42 +121,53 @@ private fun SearchPill(query: String, isSearching: Boolean, onChange: (String) -
                     )
                     .padding(horizontal = 16.dp),
             ) {
-                Icon(
-                    imageVector        = Icons.Default.Search,
-                    contentDescription = null,
-                    tint               = if (focused) TextPrimary else TextSecondary,
-                    modifier           = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text     = stringResource(R.string.explore_search_placeholder),
-                            style    = MaterialTheme.typography.bodyLarge,
-                            color    = TextSecondary,
-                            maxLines = 1,
-                        )
-                    }
-                    field()
-                }
-                when {
-                    isSearching -> CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        modifier    = Modifier.size(18.dp),
-                        color       = TextSecondary,
-                    )
-                    query.isNotEmpty() -> Icon(
-                        imageVector        = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.action_clear),
-                        tint               = TextSecondary,
-                        modifier           = Modifier
-                            .size(20.dp)
-                            .clickable { onChange("") },
-                    )
-                }
+                SearchPillContent(query, isSearching, focused, onClear = { onChange("") }, field)
             }
         },
     )
+}
+
+@Composable
+private fun RowScope.SearchPillContent(
+    query:       String,
+    isSearching: Boolean,
+    focused:     Boolean,
+    onClear:     () -> Unit,
+    field:       @Composable () -> Unit,
+) {
+    Icon(
+        imageVector        = Icons.Default.Search,
+        contentDescription = null,
+        tint               = if (focused) TextPrimary else TextSecondary,
+        modifier           = Modifier.size(20.dp),
+    )
+    Spacer(Modifier.width(10.dp))
+    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        if (query.isEmpty()) {
+            Text(
+                text     = stringResource(R.string.explore_search_placeholder),
+                style    = MaterialTheme.typography.bodyLarge,
+                color    = TextSecondary,
+                maxLines = 1,
+            )
+        }
+        field()
+    }
+    when {
+        isSearching -> CircularProgressIndicator(
+            strokeWidth = 2.dp,
+            modifier    = Modifier.size(18.dp),
+            color       = TextSecondary,
+        )
+        query.isNotEmpty() -> Icon(
+            imageVector        = Icons.Default.Close,
+            contentDescription = stringResource(R.string.action_clear),
+            tint               = TextSecondary,
+            modifier           = Modifier
+                .size(20.dp)
+                .clickable(onClick = onClear),
+        )
+    }
 }
 
 private val SearchHeight = 42.dp

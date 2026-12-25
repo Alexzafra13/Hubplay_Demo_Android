@@ -178,6 +178,7 @@ private fun PosterRail(
         // El margen va DENTRO del LazyRow (contentPadding): la card enfocada
         // crece un 8 % y con el padding fuera se recortaba la primera.
         LazyRow(
+            modifier              = Modifier.leftOpensMenu(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding        = PaddingValues(start = RAIL_START_PADDING, end = RAIL_END_PADDING),
         ) {
@@ -245,6 +246,7 @@ private fun CastCrewRail(
             fontWeight = FontWeight.SemiBold,
         )
         LazyRow(
+            modifier              = Modifier.leftOpensMenu(),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding        = PaddingValues(start = RAIL_START_PADDING, end = RAIL_END_PADDING),
         ) {

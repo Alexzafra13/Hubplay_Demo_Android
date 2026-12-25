@@ -23,31 +23,34 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -62,6 +65,11 @@ import androidx.compose.ui.unit.sp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.data.LiveTvRepository
+import com.alex.hubplay.ui.components.BackPill
+import com.alex.hubplay.ui.components.CenteredSpinner
+import com.alex.hubplay.ui.components.ConfirmTvButton
+import com.alex.hubplay.ui.components.ErrorState
+import com.alex.hubplay.ui.components.TvButton
 import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.OnAccent
@@ -174,6 +182,12 @@ private fun Content(
                     subtitle = stringResource(R.string.channel_order_empty_subtitle),
                 )
             } else {
+                // Se entra por el primer canal, no por la flecha de volver.
+                val firstRow = remember { FocusRequester() }
+                LaunchedEffect(Unit) {
+                    withFrameNanos { }
+                    runCatching { firstRow.requestFocus() }
+                }
                 LazyColumn(
                     modifier            = Modifier.fillMaxSize(),
                     contentPadding      = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
@@ -189,19 +203,21 @@ private fun Content(
                     }
                     itemsIndexed(channels, key = { _, ch -> ch.id }) { index, channel ->
                         ChannelOrderRow(
+                            modifier       = if (index == 0) Modifier.focusRequester(firstRow) else Modifier,
                             channel        = channel,
                             position       = index + 1,
                             isFirst        = index == 0,
                             isLast         = index == channels.lastIndex,
-                            isHidden       = channel.hidden,
                             pendingDigits  = ui.pendingMove?.takeIf { it.channelId == channel.id }?.digits,
-                            onMoveUp       = { onMoveUp(libId, index) },
-                            onMoveDown     = { onMoveDown(libId, index) },
-                            onToggleHidden = { onToggleHidden(libId, channel.id) },
-                            onAppendDigit  = { digit -> onAppendDigit(channel.id, digit) },
-                            onPopDigit     = onPopDigit,
-                            onCommitMove   = onCommitMove,
-                            onCancelMove   = onCancelMove,
+                            actions        = ChannelRowActions(
+                                onMoveUp       = { onMoveUp(libId, index) },
+                                onMoveDown     = { onMoveDown(libId, index) },
+                                onToggleHidden = { onToggleHidden(libId, channel.id) },
+                                onAppendDigit  = { digit -> onAppendDigit(channel.id, digit) },
+                                onPopDigit     = onPopDigit,
+                                onCommitMove   = onCommitMove,
+                                onCancelMove   = onCancelMove,
+                            ),
                         )
                     }
                 }
@@ -221,13 +237,7 @@ private fun TopBar(
         verticalAlignment     = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
     ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector        = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.action_back),
-                tint               = MaterialTheme.colorScheme.onBackground,
-            )
-        }
+        BackPill(onBack = onBack)
         Spacer(Modifier.width(8.dp))
         Text(
             text       = title,
@@ -237,15 +247,7 @@ private fun TopBar(
             modifier   = Modifier.weight(1f),
         )
         if (onReset != null) {
-            TextButton(onClick = onReset) {
-                Icon(
-                    imageVector        = Icons.Outlined.Refresh,
-                    contentDescription = null,
-                    modifier           = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.channel_order_reset))
-            }
+            ConfirmTvButton(stringResource(R.string.channel_order_reset), onConfirm = onReset, icon = Icons.Outlined.Refresh)
         }
     }
 }
@@ -312,140 +314,162 @@ private fun LibraryChip(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** Teclas sobre una fila: mover, ocultar y teclear la posición de destino. */
+private class ChannelRowActions(
+    val onMoveUp:       () -> Unit,
+    val onMoveDown:     () -> Unit,
+    val onToggleHidden: () -> Unit,
+    val onAppendDigit:  (Char) -> Unit,
+    val onPopDigit:     () -> Unit,
+    val onCommitMove:   () -> Unit,
+    val onCancelMove:   () -> Unit,
+)
+
 @Composable
 private fun ChannelOrderRow(
-    channel:        LiveChannel,
-    position:       Int,
-    isFirst:        Boolean,
-    isLast:         Boolean,
-    isHidden:       Boolean,
-    /** Active digits-buffer for this row, or null if no pending move targets us. */
-    pendingDigits:  String?,
-    onMoveUp:       () -> Unit,
-    onMoveDown:     () -> Unit,
-    onToggleHidden: () -> Unit,
-    onAppendDigit:  (Char) -> Unit,
-    onPopDigit:     () -> Unit,
-    onCommitMove:   () -> Unit,
-    onCancelMove:   () -> Unit,
+    channel:       LiveChannel,
+    position:      Int,
+    isFirst:       Boolean,
+    isLast:        Boolean,
+    /** Números tecleados para esta fila, o null si no se está moviendo. */
+    pendingDigits: String?,
+    actions:       ChannelRowActions,
+    modifier:      Modifier = Modifier,
 ) {
-    val bg = MaterialTheme.colorScheme.surface
-    val nameColor = if (isHidden) TextSecondary else TextPrimary
     val isMoveTarget = pendingDigits != null
     var rowFocused by remember { mutableStateOf(false) }
+    // La búsqueda geométrica no entra en lo que hay DENTRO de lo enfocado: →
+    // saltaba a "Restablecer" y con el mando no se llegaba a los botones.
+    val row = remember { FocusRequester() }
+    val firstButton = remember { FocusRequester() }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .then(
-                // Highlight the row in the accent while the user is typing
-                // a target position — gives the same visual cue a TV would
-                // when the number-pad is active.
-                if (isMoveTarget) Modifier.border(1.5.dp, Accent, RoundedCornerShape(10.dp))
-                else Modifier,
+            .background(MaterialTheme.colorScheme.surface)
+            // En acento mientras se teclea la posición, como al marcar un
+            // canal con los números del mando.
+            .border(
+                width = 2.dp,
+                color = when {
+                    isMoveTarget -> Accent
+                    rowFocused   -> Color.White
+                    else         -> Color.Transparent
+                },
+                shape = RoundedCornerShape(10.dp),
             )
             .onFocusChanged { state ->
                 val nowFocused = state.isFocused || state.hasFocus
-                // Leaving the row mid-buffer cancels the pending move so
-                // the digits don't latch on a row the user moved away from.
-                if (rowFocused && !nowFocused && isMoveTarget) onCancelMove()
+                // Salir a medias cancela: los números no deben quedarse en
+                // una fila que ya se dejó.
+                if (rowFocused && !nowFocused && isMoveTarget) actions.onCancelMove()
                 rowFocused = nowFocused
             }
+            .focusRequester(row)
+            .focusProperties { right = firstButton }
             .focusable()
-            .onPreviewKeyEvent { ev ->
-                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                val ch = ev.utf16CodePoint.toChar()
-                when {
-                    ch.isDigit() -> { onAppendDigit(ch); true }
-                    ev.key == Key.Backspace -> {
-                        if (isMoveTarget) { onPopDigit(); true } else false
-                    }
-                    ev.key == Key.Enter ||
-                        ev.key == Key.NumPadEnter ||
-                        ev.key == Key.DirectionCenter -> {
-                        if (isMoveTarget) { onCommitMove(); true } else false
-                    }
-                    ev.key == Key.Escape -> {
-                        if (isMoveTarget) { onCancelMove(); true } else false
-                    }
-                    else -> false
-                }
-            }
+            .onPreviewKeyEvent { event -> onRowKey(event, isMoveTarget, actions) }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (isMoveTarget) {
-            // Replace the static position number with the digits-in-flight
-            // so the user sees their input echoed in the LCN slot. Padded
-            // with a "→" so it reads as an intent, not the current state.
+        Text(
+            text       = if (isMoveTarget) "→ $pendingDigits" else "$position",
+            color      = if (isMoveTarget) Accent else TextSecondary,
+            fontSize   = 13.sp,
+            fontWeight = if (isMoveTarget) FontWeight.Bold else FontWeight.Medium,
+            modifier   = Modifier.width(56.dp),
+        )
+        ChannelRowText(channel, Modifier.weight(1f))
+        RowButtons(
+            isHidden = channel.hidden,
+            isFirst  = isFirst,
+            isLast   = isLast,
+            actions  = actions,
+            focus    = RowFocus(row, firstButton),
+        )
+    }
+}
+
+/** Los números abren un movimiento; con uno abierto, OK lo confirma y Escape lo deja. */
+private fun onRowKey(event: KeyEvent, isMoveTarget: Boolean, actions: ChannelRowActions): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    val char = event.utf16CodePoint.toChar()
+    if (char.isDigit()) {
+        actions.onAppendDigit(char)
+        return true
+    }
+    if (!isMoveTarget) return false
+    when (event.key) {
+        Key.Backspace -> actions.onPopDigit()
+        Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> actions.onCommitMove()
+        Key.Escape -> actions.onCancelMove()
+        else -> return false
+    }
+    return true
+}
+
+@Composable
+private fun ChannelRowText(channel: LiveChannel, modifier: Modifier) {
+    val hiddenBadge = stringResource(R.string.channel_order_hidden_badge)
+    val details = listOfNotNull(
+        "LCN ${channel.number}".takeIf { channel.number > 0 },
+        channel.groupName.takeIf { it.isNotBlank() },
+        hiddenBadge.takeIf { channel.hidden },
+    )
+    Column(modifier) {
+        Text(
+            text       = channel.name,
+            color      = if (channel.hidden) TextSecondary else TextPrimary,
+            fontSize   = 15.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines   = 1,
+            overflow   = TextOverflow.Ellipsis,
+        )
+        if (details.isNotEmpty()) {
             Text(
-                text       = "→ $pendingDigits",
-                color      = Accent,
-                fontSize   = 13.sp,
-                fontWeight = FontWeight.Bold,
-                modifier   = Modifier.width(56.dp),
-            )
-        } else {
-            Text(
-                text       = "$position",
-                color      = TextSecondary,
-                fontSize   = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier   = Modifier.width(56.dp),
+                text     = details.joinToString(" · "),
+                color    = TextSecondary,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        // Pre-resolve composable string lookups before composing the
-        // subtitle — @Composable can't be called from inside buildString.
-        val hiddenBadge = stringResource(R.string.channel_order_hidden_badge)
-        Column(
-            modifier = Modifier.weight(1f),
-        ) {
-            Text(
-                text       = channel.name,
-                color      = nameColor,
-                fontSize   = 15.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines   = 1,
-                overflow   = TextOverflow.Ellipsis,
-            )
-            val parts = buildList {
-                if (channel.number > 0) add("LCN ${channel.number}")
-                if (channel.groupName.isNotBlank()) add(channel.groupName)
-                if (isHidden) add(hiddenBadge)
-            }
-            if (parts.isNotEmpty()) {
-                Text(
-                    text     = parts.joinToString(" · "),
-                    color    = TextSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+    }
+}
+
+/** Por dónde se entra a los botones de una fila ([firstButton]) y a dónde se sale con ← ([row]). */
+private class RowFocus(val row: FocusRequester, val firstButton: FocusRequester)
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun RowButtons(
+    isHidden: Boolean,
+    isFirst:  Boolean,
+    isLast:   Boolean,
+    actions:  ChannelRowActions,
+    focus:    RowFocus,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ActionButton(
             icon               = Icons.Filled.ArrowUpward,
             contentDescription = stringResource(R.string.channel_order_move_up),
             enabled            = !isFirst,
-            onClick            = onMoveUp,
+            onClick            = actions.onMoveUp,
+            modifier           = Modifier.focusRequester(focus.firstButton).focusProperties { left = focus.row },
         )
-        Spacer(Modifier.width(6.dp))
         ActionButton(
             icon               = Icons.Filled.ArrowDownward,
             contentDescription = stringResource(R.string.channel_order_move_down),
             enabled            = !isLast,
-            onClick            = onMoveDown,
+            onClick            = actions.onMoveDown,
         )
-        Spacer(Modifier.width(6.dp))
         ActionButton(
             icon               = if (isHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-            contentDescription =
-                if (isHidden) stringResource(R.string.channel_order_show)
-                else          stringResource(R.string.channel_order_hide),
+            contentDescription = stringResource(if (isHidden) R.string.channel_order_show else R.string.channel_order_hide),
             enabled            = true,
-            onClick            = onToggleHidden,
+            onClick            = actions.onToggleHidden,
+            modifier           = Modifier.focusProperties { right = FocusRequester.Cancel },
         )
     }
 }
@@ -456,6 +480,7 @@ private fun ActionButton(
     contentDescription: String,
     enabled:            Boolean,
     onClick:            () -> Unit,
+    modifier:           Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
@@ -464,18 +489,23 @@ private fun ActionButton(
         focused  -> OnAccent
         else     -> TextPrimary
     }
-    val bg = if (focused && enabled) Accent else Color.Transparent
+    val bg = when {
+        !focused -> Color.Transparent
+        enabled  -> Accent
+        else     -> Color.White.copy(alpha = 0.12f)
+    }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(34.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(bg)
-            .onFocusChanged { focused = it.isFocused && enabled }
+            .onFocusChanged { focused = it.isFocused }
+            // Apagado sigue admitiendo el foco: al llegar arriba del todo con
+            // ↑ el botón se apaga y, si lo soltara, el foco se iría al menú.
             .clickable(
-                enabled           = enabled,
                 interactionSource = interactionSource,
                 indication        = null,
-                onClick           = onClick,
+                onClick           = { if (enabled) onClick() },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -508,33 +538,7 @@ private fun TransientErrorBanner(message: String, onDismiss: () -> Unit) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        TextButton(onClick = onDismiss) {
-            Text(stringResource(R.string.action_close))
-        }
-    }
-}
-
-@Composable
-private fun CenteredSpinner() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-    }
-}
-
-@Composable
-private fun ErrorState(message: String, onRetry: () -> Unit) {
-    Column(
-        modifier              = Modifier.fillMaxSize().padding(40.dp),
-        verticalArrangement   = Arrangement.Center,
-        horizontalAlignment   = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text      = message,
-            color     = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(12.dp))
-        TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+        TvButton(label = stringResource(R.string.action_close), onClick = onDismiss)
     }
 }
 

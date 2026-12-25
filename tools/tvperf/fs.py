@@ -1,27 +1,58 @@
 """Desglosa `dumpsys gfxinfo <pkg> framestats` por fases (ms).
 
-Uso: python fs.py framestats.txt
-Columnas: t desde el primer frame, flags (1 = ventana secundaria, p. ej. un
-Dialog), espera del hilo principal + recomposición, animación, traversal,
-measure/layout/draw (Compose mide y dibuja dentro de dispatchDraw), GPU y
-total. Filtrar los pesados: `| awk 'NR==1 || $NF+0 > 20'`.
+Uso: python fs.py framestats.txt | awk 'NR==1 || $NF+0 > 20'
+
+Las columnas se buscan por su nombre en la cabecera: cambian entre versiones
+de Android (la 11 y la 14 no coinciden). `hueco` es lo que tardó en empezar
+el fotograma respecto al anterior: es lo que se ve como tirón. `total`
+incluye la espera en cola, así que con la GPU justa sale alto aunque la
+imagen se mueva a ritmo. Al final, un resumen.
 """
 import sys
 
-rows = []
-started = False
-for line in open(sys.argv[1]):
-    if line.startswith("Flags,"):
-        started = True
-        continue
-    if started and line.strip() and line[0].isdigit() and "," in line and "percentile" not in line:
-        f = [int(x) for x in line.strip().strip(",").split(",")]
-        if len(f) < 14:
-            continue
-        vs, anim, trav, draw, sync, issue, swap, done = f[1], f[6], f[7], f[8], f[10], f[11], f[12], f[13]
-        rows.append((f[0], (anim - vs) / 1e6, (trav - anim) / 1e6, (draw - trav) / 1e6,
-                     (sync - draw) / 1e6, (swap - issue) / 1e6, (done - vs) / 1e6, vs))
-t0 = rows[0][7] if rows else 0
-print("  t(ms) flags input+recomp  anim  trav  draw(meas/lay/draw)  gpu  total")
-for r in rows:
-    print("%6.0f %5d %9.1f %8.1f %5.1f %10.1f %14.1f %6.1f" % ((r[7] - t0) / 1e6, r[0], r[1], r[2], r[3], r[4], r[5], r[6]))
+SPANS = {
+    "hilo": ("IntendedVsync", "DrawStart"),
+    "dibujo": ("DrawStart", "SyncQueued"),
+    "render": ("SyncStart", "SwapBuffers"),
+    "gpu": ("SwapBuffers", "GpuCompleted"),
+}
+
+
+def frames(path):
+    header, seen = None, set()
+    for line in open(path, encoding="utf-8", errors="replace"):
+        cells = line.strip().rstrip(",").split(",")
+        if cells[0] == "Flags":
+            header = cells
+        elif header and len(cells) == len(header) and cells[0].isdigit():
+            row = dict(zip(header, map(int, cells)))
+            if row["Flags"] == 0 and row["IntendedVsync"] not in seen:
+                seen.add(row["IntendedVsync"])
+                yield row
+
+
+def main():
+    rows = sorted(frames(sys.argv[1]), key=lambda r: r["IntendedVsync"])
+    print(" ".join(f"{n:>7}" for n in ["t", "hueco", *SPANS, "total"]))
+    if not rows:
+        return
+    start, prev, gaps = rows[0]["IntendedVsync"], None, []
+    for row in rows:
+        vsync = row["IntendedVsync"]
+        gap = (vsync - prev) / 1e6 if prev else 0.0
+        prev = vsync
+        # Más de 300 ms sin fotogramas es que no había nada que mover.
+        if 0 < gap < 300:
+            gaps.append(gap)
+        spans = [(row.get(b, 0) - row.get(a, 0)) / 1e6 for a, b in SPANS.values()]
+        cells = [(vsync - start) / 1e6, gap, *spans, (row["FrameCompleted"] - vsync) / 1e6]
+        print(" ".join(f"{c:7.1f}" for c in cells))
+    gaps.sort()
+    if gaps:
+        gpu = sorted((r["GpuCompleted"] - r["IssueDrawCommandsStart"]) / 1e6 for r in rows)
+        late = sum(g > 25 for g in gaps)
+        print(f"# {len(rows)} fotogramas; hueco mediano {gaps[len(gaps) // 2]:.1f}, "
+              f"p95 {gaps[int(len(gaps) * .95)]:.1f}, máx {gaps[-1]:.1f}; {late} tarde (>25 ms); gpu mediana {gpu[len(gpu) // 2]:.1f}")
+
+
+main()

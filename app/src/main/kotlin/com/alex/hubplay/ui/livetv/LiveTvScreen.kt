@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.AuthState
 import com.alex.hubplay.data.LiveChannel
+import com.alex.hubplay.ui.components.TvButton
 import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.home.components.Tab
 import com.alex.hubplay.ui.theme.Accent
@@ -146,14 +146,15 @@ private fun ErrorMessage(message: String, holder: FocusHolder, onRetry: () -> Un
     ) {
         Text(text = message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
-        TextButton(
+        TvButton(
+            label    = stringResource(R.string.action_retry),
             onClick  = {
                 // El botón desaparece al recargar: el foco vuelve a la espera.
                 runCatching { holder.requester.requestFocus() }
                 onRetry()
             },
             modifier = Modifier.focusRequester(retry),
-        ) { Text(stringResource(R.string.action_retry)) }
+        )
     }
 }
 

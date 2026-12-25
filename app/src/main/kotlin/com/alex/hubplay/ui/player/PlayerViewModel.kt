@@ -4,22 +4,14 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.alex.hubplay.data.ChannelGuide
-import com.alex.hubplay.data.LiveChannel
-import com.alex.hubplay.data.LiveTvEvent
-import com.alex.hubplay.data.LiveTvRepository
 import com.alex.hubplay.data.PlaybackMethod
 import com.alex.hubplay.data.ProgressReporter
-import com.alex.hubplay.data.StreamSessions
 import com.alex.hubplay.data.api.HubplayApi
 import com.alex.hubplay.data.api.dto.ItemDetailDto
-import com.alex.hubplay.data.api.dto.ItemSummaryDto
 import com.alex.hubplay.data.api.dto.StreamInfoDto
-import com.alex.hubplay.data.isHubTv
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,32 +20,22 @@ import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
 /**
- * Resolves playback for an itemId and — when the id points to a TV
- * channel — owns the live-TV experience around the stream:
- *
- *  - **Channel surfing**: caches the full ordered channel list of the
- *    live library so the screen can call [surfChannel] on D-pad ↑/↓
- *    and we re-emit a fresh [PlayerStartParams] for the next channel.
- *    The Compose screen reacts and the player re-uses its ExoPlayer
- *    (no re-creation), so the switch feels instant.
- *  - **Guía**: solo la del canal y sus vecinos ([ChannelGuide]), para que
- *    al zapear ya esté.
- *  - **Now ticker**: bumps `nowEpoch` every 15s so progress bars and
- *    "min restantes" labels update without polling.
- *
- * VOD ids stay on the simple path — no schedule, no neighbours, no
- * ticker work. The cost is paid only by live items.
+ * Decide cómo reproducir lo que se ha abierto (título propio, de un amigo,
+ * online o canal) y lleva las películas: pistas, calidad, progreso y paso
+ * al siguiente episodio. Lo de los canales está en [LivePlayback] ([live]).
  */
 class PlayerViewModel(
     private val deps:    PlayerDeps,
     private val request: PlayerRequest,
 ) : ViewModel() {
 
-    private val api:        HubplayApi       get() = deps.api
-    private val liveTvRepo: LiveTvRepository get() = deps.liveTvRepo
+    private val api: HubplayApi get() = deps.api
 
     private val _ui = MutableStateFlow(PlayerUiState(itemId = request.itemId))
     val ui: StateFlow<PlayerUiState> = _ui.asStateFlow()
+
+    /** Canales de TV: sintonizar, zapear, favoritos. */
+    val live = LivePlayback(deps, request, viewModelScope, _ui)
 
     /**
      * Reports playback position back to the server every ~10s, on pause,
@@ -65,36 +47,6 @@ class PlayerViewModel(
      * se cancelaba antes de llegar al servidor.
      */
     private var progressReporter: ProgressReporter? = null
-
-    /** Id de viewer de este reproductor en el transmux de los canales. */
-    private val viewerId = StreamSessions.newViewerId()
-
-    /** Canal IPTV que suena ahora (para darse de baja al zapear o salir). */
-    private var currentLiveChannelId: String? = null
-
-    /** Canales de HubPlay TV: qué fichero toca y desde dónde. */
-    private val hubTv by lazy {
-        HubTvPlayback(
-            sources      = HubTvPlayback.Sources(api, deps.hubTv, deps.sessions),
-            scope        = viewModelScope,
-            capabilities = deps.capabilities,
-        ) { screen -> _ui.update { it.copy(hubTv = screen, startParams = screen.params) } }
-    }
-
-    /** Sección desde la que se abrió el canal. */
-    private val zapList = if (request.live) liveTvRepo.session.takeZapList() else null
-
-    /**
-     * The long-lived live-chrome coroutines (metadata fetch + 15s now-ticker). Held so a re-resolve (e.g. auto-play next
-     * episode lands back on a channel) cancels the previous channel's tickers
-     * instead of stacking another pair of infinite `while(true)` loops onto
-     * viewModelScope. Only touched on the main dispatcher (from [resolve]).
-     */
-    private val liveChromeJobs = mutableListOf<Job>()
-
-    private val guide = ChannelGuide(liveTvRepo::fetchGuide, viewModelScope) { fresh ->
-        _ui.update { it.copy(scheduleByChannel = it.scheduleByChannel + fresh) }
-    }
 
     /** Título online (add-ons del servidor): fuentes, salto entre ellas y progreso. */
     private var online: OnlinePlayback? = null
@@ -108,26 +60,12 @@ class PlayerViewModel(
     /** Carga del manifiesto de miniaturas del item en curso (se cancela al cambiar de item). */
     private var trickplayJob: Job? = null
 
-    /**
-     * Miniaturas de la barra. La primera vez el servidor las genera con
-     * ffmpeg (30–90 s) y responde 503 mientras tanto: se reintenta cada
-     * [TRICKPLAY_RETRY_MS] unas cuantas veces. 404 / 503 por desactivado /
-     * cualquier otro fallo → sin miniaturas, el reproductor sigue igual.
-     */
     private fun loadTrickplay(targetItemId: String) {
         trickplayJob?.cancel()
         _ui.update { it.copy(trickplay = null) }
         trickplayJob = viewModelScope.launch {
-            repeat(TRICKPLAY_ATTEMPTS) {
-                val result = runCatching { api.getTrickplay(targetItemId) }
-                result.getOrNull()?.let { dto ->
-                    _ui.update { it.copy(trickplay = TrickplayInfo.from(targetItemId, dto)) }
-                    return@launch
-                }
-                val pending = (result.exceptionOrNull() as? HttpException)?.code() == HTTP_UNAVAILABLE
-                if (!pending) return@launch
-                kotlinx.coroutines.delay(TRICKPLAY_RETRY_MS)
-            }
+            val found = api.awaitTrickplay(targetItemId) ?: return@launch
+            _ui.update { it.copy(trickplay = found) }
         }
     }
 
@@ -140,20 +78,17 @@ class PlayerViewModel(
                 peerId != null -> resolvePeer(peerId, request.itemId, request.resumePosSec)
                 // La navegación ya sabe que es un canal: directo al stream,
                 // sin las dos peticiones (`/items` + `/info`) que daban 404.
-                request.live   -> startLive(request.itemId, title = null)
+                request.live   -> live.start(request.itemId, title = null)
                 else           -> resolve(request.itemId, request.resumePosSec)
             }
         }
     }
 
     override fun onCleared() {
-        // Margen al salir: si la vista previa de TV en directo vuelve a pedir
-        // el mismo canal se une antes y el servidor no corta la sesión.
-        currentLiveChannelId?.let { deps.sessions.leaveChannel(it, viewerId, StreamSessions.LEAVE_GRACE_MS) }
         val state = _ui.value
         if (state.mode == PlayerMode.Vod && request.peerId == null && online == null) deps.sessions.stopVod(state.itemId)
         online?.stopSession()
-        if (state.hubTv != null) hubTv.stop()
+        live.release()
     }
 
     /**
@@ -278,7 +213,7 @@ class PlayerViewModel(
         when {
             info != null    -> startVod(targetItemId, item, info, resumeSec)
             // Un canal no tiene `/info`: 404 → directo.
-            infoCode == 404 -> startLive(targetItemId, item?.title)
+            infoCode == 404 -> live.start(targetItemId, item?.title)
             else            -> {
                 val detail = infoErr?.let { "Error pidiendo /stream/$targetItemId/info: ${describe(it)}" }
                     ?: "El server devolvió /stream/$targetItemId/info sin envelope `data`."
@@ -326,76 +261,6 @@ class PlayerViewModel(
         if (item != null && item.type == "episode") maybeResolveNextEpisode(item)
         loadTrickplay(targetItemId)
     }
-
-    /** Canal de TV: stream con nuestro viewer y el chrome de directo. */
-    private fun startLive(channelId: String, title: String?) {
-        Log.d(TAG, "live channel $channelId")
-        _ui.update {
-            it.copy(
-                mode  = PlayerMode.Live,
-                title = title ?: it.title ?: "Canal en vivo",
-                error = null,
-            )
-        }
-        tuneTo(channelId)
-        onChannelPlaying(channelId)
-        loadLiveChrome(channelId)
-    }
-
-    /** Pone el canal: su stream si es IPTV, el programa que toque si es de HubPlay TV. */
-    private fun tuneTo(channelId: String, settleMs: Long = 0L) {
-        // Baja inmediata del canal anterior: libera su ffmpeg y la conexión
-        // al proveedor IPTV (muchos solo permiten una por cuenta).
-        currentLiveChannelId?.takeIf { it != channelId }?.let { deps.sessions.leaveChannel(it, viewerId) }
-        if (isHubTv(channelId)) {
-            currentLiveChannelId = null
-            hubTv.tune(channelId, settleMs)
-            return
-        }
-        if (_ui.value.hubTv != null) hubTv.stop()
-        currentLiveChannelId = channelId
-        _ui.update { it.copy(startParams = liveParams(channelId), hubTv = null) }
-    }
-
-    /** Acabó el vídeo en directo: en HubPlay TV, lo siguiente del canal. */
-    fun onLiveEnded() {
-        if (_ui.value.hubTv != null) hubTv.onFinished()
-    }
-
-    /** El vídeo en directo falló: HubPlay TV vuelve solo (IPTV espera al OK). */
-    fun onLiveFailed(errorCode: Int?) {
-        if (_ui.value.hubTv != null) hubTv.onVideoFailed(undecodable = LiveFailure.isUndecodable(errorCode))
-    }
-
-    fun onLivePlaying() {
-        if (_ui.value.hubTv != null) hubTv.onVideoPlaying()
-    }
-
-    /** La app deja de verse (Inicio, otra app, la tele apagada): suelta el directo en el servidor. */
-    fun onLiveHidden() {
-        if (_ui.value.hubTv != null) hubTv.pause()
-        currentLiveChannelId?.let { deps.sessions.leaveChannel(it, viewerId) }
-    }
-
-    /** Vuelve a verse. En HubPlay TV, lo que echen ahora; false = es IPTV. */
-    fun onLiveShown(): Boolean {
-        if (_ui.value.hubTv == null) return false
-        hubTv.resume()
-        return true
-    }
-
-    /** OK con el canal caído. En HubPlay TV se vuelve a sintonizar; false = es IPTV. */
-    fun retryHubTv(): Boolean {
-        if (_ui.value.hubTv == null) return false
-        hubTv.retry()
-        return true
-    }
-
-    private fun liveParams(channelId: String) = PlayerStartParams(
-        streamUrl    = StreamSessions.channelStreamPath(channelId, viewerId),
-        resumePosSec = 0L,
-        isHls        = true,
-    )
 
     /**
      * Película de un servidor amigo: el amigo abre la sesión con nuestras
@@ -446,35 +311,6 @@ class PlayerViewModel(
         }
     }
 
-    /**
-     * Switch to the previous (-1) or next (+1) channel in the library.
-     * No-op when the player isn't in live mode, or when the library
-     * list isn't loaded yet, or when we'd run off either end.
-     *
-     * The screen drives this from D-pad ↑/↓. Wrap-around isn't desired:
-     * scrolling past the last channel should "stick" rather than loop
-     * back to channel 1 (Movistar's behaviour, and the more predictable
-     * one for a remote).
-     */
-    fun surfChannel(direction: Int) {
-        val state = _ui.value
-        if (state.mode != PlayerMode.Live) return
-        val list = state.libraryChannels
-        val current = state.liveChannel ?: return
-        if (list.isEmpty()) return
-        val currentIdx = list.indexOfFirst { it.id == current.id }.takeIf { it >= 0 } ?: return
-        val nextIdx = (currentIdx + direction).coerceIn(0, list.lastIndex)
-        if (nextIdx == currentIdx) return  // edge hit; stick.
-        val next = list[nextIdx]
-        switchToChannel(next)
-    }
-
-    /** Driven by the mini-EPG carousel: jump directly to a known channel. */
-    fun playChannel(channel: LiveChannel) {
-        if (_ui.value.liveChannel?.id == channel.id) return
-        switchToChannel(channel)
-    }
-
     // ─── Auto-play next episode (VOD episodes only) ─────────────────────────
 
     /**
@@ -512,43 +348,12 @@ class PlayerViewModel(
      */
     private fun maybeResolveNextEpisode(current: ItemDetailDto) {
         viewModelScope.launch {
-            val next = runCatching { findNextEpisode(current) }
+            val next = runCatching { api.findNextEpisode(current) }
                 .onFailure { Log.w(TAG, "next-episode lookup failed for ${current.id}", it) }
                 .getOrNull()
             _ui.update { it.copy(nextEpisode = next) }
         }
     }
-
-    /**
-     * Deterministic sibling walk: next episode within the season, and
-     * when the credits belong to a season finale, the first episode of
-     * the following season. Returns null at the very end of the series.
-     */
-    private suspend fun findNextEpisode(current: ItemDetailDto): NextEpisodeInfo? {
-        val seasonId = current.parentId ?: return null
-        val siblings = api.getChildren(seasonId).data.orEmpty().mapNotNull { it.toEpisodeRef() }
-        NextEpisodeResolver.nextAfter(current.id, siblings)?.let { return it.toInfo() }
-
-        val seriesId = current.seriesId ?: return null
-        val seasons = api.getChildren(seriesId).data.orEmpty()
-            .filter { it.type == "season" }
-            .map { SeasonRef(id = it.id, seasonNumber = it.seasonNumber) }
-        val nextSeason = NextEpisodeResolver.seasonFollowing(seasonId, seasons) ?: return null
-        val episodes = api.getChildren(nextSeason.id).data.orEmpty().mapNotNull { it.toEpisodeRef() }
-        return NextEpisodeResolver.firstEpisode(episodes)?.toInfo()
-    }
-
-    private fun ItemSummaryDto.toEpisodeRef(): EpisodeRef? {
-        if (type != null && type != "episode") return null
-        return EpisodeRef(id = id, title = title, seasonNumber = seasonNumber, episodeNumber = episodeNumber)
-    }
-
-    private fun EpisodeRef.toInfo() = NextEpisodeInfo(
-        id            = id,
-        title         = title,
-        seasonNumber  = seasonNumber,
-        episodeNumber = episodeNumber,
-    )
 
     // ─── Progress reporting (VOD only) ──────────────────────────────────────
     //
@@ -590,128 +395,6 @@ class PlayerViewModel(
         // Episodio online acabado: "Seguir viendo" pasa al siguiente.
         if (online?.saveNextIfFinished(position, onlineDuration(durationMs)) == true) return
         progressReporter?.flush(positionSec = position, completed = false)
-    }
-
-    /** Canales cuyo fallo ya se avisó al servidor (uno por canal y reproductor). */
-    private val reportedFailures = mutableSetOf<String>()
-
-    /**
-     * El canal en curso no arrancó: avisa una vez al servidor para su
-     * contador de salud. Fire-and-forget (un fallo del aviso no importa).
-     */
-    fun reportLiveFailure(errorCode: Int?, errorName: String?) {
-        val channelId = currentLiveChannelId ?: return
-        if (!reportedFailures.add(channelId)) return
-        val body = com.alex.hubplay.data.api.dto.PlaybackFailureRequest(
-            kind    = LiveFailure.kindOf(errorCode),
-            details = errorName?.take(FAILURE_DETAILS_MAX),
-        )
-        deps.backgroundScope.launch {
-            runCatching { api.reportChannelFailure(channelId, body) }
-                .onFailure { Log.d(TAG, "playback-failure beacon: ${it.message}") }
-        }
-    }
-
-    /**
-     * Toggle the live channel's favourite status. Optimistic — flips
-     * the local set first, then calls the server; reverts on failure.
-     * No-op when not in live mode or when the live channel isn't
-     * loaded yet.
-     */
-    fun toggleFavorite() {
-        val channelId = _ui.value.liveChannel?.id?.takeUnless(::isHubTv) ?: return
-        val nowFavorite = channelId !in _ui.value.favorites
-        _ui.update {
-            it.copy(
-                favorites = if (nowFavorite) it.favorites + channelId
-                            else             it.favorites - channelId,
-            )
-        }
-        liveTvRepo.session.send(LiveTvEvent.Favorite(channelId, nowFavorite))
-        // En el scope de la app: salir justo después de marcarlo no lo cancela.
-        deps.backgroundScope.launch {
-            val result = runCatching {
-                if (nowFavorite) liveTvRepo.addFavorite(channelId)
-                else             liveTvRepo.removeFavorite(channelId)
-            }
-            result.onFailure { err ->
-                Log.w(TAG, "toggleFavorite($channelId, now=$nowFavorite) failed", err)
-                liveTvRepo.session.send(LiveTvEvent.Favorite(channelId, !nowFavorite))
-                _ui.update {
-                    val reverted = if (nowFavorite) it.favorites - channelId
-                                   else             it.favorites + channelId
-                    it.copy(favorites = reverted)
-                }
-            }
-        }
-    }
-
-    private fun switchToChannel(channel: LiveChannel) {
-        Log.d(TAG, "switchToChannel ${channel.id} (${channel.name})")
-        _ui.update { it.copy(title = channel.name, liveChannel = channel) }
-        tuneTo(channel.id, settleMs = ZAP_SETTLE_MS)
-        refreshGuide()
-        onChannelPlaying(channel.id)
-    }
-
-    private var watchedJob: Job? = null
-
-    /** Lo sabe la lista al momento; a Recientes solo pasa tras [WATCHED_AFTER_MS]: zapeando se llenaba de canales de paso. */
-    private fun onChannelPlaying(channelId: String) {
-        liveTvRepo.session.send(LiveTvEvent.Playing(channelId))
-        watchedJob?.cancel()
-        // Los de HubPlay TV no tienen historial en el servidor.
-        if (isHubTv(channelId)) return
-        watchedJob = viewModelScope.launch {
-            delay(WATCHED_AFTER_MS)
-            liveTvRepo.session.send(LiveTvEvent.Watched(channelId))
-            runCatching { liveTvRepo.recordWatch(channelId) }
-                .onFailure { Log.w(TAG, "recordWatch($channelId) failed", it) }
-        }
-    }
-
-    /** La guía del canal y la de los de al lado: al zapear ya está. */
-    private fun refreshGuide() = guide.show(_ui.value.channelNeighbourhood().map { it.id })
-
-    /**
-     * Loads the live-only metadata: the originating channel and the
-     * library's full channel list (for surfing + mini-EPG).
-     */
-    private fun loadLiveChrome(channelId: String) {
-        // Cancel any chrome coroutines from a previous channel so a
-        // re-resolve doesn't stack duplicate now-tickers / refreshers.
-        liveChromeJobs.forEach { it.cancel() }
-        liveChromeJobs.clear()
-        liveChromeJobs += viewModelScope.launch {
-            runCatching {
-                val hubTvChannels = liveTvRepo.fetchHubTvChannels()
-                val all = hubTvChannels + runCatching { liveTvRepo.fetchAllChannels() }.getOrDefault(emptyList())
-                val channels = zapChannels(all, zapList, channelId)
-                val favs = runCatching { liveTvRepo.fetchFavoriteIds() }
-                    .getOrDefault(emptySet())
-                ChromeMeta(channels.firstOrNull { it.id == channelId }, channels, favs)
-            }.onSuccess { meta ->
-                _ui.update {
-                    it.copy(
-                        liveChannel       = meta.channel ?: it.liveChannel,
-                        title             = meta.channel?.name ?: it.title,
-                        libraryChannels   = meta.libraryChannels,
-                        favorites         = meta.favorites,
-                    )
-                }
-                refreshGuide()
-            }.onFailure {
-                Log.w(TAG, "live chrome metadata fetch failed", it)
-            }
-        }
-        // 15s now-ticker for the chrome progress bar + clock minute resolution.
-        liveChromeJobs += viewModelScope.launch {
-            while (true) {
-                delay(15_000L)
-                _ui.update { it.copy(nowEpoch = System.currentTimeMillis()) }
-                refreshGuide()
-            }
-        }
     }
 
     /**
@@ -851,21 +534,9 @@ class PlayerViewModel(
         else             -> "${t.javaClass.simpleName}: ${t.message ?: "sin mensaje"}"
     }
 
-    private data class ChromeMeta(
-        val channel:         LiveChannel?,
-        val libraryChannels: List<LiveChannel>,
-        val favorites:       Set<String>,
-    )
-
     companion object {
         private const val TAG = "PlayerViewModel"
-        private const val TRICKPLAY_ATTEMPTS = 10
-        private const val TRICKPLAY_RETRY_MS = 10_000L
-        private const val HTTP_UNAVAILABLE = 503
         private const val MS_PER_SECOND = 1_000L
-        private const val ZAP_SETTLE_MS = 400L
-        private const val WATCHED_AFTER_MS = 10_000L
-        private const val FAILURE_DETAILS_MAX = 200
 
         fun factory(deps: PlayerDeps, request: PlayerRequest) =
             object : ViewModelProvider.Factory {

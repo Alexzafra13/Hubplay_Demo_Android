@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Teclas al mando SOLO si HubPlay está en primer plano. Uso: source tvkeys.sh; k KEYCODE_X [sleep]
-D="${D:-192.168.1.132:5555}"
+D="${D:-192.168.1.136:5555}"
 front() { adb -s "$D" shell dumpsys window | grep -o "mCurrentFocus=.*" | grep -c "com.alex.hubplay"; }
 k() {
   if [ "$(front)" = "0" ]; then

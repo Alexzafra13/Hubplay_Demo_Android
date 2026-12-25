@@ -17,15 +17,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,6 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
+import com.alex.hubplay.ui.components.ConfirmTvButton
+import com.alex.hubplay.ui.components.TvButton
 import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.BgBase
 import java.time.ZoneId
@@ -57,25 +56,7 @@ fun DevicesScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = BgBase) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier          = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector        = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back),
-                        tint               = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text       = stringResource(R.string.devices_screen_title),
-                    style      = MaterialTheme.typography.headlineSmall,
-                    color      = MaterialTheme.colorScheme.onBackground,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            SettingsHeader(stringResource(R.string.devices_screen_title), onBack)
             Box(
                 modifier         = Modifier.fillMaxSize().padding(horizontal = 32.dp),
                 contentAlignment = Alignment.TopCenter,
@@ -110,7 +91,7 @@ private fun DevicesBody(ui: DevicesUiState, onRetry: () -> Unit, onRevoke: (Devi
                 color     = MaterialTheme.colorScheme.error,
                 textAlign = TextAlign.Center,
             )
-            TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+            TvButton(label = stringResource(R.string.action_retry), onClick = onRetry)
         }
         else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(ui.devices, key = { it.id }) { device ->
@@ -161,7 +142,7 @@ private fun DeviceRow(device: Device, onRevoke: () -> Unit) {
                 )
             }
             if (!device.current) {
-                TextButton(onClick = onRevoke) { Text(stringResource(R.string.devices_action_revoke)) }
+                ConfirmTvButton(label = stringResource(R.string.devices_action_revoke), onConfirm = onRevoke)
             }
         }
     }

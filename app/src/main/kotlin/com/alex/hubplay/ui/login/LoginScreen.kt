@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.DeviceCodeStatus
+import com.alex.hubplay.ui.components.ReportContentReady
 
 /**
  * Login surface — two stages share one composable so the user's typed
@@ -52,6 +53,7 @@ fun LoginScreen(
     onAuthenticated: () -> Unit,
 ) {
     val ui by viewModel.uiState.collectAsState()
+    ReportContentReady(ready = true)
 
     LaunchedEffect(ui.pollStatus) {
         if (ui.pollStatus is DeviceCodeStatus.Approved) onAuthenticated()

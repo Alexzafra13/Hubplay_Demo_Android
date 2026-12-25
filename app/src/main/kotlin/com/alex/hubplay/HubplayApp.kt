@@ -16,9 +16,9 @@ import com.alex.hubplay.data.AppContainer
  * singletons (network, storage, repositories) the rest of the app pulls
  * via composition-local in Compose.
  *
- * Also wires Coil's singleton ImageLoader to `appContainer.imageCallFactory`,
+ * Also wires Coil's singleton ImageLoader to `HttpClients.images`,
  * which routes by host: backend image URLs (the `/images/file/{id}`
- * surface) go through the authenticated, cert-pinned `mainOkHttp` — they
+ * surface) go through the authenticated, cert-pinned client — they
  * need the bearer token or they 401 — while third-party art (TMDb posters
  * on the "Más como esto" rail) goes through a plain client. Without that
  * split, the backend client's host rewrite turned every TMDb URL into a
@@ -65,7 +65,7 @@ class HubplayApp : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         return ImageLoader.Builder(context)
             .components {
-                add(OkHttpNetworkFetcherFactory(callFactory = container.imageCallFactory))
+                add(OkHttpNetworkFetcherFactory(callFactory = container.http.images))
             }
             // ─── Memory cache ────────────────────────────────────────────
             // Default is 25 % of app heap, which on a TV box with a

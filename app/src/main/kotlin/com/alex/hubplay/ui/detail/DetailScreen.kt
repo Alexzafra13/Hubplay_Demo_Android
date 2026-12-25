@@ -2,37 +2,26 @@ package com.alex.hubplay.ui.detail
 
 import android.text.format.DateFormat
 import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.HoldTrailerWhileLoading
 import com.alex.hubplay.data.MediaKind
+import com.alex.hubplay.ui.components.CenteredSpinner
+import com.alex.hubplay.ui.components.ErrorState
 import com.alex.hubplay.ui.components.HeroActions
 import com.alex.hubplay.ui.components.HeroCta
 import com.alex.hubplay.ui.components.HeroCtas
@@ -84,7 +73,7 @@ fun DetailScreen(
         val item = ui.item
         when {
             ui.isLoading     -> CenteredSpinner()
-            ui.error != null -> ErrorBanner(message = ui.error!!, onRetry = viewModel::load)
+            ui.error != null -> ErrorState(message = ui.error!!, onRetry = viewModel::load)
             item != null     -> {
                 val resumePosSec = (item as? Content.Resumable)?.resumePosSec ?: 0L
                 val playLabel = if (resumePosSec > 0) resumeLabel(resumePosSec) else stringResource(R.string.detail_play)
@@ -185,28 +174,3 @@ private fun endsAt(item: Content): String? {
 private const val MILLIS_PER_SECOND = 1000L
 private const val SECONDS_PER_MINUTE = 60L
 private const val MINUTES_PER_HOUR = 60L
-
-@Composable
-private fun CenteredSpinner() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-    }
-}
-
-@Composable
-private fun ErrorBanner(message: String, onRetry: () -> Unit) {
-    Column(
-        modifier            = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text      = message,
-            style     = MaterialTheme.typography.bodyLarge,
-            color     = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(12.dp))
-        TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
-    }
-}

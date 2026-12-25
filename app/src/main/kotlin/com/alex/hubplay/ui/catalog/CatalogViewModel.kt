@@ -6,10 +6,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.HomeRepository
+import com.alex.hubplay.data.attempt
+import com.alex.hubplay.data.savedThenFresh
 import com.alex.hubplay.ui.friendlyError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -37,52 +40,62 @@ class CatalogViewModel(
     val ui: StateFlow<CatalogUiState> = _ui.asStateFlow()
 
     private var currentOffset = 0
+    private var firstPageSize = 0
     private var hasMore = true
 
     init { load() }
 
     fun load() {
         currentOffset = 0
+        firstPageSize = 0
         hasMore = true
         _ui.value = CatalogUiState(isLoading = true)
         viewModelScope.launch {
-            runCatching {
-                repository.fetchCatalogue(
-                    type      = type,
-                    limit     = PAGE_SIZE,
-                    offset    = 0,
-                    sortBy    = SORT_BY,
-                    sortOrder = SORT_ORDER,
-                )
-            }.onSuccess { items ->
-                currentOffset = items.size
-                // Solo una página vacía marca el final: el servidor puede
-                // devolver menos de lo pedido (tope de `limit`) sin ser la última.
-                hasMore = items.isNotEmpty()
-                _ui.value = CatalogUiState(isLoading = false, items = items, canLoadMore = hasMore)
-            }.onFailure { err ->
-                Log.w(TAG, "load($source) failed", err)
-                _ui.value = CatalogUiState(
-                    isLoading = false,
-                    error = friendlyError(err, "No se pudo cargar el contenido"),
-                )
-            }
+            savedThenFresh(repository.saved, repository) { page(offset = 0) }
+                .catch { err ->
+                    Log.w(TAG, "load($source) failed", err)
+                    // Con lo guardado a la vista, se queda; sin nada, se dice.
+                    if (_ui.value.items.isEmpty()) {
+                        _ui.value = CatalogUiState(error = friendlyError(err, "No se pudo cargar el contenido"))
+                    }
+                }
+                .collect(::showFirstPage)
         }
     }
+
+    /**
+     * La primera página, guardada o recién llegada. Si entre una y otra ya se
+     * han pedido más, se quedan detrás: la rejilla no encoge bajo el foco.
+     */
+    private fun showFirstPage(items: List<Content>) {
+        val more = _ui.value.items.drop(firstPageSize)
+        firstPageSize = items.size
+        currentOffset = items.size + more.size
+        // Solo una página vacía marca el final: el servidor puede
+        // devolver menos de lo pedido (tope de `limit`) sin ser la última.
+        hasMore = items.isNotEmpty()
+        _ui.update { ui ->
+            CatalogUiState(
+                items         = (items + more).distinctBy { it.id },
+                canLoadMore   = hasMore,
+                isLoadingMore = ui.isLoadingMore,
+            )
+        }
+    }
+
+    private suspend fun HomeRepository.page(offset: Int): List<Content> = fetchCatalogue(
+        type      = type,
+        limit     = PAGE_SIZE,
+        offset    = offset,
+        sortBy    = SORT_BY,
+        sortOrder = SORT_ORDER,
+    )
 
     fun loadMore() {
         if (!hasMore || _ui.value.isLoadingMore || _ui.value.isLoading) return
         _ui.update { it.copy(isLoadingMore = true) }
         viewModelScope.launch {
-            runCatching {
-                repository.fetchCatalogue(
-                    type      = type,
-                    limit     = PAGE_SIZE,
-                    offset    = currentOffset,
-                    sortBy    = SORT_BY,
-                    sortOrder = SORT_ORDER,
-                )
-            }.onSuccess { newItems ->
+            attempt { repository.page(currentOffset) }.onSuccess { newItems ->
                 currentOffset += newItems.size
                 hasMore = newItems.isNotEmpty()
                 _ui.update {

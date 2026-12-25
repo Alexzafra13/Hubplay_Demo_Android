@@ -116,21 +116,22 @@ private fun BoxScope.ShellSidebarLayer(
         label         = "sidebar-scrim",
     )
     val scrimVisible by remember { derivedStateOf { scrimAlpha.value > 0f } }
-    val scrimBrush = remember {
-        Brush.horizontalGradient(
-            0f             to BgBase.copy(alpha = SCRIM_ALPHA_LEFT),
-            SCRIM_MID_STOP to BgBase.copy(alpha = SCRIM_ALPHA_MID),
-            1f             to BgBase.copy(alpha = SCRIM_ALPHA_RIGHT),
-        )
-    }
 
     if (scrimVisible) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(SIDEBAR_Z_INDEX - 1f)
-                .graphicsLayer { alpha = scrimAlpha.value }
-                .background(scrimBrush),
+                // Sin capa: un graphicsLayer a medio fundir es otra pantalla entera que componer.
+                .bakedScrim(alpha = { scrimAlpha.value }) {
+                    drawRect(
+                        Brush.horizontalGradient(
+                            0f             to BgBase.copy(alpha = SCRIM_ALPHA_LEFT),
+                            SCRIM_MID_STOP to BgBase.copy(alpha = SCRIM_ALPHA_MID),
+                            1f             to BgBase.copy(alpha = SCRIM_ALPHA_RIGHT),
+                        ),
+                    )
+                },
         )
     }
 

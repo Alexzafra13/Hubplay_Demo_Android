@@ -25,7 +25,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,33 +70,7 @@ fun CertTrustDialog(
     AlertDialog(
         onDismissRequest = onCancel,
         title = {
-            // Centred lock badge + title — reads as a security prompt
-            // at a glance rather than a generic alert.
-            Column(
-                modifier              = Modifier.fillMaxWidth(),
-                horizontalAlignment   = Alignment.CenterHorizontally,
-                verticalArrangement   = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector        = Icons.Outlined.Lock,
-                        contentDescription = null,
-                        tint               = MaterialTheme.colorScheme.primary,
-                        modifier           = Modifier.size(24.dp),
-                    )
-                }
-                Text(
-                    text       = stringResource(R.string.cert_dialog_title),
-                    style      = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            LockTitle()
         },
         text = {
             Column(
@@ -126,32 +99,7 @@ fun CertTrustDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                // ── Toggle: technical details ────────────────────────
-                Row(
-                    verticalAlignment     = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier              = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showDetails = !showDetails }
-                        .padding(vertical = 4.dp),
-                ) {
-                    Icon(
-                        imageVector        = if (showDetails) Icons.Default.KeyboardArrowUp
-                                              else            Icons.Default.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint               = MaterialTheme.colorScheme.primary,
-                        modifier           = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text       = stringResource(
-                            if (showDetails) R.string.cert_dialog_hide_details
-                            else             R.string.cert_dialog_show_details,
-                        ),
-                        style      = MaterialTheme.typography.labelLarge,
-                        color      = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
+                DetailsToggle(showDetails, onToggle = { showDetails = !showDetails })
 
                 AnimatedVisibility(visible = showDetails) {
                     TechnicalDetails(challenge)
@@ -159,20 +107,72 @@ fun CertTrustDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onTrust(challenge) }) {
-                Text(
-                    text       = stringResource(R.string.cert_dialog_action_trust),
-                    color      = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            TvButton(label = stringResource(R.string.cert_dialog_action_trust), onClick = { onTrust(challenge) })
         },
         dismissButton = {
-            TextButton(onClick = onCancel) {
-                Text(stringResource(R.string.cert_dialog_action_cancel))
-            }
+            TvButton(label = stringResource(R.string.cert_dialog_action_cancel), onClick = onCancel)
         },
     )
+}
+
+@Composable
+private fun LockTitle() {
+    // Centred lock badge + title — reads as a security prompt
+    // at a glance rather than a generic alert.
+    Column(
+        modifier              = Modifier.fillMaxWidth(),
+        horizontalAlignment   = Alignment.CenterHorizontally,
+        verticalArrangement   = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector        = Icons.Outlined.Lock,
+                contentDescription = null,
+                tint               = MaterialTheme.colorScheme.primary,
+                modifier           = Modifier.size(24.dp),
+            )
+        }
+        Text(
+            text       = stringResource(R.string.cert_dialog_title),
+            style      = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun DetailsToggle(showDetails: Boolean, onToggle: () -> Unit) {
+    Row(
+        verticalAlignment     = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier              = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onToggle)
+            .padding(vertical = 4.dp),
+    ) {
+        Icon(
+            imageVector        = if (showDetails) Icons.Default.KeyboardArrowUp
+                                  else            Icons.Default.KeyboardArrowDown,
+            contentDescription = null,
+            tint               = MaterialTheme.colorScheme.primary,
+            modifier           = Modifier.size(18.dp),
+        )
+        Text(
+            text       = stringResource(
+                if (showDetails) R.string.cert_dialog_hide_details
+                else             R.string.cert_dialog_show_details,
+            ),
+            style      = MaterialTheme.typography.labelLarge,
+            color      = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Medium,
+        )
+    }
 }
 
 @Composable

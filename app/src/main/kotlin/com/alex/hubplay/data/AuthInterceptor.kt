@@ -42,7 +42,7 @@ class AuthInterceptor(
 
         val access = tokens.snapshotNow().accessToken
         val response = chain.proceed(original.withBearer(access))
-        if (response.code != HTTP_UNAUTHORIZED) return response
+        if (response.code != HTTP_UNAUTHORIZED || response.isWrongPin()) return response
 
         val renewed = try {
             synchronized(refreshLock) { renew(access) }
@@ -82,12 +82,20 @@ class AuthInterceptor(
         null
     }
 
+    /**
+     * Un PIN malo también es un 401, pero con la sesión buena: repetirlo
+     * contaba como dos fallos para el bloqueo por intentos del servidor.
+     */
+    private fun Response.isWrongPin(): Boolean = WRONG_CREDENTIALS in peekBody(ERROR_BODY_MAX).string()
+
     private fun Request.withBearer(token: String?): Request =
         if (token.isNullOrBlank()) this else newBuilder().header("Authorization", "Bearer $token").build()
 
     private companion object {
         const val HTTP_UNAUTHORIZED = 401
         const val HTTP_FORBIDDEN = 403
+        const val WRONG_CREDENTIALS = "INVALID_CREDENTIALS"
+        const val ERROR_BODY_MAX = 4096L
         val SESSIONLESS_PATHS = listOf("/auth/login", "/auth/refresh", "/auth/device/start", "/auth/device/poll")
     }
 }

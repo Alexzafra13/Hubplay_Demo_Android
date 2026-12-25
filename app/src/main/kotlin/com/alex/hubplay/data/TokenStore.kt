@@ -55,7 +55,9 @@ class TokenStore(private val context: Context) : SessionTokens {
 
     private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val _authState = MutableStateFlow(AuthState(false, null, null, null, null, null))
+    private val _authState = MutableStateFlow(
+        AuthState(isAuthenticated = false, accessToken = null, refreshToken = null, serverUrl = null, isLoaded = false),
+    )
 
     /**
      * Hot derived state: any consumer composable can collectAsState() on
@@ -106,6 +108,7 @@ class TokenStore(private val context: Context) : SessionTokens {
                 isAuthenticated = false,
                 activeProfileId = null,
                 activeProfileName = null,
+                isLoaded = true,
             )
         }
         persistScope.launch { clear() }
@@ -224,9 +227,10 @@ class TokenStore(private val context: Context) : SessionTokens {
 
     /**
      * Read once for places that need the value right now (interceptor,
-     * device-code finalisation). Suspends rather than blocks.
+     * device-code finalisation). Suspends rather than blocks — nada más
+     * arrancar, hasta que la sesión está leída del disco.
      */
-    suspend fun snapshot(): AuthState = authStateFlow.first()
+    suspend fun snapshot(): AuthState = authStateFlow.first { it.isLoaded }
 
     /** @see snapshotNow — prefer that for new code. */
     fun serverUrlBlocking(): String? = snapshotNow().serverUrl
@@ -239,4 +243,6 @@ data class AuthState(
     val serverUrl:         String?,
     val activeProfileId:   String? = null,
     val activeProfileName: String? = null,
+    /** false solo al arrancar, hasta leer el disco: aún no se sabe si hay sesión. */
+    val isLoaded:          Boolean = true,
 )

@@ -52,11 +52,13 @@ app/src/main/kotlin/com/alex/hubplay/
   HubplayApp.kt              # Application — instala CrashLogger + SingletonImageLoader
   MainActivity.kt            # Single Activity — splash → BrandIntroGate; dispatch para IdleController
   data/                      # Repos, interceptors, DTOs, store
+    HttpClients.kt           # clientes OkHttp; JsonCache = caché en disco, SavedThenFresh = pinta y refresca
     LanDiscovery.kt          # mDNS + LanProbe (UDP 41860 + barrido /24) fusionados
     TrailerHost.kt           # estado del único WebView de tráilers (claim/reveal/hide)
   player/                    # HubplayPlayer (Media3 wrapper) + capabilities
   ui/HubplayApp.kt           # raíz: TrailerHostOverlay (capa 0) + NavHost + screensaver + BrandIntro
   ui/components/             # TvShell + NavSidebar (menú lateral común), BrandIntro, TrailerHostOverlay
+  ui/nav/                    # AppNav (a dónde va cada cosa) y un *Routes.kt por zona
   ui/home/                   # HomeScreen (hero + rails) y components/ (MediaCard, HomeRail, HomeBackdrop…)
   ui/shared/                 # "Compartido contigo" (federación): sección y ficha
   ui/explore/                # "Explorar": lo online de los add-ons (filas por fuente, ficha)

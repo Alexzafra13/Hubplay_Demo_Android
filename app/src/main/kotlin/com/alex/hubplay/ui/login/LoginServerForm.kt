@@ -1,5 +1,6 @@
 package com.alex.hubplay.ui.login
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,13 +27,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,12 +41,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -54,11 +50,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.LanServer
-import kotlinx.coroutines.delay
-
-/** Margen para cerrar el IME que el TextField abre al ganar foco (ms). */
-private const val IME_SUPPRESS_DELAY_MS = 60L
-private const val IME_SUPPRESS_RETRY_MS = 450L
+import com.alex.hubplay.ui.components.TvButton
+import com.alex.hubplay.ui.components.rememberEditOnOk
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Stage 1 — Server URL / LAN picker
@@ -126,6 +119,12 @@ private fun LanServerList(
     searching: Boolean,
     onPick:    (String) -> Unit,
 ) {
+    // Al salir la lista cambia el formulario y el foco se perdía.
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { first.requestFocus() }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             verticalAlignment     = Alignment.CenterVertically,
@@ -152,20 +151,23 @@ private fun LanServerList(
                 )
             }
         }
-        entries.forEach { entry ->
-            LanServerCard(entry = entry, onPick = onPick)
+        entries.forEachIndexed { index, entry ->
+            LanServerCard(entry, onPick, if (index == 0) Modifier.focusRequester(first) else Modifier)
         }
     }
 }
 
 @Composable
-private fun LanServerCard(entry: LanServer, onPick: (String) -> Unit) {
+private fun LanServerCard(entry: LanServer, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
     Surface(
         color          = MaterialTheme.colorScheme.surface,
         shape          = RoundedCornerShape(14.dp),
         tonalElevation = 3.dp,
-        modifier       = Modifier
+        border         = BorderStroke(2.dp, if (focused) Color.White else Color.Transparent),
+        modifier       = modifier
             .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = { onPick(entry.url) }),
     ) {
         Row(
@@ -268,78 +270,15 @@ private fun LanNoResultsPill(onSearchAgain: () -> Unit) {
                 color    = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onSearchAgain) {
-                Text(
-                    text       = stringResource(R.string.login_lan_search_again),
-                    style      = MaterialTheme.typography.labelLarge,
-                    color      = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
+            TvButton(label = stringResource(R.string.login_lan_search_again), onClick = onSearchAgain)
         }
     }
 }
 
 @Composable
 private fun PrimaryUrlInput(ui: LoginUiState, viewModel: LoginViewModel) {
-    // Reglas de mando: el campo NO abre el teclado al recibir foco (en TV
-    // tapaba campo y botón nada más entrar); se abre al pulsar OK sobre
-    // él. Enter/Go del teclado y ↓ desde el campo llevan a "Continuar".
     val continueRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    // El TextField clásico ignora showKeyboardOnFocus: al ganar foco pide el
-    // IME por su cuenta. Lo cerramos justo después salvo que el usuario haya
-    // pulsado OK sobre el campo (wantKeyboard), que es cuando sí toca escribir.
-    var wantKeyboard by remember { mutableStateOf(false) }
-    var fieldFocused by remember { mutableStateOf(false) }
-    LaunchedEffect(fieldFocused, wantKeyboard) {
-        if (!wantKeyboard) {
-            // Dos intentos: el IME del TV puede aparecer DESPUÉS del primer
-            // hide (p.ej. al volver de "Cambiar servidor" el campo recupera
-            // el foco y el teclado asomaba tapando la lista de servidores).
-            // También al PERDER el foco: si el teclado quedó abierto no debe
-            // sobrevivir al campo.
-            delay(IME_SUPPRESS_DELAY_MS)
-            keyboard?.hide()
-            delay(IME_SUPPRESS_RETRY_MS)
-            keyboard?.hide()
-        }
-    }
-    OutlinedTextField(
-        value           = ui.serverUrl,
-        onValueChange   = viewModel::onServerUrlChange,
-        label           = { Text(stringResource(R.string.login_server_label)) },
-        placeholder     = { Text(stringResource(R.string.login_server_hint)) },
-        singleLine      = true,
-        keyboardOptions = KeyboardOptions(
-            keyboardType        = KeyboardType.Uri,
-            imeAction           = ImeAction.Go,
-            showKeyboardOnFocus = false,
-        ),
-        keyboardActions = KeyboardActions(onGo = {
-            wantKeyboard = false
-            keyboard?.hide()
-            if (ui.serverUrl.isNotBlank()) viewModel.onContinueClicked()
-        }),
-        modifier        = Modifier
-            .fillMaxWidth()
-            .onFocusChanged {
-                fieldFocused = it.isFocused
-                if (!it.isFocused) wantKeyboard = false
-            }
-            .focusProperties { down = continueRequester }
-            .onKeyEvent { ev ->
-                val isSelect = ev.key == Key.DirectionCenter || ev.key == Key.Enter
-                if (ev.type == KeyEventType.KeyUp && isSelect && !wantKeyboard) {
-                    wantKeyboard = true
-                    keyboard?.show()
-                    true
-                } else {
-                    false
-                }
-            },
-        shape           = RoundedCornerShape(12.dp),
-    )
+    UrlField(ui, viewModel, down = continueRequester, label = stringResource(R.string.login_server_label))
     Spacer(Modifier.height(20.dp))
     Button(
         onClick        = viewModel::onContinueClicked,
@@ -375,43 +314,38 @@ private fun SecondaryUrlInput(ui: LoginUiState, viewModel: LoginViewModel) {
     )
     Spacer(Modifier.height(10.dp))
     val continueRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
+    UrlField(ui, viewModel, down = continueRequester)
+    Spacer(Modifier.height(12.dp))
+    TvButton(
+        label    = stringResource(R.string.login_continue),
+        onClick  = viewModel::onContinueClicked,
+        enabled  = !ui.isStarting && ui.serverUrl.isNotBlank(),
+        modifier = Modifier.fillMaxWidth().focusRequester(continueRequester),
+    )
+}
+
+/** La dirección del servidor. Con el mando, ↓ lleva a "Continuar" y OK abre el teclado. */
+@Composable
+private fun UrlField(ui: LoginUiState, viewModel: LoginViewModel, down: FocusRequester, label: String? = null) {
+    val edit = rememberEditOnOk()
     OutlinedTextField(
         value           = ui.serverUrl,
         onValueChange   = viewModel::onServerUrlChange,
+        readOnly        = edit.readOnly,
+        label           = label?.let { { Text(it) } },
         placeholder     = { Text(stringResource(R.string.login_server_hint)) },
         singleLine      = true,
-        keyboardOptions = KeyboardOptions(
-            keyboardType        = KeyboardType.Uri,
-            imeAction           = ImeAction.Go,
-            showKeyboardOnFocus = false,
-        ),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = {
-            keyboard?.hide()
+            edit.done()
             if (ui.serverUrl.isNotBlank()) viewModel.onContinueClicked()
         }),
         modifier        = Modifier
             .fillMaxWidth()
-            .focusProperties { down = continueRequester }
-            .onKeyEvent { ev ->
-                val isSelect = ev.key == Key.DirectionCenter || ev.key == Key.Enter
-                if (ev.type == KeyEventType.KeyUp && isSelect) {
-                    keyboard?.show()
-                    true
-                } else {
-                    false
-                }
-            },
+            .focusProperties { this.down = down }
+            .then(edit.modifier()),
         shape           = RoundedCornerShape(12.dp),
     )
-    Spacer(Modifier.height(12.dp))
-    TextButton(
-        onClick  = viewModel::onContinueClicked,
-        enabled  = !ui.isStarting && ui.serverUrl.isNotBlank(),
-        modifier = Modifier.fillMaxWidth().focusRequester(continueRequester),
-    ) {
-        Text(stringResource(R.string.login_continue))
-    }
 }
 
 /**

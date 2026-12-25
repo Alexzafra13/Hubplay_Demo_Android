@@ -17,7 +17,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.DeviceCodeStatus
 import com.alex.hubplay.ui.components.QrCode
+import com.alex.hubplay.ui.components.TvButton
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Stage 2 — Pairing (QR + manual code)
@@ -86,9 +86,7 @@ internal fun PairingForm(ui: LoginUiState, viewModel: LoginViewModel, isWide: Bo
         PollStatusRow(ui.pollStatus)
         Spacer(Modifier.height(4.dp))
 
-        TextButton(onClick = viewModel::onCancelPairing) {
-            Text(stringResource(R.string.login_pairing_change_url))
-        }
+        TvButton(label = stringResource(R.string.login_pairing_change_url), onClick = viewModel::onCancelPairing)
     }
 }
 

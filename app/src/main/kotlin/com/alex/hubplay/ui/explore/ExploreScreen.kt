@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -39,6 +38,7 @@ import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.OnlineList
 import com.alex.hubplay.data.OnlineProgress
 import com.alex.hubplay.data.OnlineTitle
+import com.alex.hubplay.ui.components.ErrorState
 import com.alex.hubplay.ui.components.SIDEBAR_WIDTH
 import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.home.components.CARD_CAPTION_HEIGHT
@@ -93,7 +93,7 @@ fun ExploreScreen(viewModel: ExploreViewModel, actions: ExploreActions) {
                         when {
                             searching             -> SearchResults(ui, actions.onOpenTitle)
                             ui.isLoading          -> LoadingRails()
-                            ui.error != null && ui.rails.isEmpty() -> ErrorBanner(ui.error!!, onRetry = viewModel::load)
+                            ui.error != null && ui.rails.isEmpty() -> ErrorState(ui.error!!, onRetry = viewModel::load)
                             ui.isEmpty            -> Note(stringResource(R.string.explore_empty))
                             else                  -> ExploreRows(
                                 ui            = ui,
@@ -143,14 +143,7 @@ private fun ExploreBackdrop(hero: State<Content?>) {
 
 @Composable
 private fun ExploreHero(hero: State<Content?>, modifier: Modifier = Modifier) {
-    HeroInfo(
-        item                = hero.value,
-        onPlay              = {},
-        onDetails           = {},
-        showControls        = false,
-        requestInitialFocus = false,
-        modifier            = modifier,
-    )
+    HeroInfo(item = hero.value, modifier = modifier)
 }
 
 // ─── Búsqueda ───────────────────────────────────────────────────────────────
@@ -216,18 +209,6 @@ internal fun Note(text: String) {
             textAlign = TextAlign.Center,
             modifier  = Modifier.padding(32.dp),
         )
-    }
-}
-
-@Composable
-private fun ErrorBanner(message: String, onRetry: () -> Unit) {
-    Column(
-        modifier            = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-        TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
     }
 }
 

@@ -1,31 +1,23 @@
 package com.alex.hubplay.data
 
 import android.content.Context
-import com.alex.hubplay.BuildConfig
 import com.alex.hubplay.data.api.AuthApi
+import com.alex.hubplay.data.api.HubTvApi
 import com.alex.hubplay.data.api.HubplayApi
 import com.alex.hubplay.data.api.NullToEmptyListAdapterFactory
+import com.alex.hubplay.data.api.OnlineApi
+import com.alex.hubplay.data.api.PeersApi
 import com.alex.hubplay.data.api.dto.RefreshRequest
 import com.alex.hubplay.player.ClientCapabilities
+import com.alex.hubplay.ui.player.PlayerDeps
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChangedBy
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import okhttp3.Call
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.logging.HttpLoggingInterceptor
-import retrofit2.Retrofit
-import retrofit2.converter.moshi.MoshiConverterFactory
-import retrofit2.converter.scalars.ScalarsConverterFactory
-import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManager
 
 /**
  * Manual DI container — see HubplayApp.kt for the rationale (no Hilt
@@ -69,137 +61,20 @@ class AppContainer(context: Context) {
      */
     val certPinStore:     CertPinStore     = CertPinStore(context.applicationContext)
     val certChallengeBus: CertChallengeBus = CertChallengeBus(certPinStore, appScope)
-    private val pinnedTrustManager: PinnedCertTrustManager =
-        PinnedCertTrustManager(certPinStore, certChallengeBus)
-    private val pinnedHostnameVerifier = PinnedHostnameVerifier(certPinStore)
 
-    // ─── Clientes OkHttp: perezosos y precalentados en segundo plano ──────
-    // `sslSocketFactory(factory, trustManager)` con un TrustManager propio
-    // obliga a OkHttp a construir su limpiador de cadenas leyendo TODAS las
-    // CA del sistema (`getAcceptedIssuers`): ~0,5 s en la Mi TV. Antes se
-    // pagaba en el hilo principal dentro de Application.onCreate; ahora los
-    // Retrofit usan un `callFactory` que resuelve el cliente en la primera
-    // llamada y [prewarm] los construye en un hilo aparte nada más arrancar.
+    /** Clientes HTTP y Retrofit. Ver [HttpClients]. */
+    val http = HttpClients(context.applicationContext, tokenStore, moshi, certPinStore, certChallengeBus)
 
-    private val pinnedSslSocketFactory by lazy {
-        SSLContext.getInstance("TLS")
-            .apply { init(null, arrayOf<TrustManager>(pinnedTrustManager), null) }
-            .socketFactory
-    }
-
-    /**
-     * Bare OkHttp + Retrofit for the refresh endpoint. NO AuthInterceptor
-     * to avoid recursing back into itself when a refresh returns 401.
-     */
-    private val refreshClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .addInterceptor(BaseUrlInterceptor(tokenStore))
-            .sslSocketFactory(pinnedSslSocketFactory, pinnedTrustManager)
-            .hostnameVerifier(pinnedHostnameVerifier)
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .also { if (BuildConfig.DEBUG) it.addInterceptor(loggingInterceptor()) }
-            .build()
-    }
-
-    private val refreshRetrofit: Retrofit = Retrofit.Builder()
-        .baseUrl(PLACEHOLDER_BASE_URL)
-        .callFactory { request -> refreshClient.newCall(request) }
-        .addConverterFactory(ScalarsConverterFactory.create())
-        .addConverterFactory(MoshiConverterFactory.create(moshi))
-        .build()
-
-    private val refreshAuthApi: AuthApi = refreshRetrofit.create(AuthApi::class.java)
-
-    /**
-     * The "real" client every screen consumes. Adds Bearer + auto-refresh
-     * + base-URL rewrite. Long timeouts on read because /me/events SSE
-     * holds the connection open indefinitely. Exposed so Coil's
-     * SingletonImageLoader can route image fetches through the same
-     * authenticated client (otherwise /images/file/{id} returns 401).
-     */
-    val mainOkHttp: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .addInterceptor(BaseUrlInterceptor(tokenStore))
-            .addInterceptor(AuthInterceptor(tokenStore, refreshAuthApi))
-            .addInterceptor(CapabilitiesInterceptor(ClientCapabilities.HEADER, ClientCapabilities::probe))
-            .sslSocketFactory(pinnedSslSocketFactory, pinnedTrustManager)
-            .hostnameVerifier(pinnedHostnameVerifier)
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .also { if (BuildConfig.DEBUG) it.addInterceptor(loggingInterceptor()) }
-            .build()
-    }
-
-    /**
-     * Plain client for third-party image hosts — today only TMDb poster
-     * art on the Detail screen's "Más como esto" rail. Deliberately has
-     * NONE of [mainOkHttp]'s backend machinery: no [BaseUrlInterceptor]
-     * (which would rewrite `image.tmdb.org` to the user's server → 404),
-     * no [AuthInterceptor] (we must not leak the bearer token to a CDN),
-     * and no TOFU pin store (TMDb has a normal public cert, validated by
-     * the system store — prompting "trust this server?" for a CDN would
-     * be nonsensical). Uses the platform default TLS / hostname verifier.
-     */
-    val externalOkHttp: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .also { if (BuildConfig.DEBUG) it.addInterceptor(loggingInterceptor()) }
-            .build()
-    }
-
-    /**
-     * Call factory Coil's image loader uses. Routes by host: the paired
-     * server's own images go through [mainOkHttp] (bearer auth + the
-     * pinned cert they need); everything else (TMDb art) goes through the
-     * plain [externalOkHttp]. Without this split, every image load went
-     * through the backend client and third-party URLs broke.
-     */
-    val imageCallFactory: Call.Factory = object : Call.Factory {
-        override fun newCall(request: Request): Call {
-            val serverHost = tokenStore.snapshotNow().serverUrl?.toHttpUrlOrNull()?.host
-            val client = if (serverHost != null && request.url.host == serverHost) {
-                mainOkHttp
-            } else {
-                externalOkHttp
-            }
-            return client.newCall(request)
-        }
-    }
-
-    /**
-     * Derived client for SSE (/me/events) and HLS streaming — infinite
-     * read timeout so long-lived connections don't get killed. Shares the
-     * connection pool, auth interceptor, and TLS config with [mainOkHttp].
-     */
-    val sseOkHttp: OkHttpClient by lazy {
-        mainOkHttp.newBuilder()
-            .readTimeout(0, TimeUnit.SECONDS)
-            .build()
-    }
-
-    val retrofit: Retrofit = Retrofit.Builder()
-        .baseUrl(PLACEHOLDER_BASE_URL)
-        .callFactory { request -> mainOkHttp.newCall(request) }
-        .addConverterFactory(ScalarsConverterFactory.create())
-        .addConverterFactory(MoshiConverterFactory.create(moshi))
-        .build()
-
-    /**
-     * Construye los clientes OkHttp (TLS + CA del sistema) fuera del hilo
-     * principal. Lo lanza [com.alex.hubplay.HubplayApp] en un hilo aparte
-     * al arrancar; si una llamada llega antes, `lazy` la hace esperar.
-     */
+    /** Lo caro de construir, en un hilo aparte al arrancar (lo lanza `HubplayApp`). */
     fun prewarm() {
-        mainOkHttp
-        sseOkHttp
-        externalOkHttp
+        http.prewarm()
         ClientCapabilities.probe()
     }
 
+    private val serverUrl: suspend () -> String = { tokenStore.snapshot().serverUrl?.trimEnd('/').orEmpty() }
+
     val deviceCodeRepository: DeviceCodeRepository = DeviceCodeRepository(
-        authApi    = retrofit.create(AuthApi::class.java),
+        authApi    = http.api.create(AuthApi::class.java),
         tokenStore = tokenStore,
     )
 
@@ -211,9 +86,13 @@ class AppContainer(context: Context) {
      * today. Lives alongside the auto-generated `AuthApi` until we move
      * everything to the generated client.
      */
-    val hubplayApi: HubplayApi = retrofit.create(HubplayApi::class.java)
+    val hubplayApi: HubplayApi = http.api.create(HubplayApi::class.java)
 
-    val homeRepository: HomeRepository = HomeRepositoryImpl(hubplayApi, tokenStore)
+    /** [hubplayApi], contestada con lo último guardado en disco. */
+    private val savedHubplayApi: HubplayApi = http.savedApi.create(HubplayApi::class.java)
+
+    val homeRepository: HomeRepository =
+        HomeRepositoryImpl(hubplayApi, tokenStore, saved = HomeRepositoryImpl(savedHubplayApi, tokenStore))
 
     /**
      * Cierra la sesión también en el servidor: revoca el refresh token (y la
@@ -232,7 +111,7 @@ class AppContainer(context: Context) {
             // interceptor refrescaría y volvería a guardar tokens después
             // de haberlos borrado (sesión resucitada).
             runCatching {
-                refreshAuthApi.logout("$server/api/v1/auth/logout", "Bearer $access", RefreshRequest(refresh))
+                http.refreshAuthApi.logout("$server/api/v1/auth/logout", "Bearer $access", RefreshRequest(refresh))
             }
                 .onFailure { android.util.Log.w("AppContainer", "logout en el servidor: ${it.message}") }
         }
@@ -243,27 +122,30 @@ class AppContainer(context: Context) {
 
     /** "Compartido contigo": catálogos de servidores amigos (`/me/peers/…`). */
     val peersRepository: PeersRepository =
-        PeersRepository(retrofit.create(com.alex.hubplay.data.api.PeersApi::class.java), tokenStore)
+        PeersRepository(http.api.create(PeersApi::class.java), tokenStore)
 
-    /**
-     * Lo online (add-ons Stremio del servidor). `/addons/play` de un
-     * torrent tarda hasta ~50 s en contestar (metadatos, primeras piezas y
-     * análisis): va por un cliente con 70 s de lectura.
-     */
+    private val savedPeersRepository = PeersRepository(http.savedApi.create(PeersApi::class.java), tokenStore)
+
+    /** Lo que alimenta Inicio: de la red y de lo guardado. */
+    val homeLoaders: HomeLoaders = HomeLoaders(
+        fresh   = HomeLoader(homeRepository, peersRepository),
+        saved   = homeRepository.saved?.let { HomeLoader(it, savedPeersRepository) },
+        context = Dispatchers.Default,
+    )
+
+    /** Lo online (add-ons Stremio del servidor). */
     val onlineRepository: OnlineRepository by lazy {
-        val playClient = mainOkHttp.newBuilder().readTimeout(ONLINE_PLAY_TIMEOUT_SEC, TimeUnit.SECONDS).build()
-        val playRetrofit = retrofit.newBuilder().callFactory { request -> playClient.newCall(request) }.build()
         OnlineRepository(
-            api       = retrofit.create(com.alex.hubplay.data.api.OnlineApi::class.java),
-            playApi   = playRetrofit.create(com.alex.hubplay.data.api.OnlineApi::class.java),
+            api       = http.api.create(OnlineApi::class.java),
+            playApi   = http.patientApi.create(OnlineApi::class.java),
             moshi     = moshi,
-            serverUrl = { tokenStore.snapshot().serverUrl?.trimEnd('/').orEmpty() },
+            serverUrl = serverUrl,
         )
     }
 
     /** Dependencias del reproductor (VOD, directo, items de amigos y online). */
-    val playerDeps: com.alex.hubplay.ui.player.PlayerDeps by lazy {
-        com.alex.hubplay.ui.player.PlayerDeps(
+    val playerDeps: PlayerDeps by lazy {
+        PlayerDeps(
             api             = hubplayApi,
             liveTvRepo      = liveTvRepository,
             sessions        = streamSessions,
@@ -284,12 +166,18 @@ class AppContainer(context: Context) {
     /** Rails opcionales de Inicio activados por perfil (Ajustes → Inicio). */
     val homeRailsStore: HomeRailsStore = HomeRailsStore(context.applicationContext, authStateFlow)
 
-    val hubTvRepository: HubTvRepository = HubTvRepository(
-        api       = retrofit.create(com.alex.hubplay.data.api.HubTvApi::class.java),
-        serverUrl = { tokenStore.snapshot().serverUrl?.trimEnd('/').orEmpty() },
-    )
+    val hubTvRepository: HubTvRepository = HubTvRepository(http.api.create(HubTvApi::class.java), serverUrl)
 
-    val liveTvRepository: LiveTvRepository = LiveTvRepository(hubplayApi, tokenStore, hubTvRepository)
+    val liveTvRepository: LiveTvRepository = LiveTvRepository(
+        api       = hubplayApi,
+        hubTv     = hubTvRepository,
+        saved     = LiveTvRepository(
+            api       = savedHubplayApi,
+            hubTv     = HubTvRepository(http.savedApi.create(HubTvApi::class.java), serverUrl),
+            serverUrl = serverUrl,
+        ),
+        serverUrl = serverUrl,
+    )
 
     /**
      * "Who's watching?" multi-profile picker. The repository talks to
@@ -304,7 +192,7 @@ class AppContainer(context: Context) {
      * Server-Sent Events stream over `/me/events` — drives cross-device
      * sync of Continue Watching, played/unplayed and favourites.
      */
-    val meEventsStream: MeEventsStream by lazy { MeEventsStream(sseOkHttp, tokenStore, moshi) }
+    val meEventsStream: MeEventsStream by lazy { MeEventsStream(http.events, tokenStore, moshi) }
 
     /**
      * Drives the visibility of the "Colecciones" tab in TopNav — we
@@ -341,28 +229,24 @@ class AppContainer(context: Context) {
         // Keep the screensaver pool in sync with the paired session — on
         // login (or server switch) we re-fetch so the slideshow matches
         // the user's actual library. distinctUntilChangedBy avoids
-        // re-fetching on every token refresh.
-        authStateFlow
-            .distinctUntilChangedBy { it.serverUrl to it.isAuthenticated }
-            .onEach { state ->
-                if (state.isAuthenticated) {
-                    appScope.launch { runCatching { screensaverImageSource.refresh() } }
+        // re-fetching on every token refresh. Con calma: no hace falta hasta
+        // que salta (minutos) y al arrancar competiría con Inicio.
+        appScope.launch {
+            authStateFlow
+                .distinctUntilChangedBy { it.serverUrl to it.isAuthenticated }
+                .collectLatest { state ->
+                    if (!state.isLoaded) return@collectLatest
+                    if (state.isAuthenticated) {
+                        delay(SCREENSAVER_WARMUP_MS)
+                        screensaverImageSource.refresh()
+                    } else {
+                        http.forgetSaved()
+                    }
                 }
-            }
-            .launchIn(appScope)
+        }
     }
 
-    private fun loggingInterceptor() = HttpLoggingInterceptor().apply {
-        level = HttpLoggingInterceptor.Level.BASIC
-    }
-
-    companion object {
-        /**
-         * Retrofit demands a baseUrl at construction. Our real server URL
-         * isn't known until the user pairs, so we hand it a placeholder
-         * and let BaseUrlInterceptor rewrite at request time.
-         */
-        private const val PLACEHOLDER_BASE_URL = "http://server.placeholder/api/v1/"
-        private const val ONLINE_PLAY_TIMEOUT_SEC = 70L
+    private companion object {
+        const val SCREENSAVER_WARMUP_MS = 30_000L
     }
 }

@@ -7,6 +7,7 @@
 
     <!-- Actions (shared verbs) -->
     <string name="action_dismiss">Entendido</string>
+    <string name="action_press_again">Pulsa OK otra vez para confirmar</string>
     <string name="action_retry">Reintentar</string>
     <string name="action_close">Cerrar</string>
     <string name="action_back">Volver</string>
@@ -59,8 +60,6 @@
 
     <!-- Home -->
     <string name="home_hero_eyebrow">TRENDING ESTA SEMANA</string>
-    <string name="home_play">Reproducir</string>
-    <string name="home_view_details">Ver detalles</string>
     <string name="home_focused_eyebrow">DESTACADO</string>
 
     <!-- Menú lateral (NavSidebar) -->

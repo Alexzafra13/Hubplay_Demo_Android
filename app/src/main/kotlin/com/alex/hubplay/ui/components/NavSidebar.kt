@@ -52,6 +52,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
@@ -173,11 +174,13 @@ fun NavSidebar(
                     enter = { activeRequester }
                     // → desde el menú: vuelve a donde estabas en la pantalla
                     // (si la pantalla lo dice), no a lo que quede más cerca.
+                    // Por arriba, por abajo y por la izquierda no hay nada:
+                    // seguir pulsando no debe sacar el foco del menú.
                     exit = { direction ->
-                        if (direction == FocusDirection.Right) {
-                            chrome?.contentEntry?.invoke() ?: FocusRequester.Default
-                        } else {
-                            FocusRequester.Default
+                        when (direction) {
+                            FocusDirection.Right -> chrome?.contentEntry?.invoke() ?: FocusRequester.Default
+                            FocusDirection.Up, FocusDirection.Down, FocusDirection.Left -> FocusRequester.Cancel
+                            else -> FocusRequester.Default
                         }
                     }
                 }
@@ -368,7 +371,10 @@ private fun SidebarLabel(label: String, color: Color, bold: Boolean, visible: Bo
     LaunchedEffect(Unit) { alpha.animateTo(1f, tween(LABEL_FADE_IN_MS)) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier          = Modifier.graphicsLayer { this.alpha = alpha.value },
+        modifier          = Modifier.graphicsLayer {
+            this.alpha = alpha.value
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        },
     ) {
         Spacer(Modifier.width(14.dp))
         Text(

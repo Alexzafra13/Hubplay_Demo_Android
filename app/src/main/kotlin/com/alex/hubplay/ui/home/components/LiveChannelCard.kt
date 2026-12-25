@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -121,16 +122,17 @@ private fun ChannelArt(item: Content.LiveChannel) {
             onState            = { if (it is AsyncImagePainter.State.Error) logoFailed = true },
             modifier           = Modifier
                 .fillMaxSize()
-                .padding(20.dp),
+                .padding(ArtPadding),
         )
     } else {
         Text(
             text       = (item.logoInitials ?: initialsFromName(item.title)).take(3),
             style      = MaterialTheme.typography.headlineLarge,
             color      = parseHex(item.logoFg) ?: Color.White,
-            fontSize   = 42.sp,
+            fontSize   = 34.sp,
             fontWeight = FontWeight.Bold,
             textAlign  = TextAlign.Center,
+            modifier   = Modifier.padding(ArtPadding),
         )
     }
 }
@@ -160,6 +162,8 @@ private fun parseHex(s: String?): Color? {
     }
 }
 
-/** 320 × 180: misma altura que el resto de cards de Inicio (ver HomeScreen). */
+/** Deja libre la franja de abajo, donde van el nombre y el programa. */
+private val ArtPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 36.dp)
+
 /** Mismo tamaño que las tarjetas apaisadas de los demás rails (16:9 a [RAIL_CARD_HEIGHT]). */
 private val LIVE_CARD_WIDTH = railCardWidth(CardStyle.Landscape)

@@ -60,6 +60,16 @@ class AuthInterceptorTest {
         assertThat(tokens.state.accessToken).isNull()
     }
 
+    @Test
+    fun `a wrong PIN is sent only once and keeps the session`() {
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":{"code":"INVALID_CREDENTIALS"}}"""))
+
+        call { error("must not refresh") }
+
+        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(tokens.state.accessToken).isEqualTo("old")
+    }
+
     private fun call(refresh: () -> AuthTokenEnvelopeDto): String? {
         val api = object : AuthApi by unused() {
             override suspend fun refresh(body: RefreshRequest) = refresh()

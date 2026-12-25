@@ -15,6 +15,9 @@ import kotlinx.coroutines.withContext
  * Retrofit + TokenStore. Tests swap in a [FakeHomeRepository].
  */
 interface HomeRepository {
+    /** Lo mismo, contestado al momento con lo guardado en disco; null si no hay caché (tests). */
+    val saved: HomeRepository? get() = null
+
     suspend fun fetchContinueWatching(): List<Content.Resumable>
     suspend fun fetchTrending(limit: Int = 12): List<Content>
     suspend fun fetchRecommended(limit: Int = 5): List<Content>
@@ -67,6 +70,7 @@ interface HomeRepository {
 class HomeRepositoryImpl(
     private val api:        HubplayApi,
     private val tokenStore: TokenStore,
+    override val saved:     HomeRepository? = null,
 ) : HomeRepository {
 
     override suspend fun fetchContinueWatching(): List<Content.Resumable> {

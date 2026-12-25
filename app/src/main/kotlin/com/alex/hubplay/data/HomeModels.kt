@@ -67,29 +67,36 @@ data class CollectionDetail(
     val items:       List<Content>,
 )
 
+/** Los rails de Inicio, ya en su orden. Los vacíos están pero no se pintan ([visible]). */
 @Immutable
-data class HomeData(
-    val hero:             List<Content>             = emptyList(),
-    val continueWatching: List<Content.Resumable>   = emptyList(),
-    val nextUp:           List<Content.Episode>     = emptyList(),
-    val trending:         List<Content>             = emptyList(),
-    val liveNow:          List<Content.LiveChannel> = emptyList(),
-    val rails:            List<HomeRailConfig>      = emptyList(),
-    /**
-     * Per-rail latest items, keyed by HomeRailConfig.id. Each
-     * `latest_in_library` rail in the layout gets its own entry,
-     * fetched with the library_id + type=movie|series filter so the
-     * card shape matches what the user expects (no episode pollution).
-     */
-    val latestByRailId:   Map<String, List<Content>> = emptyMap(),
-    /** Federación: items de amigos a medio ver y lo último que han añadido. */
-    val sharedContinue:   List<Content.Shared>      = emptyList(),
-    val sharedRecent:     List<Content.Shared>      = emptyList(),
-    /** Rails de descubrimiento que la web pinta fuera del layout configurable. */
-    val becauseYouWatched: List<Content>            = emptyList(),
-    val recommended:       List<Content>            = emptyList(),
-    val collections:       List<Content.Collection> = emptyList(),
-    val favoriteChannels:  List<Content.LiveChannel> = emptyList(),
+data class HomeData(val rails: List<HomeRailContent> = emptyList()) {
+
+    /** Lo que se pinta: un rail sin nada dentro no deja hueco. */
+    val visible: List<HomeRailContent> = rails.filter { it.items.isNotEmpty() }
+
+    fun rail(type: HomeRailType): HomeRailContent? = rails.firstOrNull { it.config.type == type }
+
+    fun items(type: HomeRailType): List<Content> = rail(type)?.items.orEmpty()
+
+    /** Los mismos rails con el contenido nuevo de [fresh] (los que no estén aquí se ignoran). */
+    fun with(fresh: List<HomeRailContent>): HomeData {
+        val byId = fresh.associateBy { it.config.id }
+        return HomeData(rails.map { old -> old.replacedBy(byId[old.config.id]) })
+    }
+
+    /** Lo de antes tal cual si no ha cambiado: con la misma lista, Compose no repinta el rail. */
+    private fun HomeRailContent.replacedBy(fresh: HomeRailContent?): HomeRailContent = when {
+        fresh == null || fresh == this -> this
+        fresh.items == items           -> fresh.copy(items = items)
+        else                           -> fresh
+    }
+}
+
+/** Un rail de Inicio y lo que lleva dentro. */
+@Immutable
+data class HomeRailContent(
+    val config: HomeRailConfig,
+    val items:  List<Content> = emptyList(),
 )
 
 /** A single rail's place in the home layout. */

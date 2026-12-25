@@ -500,12 +500,6 @@ data class StatusResponse(
 }
 
 @JsonClass(generateAdapter = true)
-data class GroupsResponse(
-    /** Plain list of group_name strings as they appear in the M3U. */
-    val data: List<String>? = null,
-)
-
-@JsonClass(generateAdapter = true)
 data class EPGProgramDto(
     val id:                                String? = null,
     val title:                             String? = null,

@@ -1,6 +1,7 @@
 package com.alex.hubplay.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +26,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -51,10 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.HomeRailType
+import com.alex.hubplay.data.OPTIONAL_HOME_RAILS
 import com.alex.hubplay.data.homeRailTitle
 import com.alex.hubplay.ui.components.BackPill
 import com.alex.hubplay.ui.components.HeroIconButton
-import com.alex.hubplay.ui.home.OPTIONAL_HOME_RAILS
+import com.alex.hubplay.ui.components.TvButton
 import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.BgCard
@@ -103,7 +105,7 @@ fun HomeLayoutScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(text = err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.width(12.dp))
-                    TextButton(onClick = viewModel::clearError) { Text(stringResource(R.string.action_dismiss)) }
+                    TvButton(label = stringResource(R.string.action_dismiss), onClick = viewModel::clearError)
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -111,9 +113,7 @@ fun HomeLayoutScreen(
                 ui.isLoading && ui.sections.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
-                ui.sections.isEmpty() && !ui.isLoading -> TextButton(onClick = viewModel::load) {
-                    Text(stringResource(R.string.action_retry))
-                }
+                ui.sections.isEmpty() && !ui.isLoading -> TvButton(label = stringResource(R.string.action_retry), onClick = viewModel::load)
                 else -> LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding      = PaddingValues(bottom = 24.dp),
@@ -170,6 +170,7 @@ private fun RailRow(
             .fillMaxWidth()
             .clip(shape)
             .background(if (focused) BgCard else BgCard.copy(alpha = ROW_IDLE_ALPHA))
+            .border(2.dp, if (focused) Color.White else Color.Transparent, shape)
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
                 val isSelect = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter

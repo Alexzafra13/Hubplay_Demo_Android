@@ -155,8 +155,7 @@ data class PlayerUiState(
     }
 
     /**
-     * Helper for [com.alex.hubplay.ui.player.MiniEpgRail] — neighbour
-     * window centered on the current channel.
+     * Los canales de alrededor del que suena, para pedir su guía.
      *
      * @param radius how many channels to take to either side. 3 ⇒ up
      *               to 7 cards total (3 + current + 3), clamped at the

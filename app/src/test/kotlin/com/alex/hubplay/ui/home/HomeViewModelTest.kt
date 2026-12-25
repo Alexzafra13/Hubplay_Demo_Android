@@ -5,22 +5,29 @@ import com.alex.hubplay.data.CollectionDetail
 import com.alex.hubplay.data.CollectionSummary
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.FakePeersApi
+import com.alex.hubplay.data.HomeLoader
+import com.alex.hubplay.data.HomeLoaders
 import com.alex.hubplay.data.HomeRailConfig
 import com.alex.hubplay.data.HomeRailType
 import com.alex.hubplay.data.HomeRepository
 import com.alex.hubplay.data.IdentifyCandidate
 import com.alex.hubplay.data.MeEvent
 import com.alex.hubplay.data.MediaKind
+import com.alex.hubplay.data.OPTIONAL_HOME_RAILS
 import com.alex.hubplay.data.PeersRepository
 import com.alex.hubplay.data.PersonDetail
 import com.alex.hubplay.data.StudioDetail
 import com.alex.hubplay.data.api.dto.PeerItemDto
+import com.alex.hubplay.data.defaultHomeLayout
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -58,8 +65,8 @@ class HomeViewModelTest {
         val ui = vm.ui.value
         assertThat(ui.isLoading).isFalse()
         assertThat(ui.error).isNull()
-        assertThat(ui.data.trending).hasSize(2)
-        assertThat(ui.data.continueWatching).hasSize(1)
+        assertThat(ui.data.items(HomeRailType.Trending)).hasSize(2)
+        assertThat(ui.data.items(HomeRailType.ContinueWatching)).hasSize(1)
     }
 
     @Test
@@ -89,7 +96,6 @@ class HomeViewModelTest {
         val repo = FakeHomeRepository(trending = listOf(movie("t1"), movie("t2")))
         val vm = viewModel(repo)
         advanceUntilIdle()
-        vm.onCardFocused(movie("t1")) // la primera la traga la puerta del primer foco
 
         // "lost" no está en el fake: su ficha falla, como en un corte de red.
         for (id in listOf("lost", "t2", "lost")) {
@@ -112,20 +118,8 @@ class HomeViewModelTest {
         val ui = vm.ui.value
         assertThat(ui.isLoading).isFalse()
         assertThat(ui.error).isNull()
-        assertThat(ui.data.trending).hasSize(1)
-        assertThat(ui.data.continueWatching).isEmpty()
-    }
-
-    @Test
-    fun `hero is first 5 trending items`() = runTest {
-        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val trending = (1..8).map { movie("t$it") }
-        val vm = viewModel(FakeHomeRepository(trending = trending))
-        advanceUntilIdle()
-
-        assertThat(vm.ui.value.data.hero).hasSize(5)
-        assertThat(vm.ui.value.data.hero.map { it.id })
-            .containsExactly("t1", "t2", "t3", "t4", "t5").inOrder()
+        assertThat(ui.data.items(HomeRailType.Trending)).hasSize(1)
+        assertThat(ui.data.items(HomeRailType.ContinueWatching)).isEmpty()
     }
 
     @Test
@@ -137,21 +131,7 @@ class HomeViewModelTest {
         vm.onCardFocused(movie("t1"))
         advanceUntilIdle()
 
-        assertThat(vm.focusedItemForUi.value?.id).isEqualTo("t1")
-    }
-
-    @Test
-    fun `saveScrollSnapshot persists and exposes snapshot`() = runTest {
-        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val vm = viewModel(FakeHomeRepository())
-        advanceUntilIdle()
-
-        val focused = mapOf("rail-1" to "item-a", "rail-2" to "item-b")
-        vm.saveScrollSnapshot(railIndex = 2, focusedItemIdByRail = focused)
-
-        val snap = vm.scrollSnapshot.value
-        assertThat(snap.railIndex).isEqualTo(2)
-        assertThat(snap.focusedItemIdByRail).isEqualTo(focused)
+        assertThat(vm.focusedItem.value?.id).isEqualTo("t1")
     }
 
     @Test
@@ -162,10 +142,10 @@ class HomeViewModelTest {
             trending = listOf(movie("t1"), movie("t2")),
             continueWatching = listOf(movie("cw1")),
         )
-        val vm = HomeViewModel(repo, events)
+        val vm = HomeViewModel(repo, events, optionalRails = flowOf(setOf(HomeRailType.Trending)))
         advanceUntilIdle()
-        assertThat(vm.ui.value.data.continueWatching).hasSize(1)
-        val trendingBefore = vm.ui.value.data.trending
+        assertThat(vm.ui.value.data.items(HomeRailType.ContinueWatching)).hasSize(1)
+        val trendingBefore = vm.ui.value.data.items(HomeRailType.Trending)
 
         // El servidor pasa a tener 2 items en Continuar viendo; un
         // ProgressUpdated debe refrescar SOLO ese rail tras el debounce,
@@ -174,8 +154,8 @@ class HomeViewModelTest {
         events.tryEmit(MeEvent.ProgressUpdated(itemId = "cw1", positionTicks = 1L, completed = false))
         advanceUntilIdle()
 
-        assertThat(vm.ui.value.data.continueWatching).hasSize(2)
-        assertThat(vm.ui.value.data.trending).isEqualTo(trendingBefore)
+        assertThat(vm.ui.value.data.items(HomeRailType.ContinueWatching)).hasSize(2)
+        assertThat(vm.ui.value.data.items(HomeRailType.Trending)).isEqualTo(trendingBefore)
     }
 
     @Test
@@ -189,26 +169,22 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `friends rails are appended after the server layout only when they have items`() = runTest {
+    fun `friends rails go last and only when they have items`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val layout = listOf(HomeRailConfig("cw", HomeRailType.ContinueWatching, null, "Continuar viendo"))
         val peers = PeersRepository(
             FakePeersApi(
                 recent = listOf(PeerItemDto(id = "m1", type = "movie", title = "Dune", peerId = "p1", peerName = "Pedro")),
             ),
         ) { "https://hub.example" }
-        val vm = HomeViewModel(
-            FakeHomeRepository(trending = listOf(movie("t1")), layout = layout),
-            emptyFlow(),
-            peers,
-        )
+        val repo = FakeHomeRepository(trending = listOf(movie("t1")), continueWatching = listOf(movie("cw1")))
+        val vm = viewModel(repo, HomeLoaders(HomeLoader(repo, peers)))
         advanceUntilIdle()
 
-        val data = vm.ui.value.data
+        val rails = vm.ui.value.data.visible
         // "Seguir viendo de tus amigos" está vacío: no sale ese rail.
-        assertThat(data.rails.map { it.type })
+        assertThat(rails.map { it.config.type })
             .containsExactly(HomeRailType.ContinueWatching, HomeRailType.Trending, HomeRailType.SharedRecent).inOrder()
-        assertThat(data.sharedRecent.single().peerName).isEqualTo("Pedro")
+        assertThat((rails.last().items.single() as Content.Shared).peerName).isEqualTo("Pedro")
     }
 
     @Test
@@ -217,7 +193,6 @@ class HomeViewModelTest {
         val repo = FakeHomeRepository(trending = listOf(movie("t1")))
         val vm = viewModel(repo)
         advanceUntilIdle()
-        vm.onCardFocused(movie("t1")) // la primera la traga la puerta del primer foco
 
         vm.onCardFocused(Content.Shared(id = "m1", title = "Dune", peerId = "p1", peerName = "Pedro"))
         advanceUntilIdle()
@@ -269,21 +244,20 @@ class HomeViewModelTest {
 
         vm.removeFromContinueWatching(movie("cw1"))
         advanceUntilIdle()
-        assertThat(vm.ui.value.data.continueWatching.map { it.id }).containsExactly("cw2")
+        assertThat(vm.ui.value.data.items(HomeRailType.ContinueWatching).map { it.id }).containsExactly("cw2")
         assertThat(repo.removed).containsExactly("cw1")
 
         repo.failRemove = true
         vm.removeFromContinueWatching(movie("cw2"))
         advanceUntilIdle()
-        assertThat(vm.ui.value.data.continueWatching.map { it.id }).containsExactly("cw2")
+        assertThat(vm.ui.value.data.items(HomeRailType.ContinueWatching).map { it.id }).containsExactly("cw2")
     }
 
     @Test
-    fun `discovery rails follow the server layout in the web order and skip the empty ones`() = runTest {
+    fun `discovery rails follow the server layout in order and skip the empty ones`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val layout = listOf(HomeRailConfig("cw", HomeRailType.ContinueWatching, null, "Continuar viendo"))
         val vm = viewModel(
-            FakeHomeRepository(trending = listOf(movie("t1")), layout = layout).apply {
+            FakeHomeRepository(trending = listOf(movie("t1")), continueWatching = listOf(movie("cw1"))).apply {
                 because     = BecauseYouWatched(seedTitle = "Dune", items = listOf(movie("b1"), movie("b2")))
                 recommended = listOf(movie("r1"))
                 collections = listOf(CollectionSummary("c1", "Saga Dune", 2, posterUrl = null, backdropUrl = null))
@@ -291,18 +265,18 @@ class HomeViewModelTest {
         )
         advanceUntilIdle()
 
-        val data = vm.ui.value.data
+        val rails = vm.ui.value.data.visible
         // Sin canales favoritos: ese rail no sale.
-        assertThat(data.rails.map { it.type }).containsExactly(
+        assertThat(rails.map { it.config.type }).containsExactly(
             HomeRailType.ContinueWatching,
             HomeRailType.Trending,
             HomeRailType.BecauseYouWatched,
             HomeRailType.Recommended,
             HomeRailType.Collections,
         ).inOrder()
-        assertThat(data.rails[2].title).isEqualTo("Porque viste Dune")
-        assertThat(data.becauseYouWatched.map { it.id }).containsExactly("b1", "b2").inOrder()
-        assertThat(data.collections.single().kind).isEqualTo(MediaKind.Collection)
+        assertThat(rails[2].config.title).isEqualTo("Porque viste Dune")
+        assertThat(rails[2].items.map { it.id }).containsExactly("b1", "b2").inOrder()
+        assertThat(rails[4].items.single().kind).isEqualTo(MediaKind.Collection)
     }
 
     @Test
@@ -318,14 +292,75 @@ class HomeViewModelTest {
 
         val ui = vm.ui.value
         assertThat(ui.error).isNull()
-        assertThat(ui.data.trending).hasSize(1)
-        assertThat(ui.data.rails.map { it.type }).containsExactly(HomeRailType.Trending, HomeRailType.FavoriteChannels)
+        assertThat(ui.data.visible.map { it.config.type })
+            .containsExactly(HomeRailType.Trending, HomeRailType.FavoriteChannels)
+    }
+
+    @Test
+    fun `rails the profile has not enabled are not even asked for`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val repo = FakeHomeRepository(trending = listOf(movie("t1")), continueWatching = listOf(movie("cw1")))
+        val vm = HomeViewModel(repo, emptyFlow())
+        advanceUntilIdle()
+
+        assertThat(vm.ui.value.data.visible.map { it.config.type }).containsExactly(HomeRailType.ContinueWatching)
+        assertThat(repo.trendingRequests).isEqualTo(0)
+    }
+
+    @Test
+    fun `a slow rail does not hold back the ones above`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val repo = FakeHomeRepository(
+            continueWatching = listOf(movie("cw1")),
+            liveNow          = listOf(Content.LiveChannel(id = "ch1", title = "La 1")),
+        ).apply { liveNowDelayMs = 5_000 }
+        val vm = viewModel(repo)
+
+        advanceTimeBy(1_000)
+        assertThat(vm.ui.value.isLoading).isFalse()
+        assertThat(vm.ui.value.data.visible.map { it.config.type }).containsExactly(HomeRailType.ContinueWatching)
+
+        advanceUntilIdle()
+        assertThat(vm.ui.value.data.visible.map { it.config.type })
+            .containsExactly(HomeRailType.ContinueWatching, HomeRailType.LiveNow).inOrder()
+    }
+
+    @Test
+    fun `what was saved shows while the server answers and stays if it does not`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val saved = FakeHomeRepository(continueWatching = listOf(movie("old")))
+        val dead = FakeHomeRepository(throwOnAll = true)
+        val vm = viewModel(dead, HomeLoaders(HomeLoader(dead), HomeLoader(saved)))
+        advanceUntilIdle()
+
+        assertThat(vm.ui.value.error).isNull()
+        assertThat(vm.ui.value.data.items(HomeRailType.ContinueWatching).map { it.id }).containsExactly("old")
+    }
+
+    @Test
+    fun `coming back after a long while asks for everything again`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var now = 1_000L
+        val repo = FakeHomeRepository(continueWatching = listOf(movie("cw1")))
+        val vm = HomeViewModel(repo, emptyFlow(), clock = { now })
+        advanceUntilIdle()
+        repo.continueWatchingOverride = listOf(movie("cw2"))
+
+        vm.onShown()
+        advanceUntilIdle()
+        assertThat(vm.ui.value.data.items(HomeRailType.ContinueWatching).map { it.id }).containsExactly("cw1")
+
+        now += 60 * 60_000L
+        vm.onShown()
+        advanceUntilIdle()
+        assertThat(vm.ui.value.data.items(HomeRailType.ContinueWatching).map { it.id }).containsExactly("cw2")
     }
 
     // ─── Helpers ────────────────────────────────────────────────────────
 
-    private fun viewModel(repo: HomeRepository) =
-        HomeViewModel(repo, emptyFlow<MeEvent>())
+    /** Con todos los rails opcionales puestos. */
+    private fun viewModel(repo: HomeRepository, loaders: HomeLoaders = HomeLoaders(HomeLoader(repo))) =
+        HomeViewModel(repo, emptyFlow(), loaders, flowOf(OPTIONAL_HOME_RAILS.toSet()))
 
     private fun movie(id: String): Content.Movie =
         Content.Movie(id = id, title = "Title $id")
@@ -335,7 +370,6 @@ class HomeViewModelTest {
         private val continueWatching: List<Content.Resumable> = emptyList(),
         private val nextUp: List<Content.Episode> = emptyList(),
         private val liveNow: List<Content.LiveChannel> = emptyList(),
-        private val layout: List<HomeRailConfig> = emptyList(),
         private val libraries: Map<String, String> = emptyMap(),
         private val throwOnAll: Boolean = false,
         private val throwOnContinueWatching: Boolean = false,
@@ -348,12 +382,15 @@ class HomeViewModelTest {
         var collections: List<CollectionSummary> = emptyList()
         var favorites: List<Content.LiveChannel> = emptyList()
         var throwOnBecause = false
+        var liveNowDelayMs = 0L
+        var trendingRequests = 0
 
         /** Permite cambiar el rail de Continuar viendo tras construir el
          *  fake, para verificar el refresco selectivo por SSE. */
         var continueWatchingOverride: List<Content.Resumable>? = null
 
         override suspend fun fetchTrending(limit: Int): List<Content> {
+            trendingRequests++
             if (throwOnAll) throw RuntimeException("network")
             return trending
         }
@@ -378,12 +415,13 @@ class HomeViewModelTest {
             return nextUp
         }
         override suspend fun fetchLiveNow(limit: Int): List<Content.LiveChannel> {
+            delay(liveNowDelayMs)
             if (throwOnAll) throw RuntimeException("network")
             return liveNow
         }
         override suspend fun fetchHomeLayout(): List<HomeRailConfig> {
             if (throwOnAll) throw RuntimeException("network")
-            return layout
+            return defaultHomeLayout()
         }
         override suspend fun fetchLibraries(): Map<String, String> {
             if (throwOnAll) throw RuntimeException("network")

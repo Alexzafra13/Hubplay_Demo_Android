@@ -1,5 +1,6 @@
 package com.alex.hubplay.ui.components
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -7,7 +8,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 
 /**
  * Lo que una pantalla dentro de [TvShell] puede pedirle al armazón:
@@ -70,4 +75,18 @@ fun ShellContentEntry(entry: () -> FocusRequester?) {
         chrome?.contentEntry = entry
         onDispose { if (chrome?.contentEntry === entry) chrome.contentEntry = null }
     }
+}
+
+/**
+ * Para una fila de botones o tarjetas: ← desde el primero abre el menú
+ * lateral. Sin esto manda la geometría, y en la ficha caía en "Ver más", que
+ * empieza unos píxeles más a la izquierda que "Reproducir".
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun Modifier.leftOpensMenu(): Modifier {
+    val menu = LocalShellChrome.current?.menuEntry ?: return this
+    return focusProperties {
+        exit = { direction -> if (direction == FocusDirection.Left) menu else FocusRequester.Default }
+    }.focusGroup()
 }

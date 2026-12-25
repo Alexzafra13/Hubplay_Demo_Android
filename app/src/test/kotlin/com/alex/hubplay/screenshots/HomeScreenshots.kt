@@ -8,16 +8,18 @@ import com.alex.hubplay.data.BecauseYouWatched
 import com.alex.hubplay.data.CollectionSummary
 import com.alex.hubplay.data.HomeRailConfig
 import com.alex.hubplay.data.HomeRailType
+import com.alex.hubplay.data.OPTIONAL_HOME_RAILS
 import com.alex.hubplay.ui.home.HomeActions
 import com.alex.hubplay.ui.home.HomeScreen
 import com.alex.hubplay.ui.home.HomeViewModel
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Test
 
 class HomeScreenshots : ScreenshotTest() {
 
     private fun showHome(repo: SampleHomeRepository = SampleHomeRepository()) {
-        val vm = HomeViewModel(repo, emptyFlow())
+        val vm = HomeViewModel(repo, emptyFlow(), optionalRails = flowOf(OPTIONAL_HOME_RAILS.toSet()))
         setTvContent {
             HomeScreen(
                 viewModel = vm,
@@ -29,7 +31,6 @@ class HomeScreenshots : ScreenshotTest() {
                     onPlayShared = { _, _ -> },
                     onNavigateToTab = {},
                 ),
-                profileName = "Alex",
             )
         }
         settle(2500)
@@ -51,7 +52,6 @@ class HomeScreenshots : ScreenshotTest() {
                     onOpenItem = { _, _ -> }, onPlayItem = { _, _ -> }, onPlayChannel = {},
                     onOpenShared = {}, onPlayShared = { _, _ -> }, onNavigateToTab = {},
                 ),
-                profileName = "Alex",
             )
         }
         settle(2500)
@@ -59,7 +59,7 @@ class HomeScreenshots : ScreenshotTest() {
         press(KEYCODE_DPAD_RIGHT) // hero
         press(KEYCODE_DPAD_DOWN, settleMs = 1200) // Continuar viendo (foco en la 1.ª)
         press(KEYCODE_DPAD_DOWN, settleMs = 1200) // A continuación
-        compose.runOnUiThread { vm.removeFromContinueWatching(vm.ui.value.data.continueWatching.first()) }
+        compose.runOnUiThread { vm.removeFromContinueWatching(vm.ui.value.data.items(HomeRailType.ContinueWatching).first()) }
         settle(1500)
         snap("home_14_removed_elsewhere")
         // Desmontar Inicio (como al navegar a otra pantalla).

@@ -21,7 +21,7 @@ import okhttp3.Response
  * NOTE: this client is only ever used for backend traffic (Retrofit's
  * placeholder + backend image URLs). Third-party image hosts (TMDb art
  * on the "Más como esto" rail) are routed through a separate plain client
- * — see `AppContainer.imageCallFactory` — so they never reach this
+ * — see `HttpClients.images` — so they never reach this
  * interceptor (which would otherwise rewrite their host to the server).
  */
 class BaseUrlInterceptor(private val tokenStore: TokenStore) : Interceptor {

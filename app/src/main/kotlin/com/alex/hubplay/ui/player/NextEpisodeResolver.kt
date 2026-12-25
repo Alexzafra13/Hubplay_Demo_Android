@@ -1,6 +1,9 @@
 package com.alex.hubplay.ui.player
 
 import androidx.compose.runtime.Immutable
+import com.alex.hubplay.data.api.HubplayApi
+import com.alex.hubplay.data.api.dto.ItemDetailDto
+import com.alex.hubplay.data.api.dto.ItemSummaryDto
 
 /**
  * Minimal projection of a sibling episode for next-episode arithmetic.
@@ -76,3 +79,34 @@ object NextEpisodeResolver {
     fun firstEpisode(episodes: List<EpisodeRef>): EpisodeRef? =
         episodes.minByOrNull { it.episodeNumber ?: Int.MAX_VALUE }
 }
+
+/**
+ * Deterministic sibling walk: next episode within the season, and
+ * when the credits belong to a season finale, the first episode of
+ * the following season. Returns null at the very end of the series.
+ */
+internal suspend fun HubplayApi.findNextEpisode(current: ItemDetailDto): NextEpisodeInfo? {
+    val seasonId = current.parentId ?: return null
+    val siblings = getChildren(seasonId).data.orEmpty().mapNotNull { it.toEpisodeRef() }
+    NextEpisodeResolver.nextAfter(current.id, siblings)?.let { return it.toInfo() }
+
+    val seriesId = current.seriesId ?: return null
+    val seasons = getChildren(seriesId).data.orEmpty()
+        .filter { it.type == "season" }
+        .map { SeasonRef(id = it.id, seasonNumber = it.seasonNumber) }
+    val nextSeason = NextEpisodeResolver.seasonFollowing(seasonId, seasons) ?: return null
+    val episodes = getChildren(nextSeason.id).data.orEmpty().mapNotNull { it.toEpisodeRef() }
+    return NextEpisodeResolver.firstEpisode(episodes)?.toInfo()
+}
+
+private fun ItemSummaryDto.toEpisodeRef(): EpisodeRef? {
+    if (type != null && type != "episode") return null
+    return EpisodeRef(id = id, title = title, seasonNumber = seasonNumber, episodeNumber = episodeNumber)
+}
+
+private fun EpisodeRef.toInfo() = NextEpisodeInfo(
+    id            = id,
+    title         = title,
+    seasonNumber  = seasonNumber,
+    episodeNumber = episodeNumber,
+)

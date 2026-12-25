@@ -45,7 +45,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -91,10 +93,17 @@ internal fun ExploreRows(
             ui.lists.forEach { add(ExploreRow.Source(it)) }
         }
     }
-    // Foco inicial en la primera tarjeta (no en el buscador: abriría el teclado).
-    val firstRail = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { firstRail.requestFocus() } }
-    val onFocused = remember(hero) { { item: Content -> hero.value = item } }
+    // Foco inicial en una tarjeta (no en el buscador): la última en la que se
+    // estuvo, al volver de una ficha, o la primera.
+    var lastRow by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastItem by rememberSaveable { mutableStateOf<String?>(null) }
+    val entryRow = remember { rows.firstOrNull { it.key == lastRow }?.key ?: rows.firstOrNull()?.key }
+    val entryItem = remember { lastItem }
+    val entryRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { entryRequester.requestFocus() }
+    }
 
     // Como en Inicio: el rail con foco sube arriba del todo y asoma el siguiente.
     val listState = rememberLazyListState()
@@ -113,26 +122,33 @@ internal fun ExploreRows(
             ) {
                 itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
                     Box(modifier = Modifier.onFocusChanged { if (it.hasFocus) focusedRow = index }) {
-                        val requester = if (index == 0) firstRail else null
+                        val isEntry = row.key == entryRow
+                        val focus = RailFocus(
+                            requester = entryRequester.takeIf { isEntry },
+                            itemId    = entryItem.takeIf { isEntry },
+                            onFocused = { item ->
+                                hero.value = item
+                                lastRow = row.key
+                                lastItem = item.id
+                            },
+                        )
                         when (row) {
                             is ExploreRow.Continue -> RailSlot {
-                                ContinueRail(row.items, actions.onResume, onFocused, requester)
+                                ContinueRail(row.items, actions.onResume, focus)
                             }
                             is ExploreRow.Featured -> RailSlot {
                                 TitlesRail(
                                     title     = featuredTitle(row.id),
                                     items     = row.items,
                                     onOpen    = actions.onOpenTitle,
-                                    onFocused = onFocused,
-                                    requester = requester,
+                                    focus     = focus,
                                 )
                             }
                             is ExploreRow.Source   -> SourceRail(
                                 list      = row.list,
                                 rail      = ui.listRails[row.list.key],
                                 actions   = actions,
-                                onFocused = onFocused,
-                                requester = requester,
+                                focus     = focus,
                                 onVisible = onListVisible,
                             )
                         }
@@ -151,6 +167,13 @@ internal fun ExploreRows(
     }
 }
 
+/** El foco de una fila: por dónde entrar ([requester] y [itemId], solo en la de entrada) y a quién avisar. */
+private class RailFocus(
+    val requester: FocusRequester?,
+    val itemId:    String?,
+    val onFocused: (Content) -> Unit,
+)
+
 /** Alto fijo por fila: así sube exacta al enfocarla y nada salta al cargar. */
 @Composable
 private fun RailSlot(content: @Composable () -> Unit) {
@@ -161,8 +184,7 @@ private fun RailSlot(content: @Composable () -> Unit) {
 private fun ContinueRail(
     items:     List<OnlineProgress>,
     onResume:  (OnlineProgress) -> Unit,
-    onFocused: (Content) -> Unit,
-    requester: FocusRequester?,
+    focus:     RailFocus,
 ) {
     val cards = remember(items) { items.map { it.toContent() } }
     val byKey = remember(items) { items.associateBy { it.continueKey } }
@@ -170,9 +192,10 @@ private fun ContinueRail(
         title              = stringResource(R.string.explore_continue),
         items              = cards,
         style              = CardStyle.PosterCompact,
-        onFocused          = onFocused,
+        onFocused          = focus.onFocused,
+        initialFocusedItemId = focus.itemId,
         onClick            = { card -> byKey[card.id]?.let(onResume) },
-        railFocusRequester = requester,
+        railFocusRequester = focus.requester,
     )
 }
 
@@ -181,8 +204,7 @@ private fun TitlesRail(
     title:     String,
     items:     List<OnlineTitle>,
     onOpen:    (OnlineTitle) -> Unit,
-    onFocused: (Content) -> Unit,
-    requester: FocusRequester?,
+    focus:     RailFocus,
     badge:     String? = null,
     onSeeAll:  (() -> Unit)? = null,
 ) {
@@ -194,8 +216,9 @@ private fun TitlesRail(
     BaseRail(
         title              = title,
         items              = cards,
-        onFocused          = onFocused,
-        railFocusRequester = requester,
+        onFocused          = focus.onFocused,
+        initialFocusedItemId = focus.itemId,
+        railFocusRequester = focus.requester,
         extras             = extras,
     ) { item, onItemFocused, mod ->
         MediaCard(
@@ -215,8 +238,7 @@ private fun SourceRail(
     list:      OnlineList,
     rail:      ListRail?,
     actions:   ExploreActions,
-    onFocused: (Content) -> Unit,
-    requester: FocusRequester?,
+    focus:     RailFocus,
     onVisible: (OnlineList) -> Unit,
 ) {
     LaunchedEffect(list.key) { onVisible(list) }
@@ -229,8 +251,7 @@ private fun SourceRail(
                 title     = list.name,
                 items     = rail.items,
                 onOpen    = actions.onOpenTitle,
-                onFocused = onFocused,
-                requester = requester,
+                focus     = focus,
                 badge     = badge,
                 onSeeAll  = if (list.paged) ({ actions.onOpenList(list) }) else null,
             )

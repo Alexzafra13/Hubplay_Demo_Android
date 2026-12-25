@@ -153,11 +153,11 @@ private fun CollapsedHero(
                 MoreLink(
                     expanded = false,
                     onClick  = onMore,
-                    modifier = Modifier.focusRequester(focus.more).heroEntrance(progress, step = 3),
+                    modifier = Modifier.leftOpensMenu().focusRequester(focus.more).heroEntrance(progress, step = 3),
                 )
             }
             Spacer(Modifier.height(26.dp))
-            ActionsRow(config = config, focus = focus, modifier = Modifier.heroEntrance(progress, step = 4))
+            ActionsRow(config = config, focus = focus, modifier = Modifier.leftOpensMenu().heroEntrance(progress, step = 4))
         }
     }
 }

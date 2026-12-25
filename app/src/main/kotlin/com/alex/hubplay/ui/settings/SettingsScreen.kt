@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.BugReport
@@ -32,28 +32,36 @@ import androidx.compose.material.icons.outlined.SwitchAccount
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
+import com.alex.hubplay.ui.components.BackPill
+import com.alex.hubplay.ui.components.ConfirmTvButton
+import com.alex.hubplay.ui.components.TvButton
 import com.alex.hubplay.ui.theme.BgBase
 
 /**
@@ -72,173 +80,35 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     actions:   SettingsActions,
 ) {
-    val onBack                = actions.onBack
-    val onLogOut              = actions.onLogOut
-    val onForgetServer        = actions.onForgetServer
-    val onChangeProfile       = actions.onChangeProfile
-    val onReorderChannels     = actions.onReorderChannels
-    val onOpenHomeLayout      = { actions.onOpen(SettingsTarget.HomeLayout) }
-    val onOpenTrustedServers  = { actions.onOpen(SettingsTarget.TrustedServers) }
     val ui by viewModel.ui.collectAsState()
     var showCrashDialog by remember { mutableStateOf(false) }
+    val lastButton = rememberSaveable { mutableStateOf<String?>(null) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = BgBase) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top bar: back + title — deliberately plain (not the TopNav
-            // tab bar) so Settings reads as a modal subscreen rather than
-            // another tab destination.
-            Row(
-                modifier              = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment     = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector        = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back),
-                        tint               = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text       = stringResource(R.string.settings_title),
-                    style      = MaterialTheme.typography.headlineSmall,
-                    color      = MaterialTheme.colorScheme.onBackground,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-
+            SettingsHeader(stringResource(R.string.settings_title), actions.onBack)
             Box(
                 modifier         = Modifier.fillMaxSize().padding(horizontal = 32.dp),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 // verticalScroll: sin él, todo lo que quedaba bajo el pliegue
-                // ("Reordenar canales", servidores de confianza, diagnóstico…)
                 // era inalcanzable con el mando: el foco no bajaba de la
                 // última tarjeta visible.
-                Column(
-                    modifier            = Modifier
-                        .widthIn(max = 720.dp)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    Spacer(Modifier.height(8.dp))
-
-                    SectionCard(title = stringResource(R.string.settings_section_server), icon = Icons.Outlined.Dns) {
-                        InfoRow(label = stringResource(R.string.settings_label_url), value = ui.serverUrl ?: stringResource(R.string.settings_value_unknown))
-                        Spacer(Modifier.height(14.dp))
-                        // Two distinct exit doors. Log out keeps the URL so
-                        // re-pairing is one tap; Forget server wipes it.
-                        SecondaryAction(
-                            label   = stringResource(R.string.settings_action_logout),
-                            icon    = Icons.AutoMirrored.Filled.Logout,
-                            onClick = onLogOut,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        SecondaryAction(
-                            label   = stringResource(R.string.settings_action_change_server),
-                            icon    = Icons.Outlined.LinkOff,
-                            onClick = onForgetServer,
-                        )
-                    }
-
-                    val activeProfileName = ui.activeProfileName
-                    if (activeProfileName != null) {
-                        SectionCard(title = stringResource(R.string.settings_section_profile), icon = Icons.Outlined.SwitchAccount) {
-                            InfoRow(
-                                label = stringResource(R.string.settings_label_active_profile),
-                                value = activeProfileName,
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text  = stringResource(R.string.settings_profile_help),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            SecondaryAction(
-                                label   = stringResource(R.string.settings_action_change_profile),
-                                icon    = Icons.Outlined.SwitchAccount,
-                                onClick = onChangeProfile,
-                            )
-                        }
-                    }
-
-                    SectionCard(title = stringResource(R.string.settings_section_home), icon = Icons.Outlined.Home) {
-                        Text(
-                            text  = stringResource(R.string.settings_home_help),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        SecondaryAction(
-                            label   = stringResource(R.string.settings_action_home_layout),
-                            icon    = Icons.Outlined.ViewAgenda,
-                            onClick = onOpenHomeLayout,
-                        )
-                    }
-
-                    SectionCard(title = stringResource(R.string.settings_section_personalization), icon = Icons.Outlined.Tune) {
-                        Text(
-                            text  = stringResource(R.string.settings_personalization_help),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        SecondaryAction(
-                            label   = stringResource(R.string.settings_action_reorder_channels),
-                            icon    = Icons.Filled.SwapVert,
-                            onClick = onReorderChannels,
-                        )
-                    }
-
-                    SectionCard(title = stringResource(R.string.settings_section_trusted), icon = Icons.Outlined.Shield) {
-                        Text(
-                            text  = stringResource(R.string.settings_trusted_help),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SecondaryAction(
-                                label   = stringResource(R.string.settings_action_devices),
-                                icon    = Icons.Outlined.Devices,
-                                onClick = { actions.onOpen(SettingsTarget.Devices) },
-                            )
-                            SecondaryAction(
-                                label   = stringResource(R.string.settings_action_trusted_servers),
-                                icon    = Icons.Outlined.Shield,
-                                onClick = onOpenTrustedServers,
-                            )
-                        }
-                    }
-
-                    SectionCard(title = stringResource(R.string.settings_section_diagnostics), icon = Icons.Outlined.BugReport) {
-                        Text(
-                            text  = stringResource(R.string.settings_diagnostics_help),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SecondaryAction(
-                                label   = stringResource(R.string.settings_action_view_logs),
-                                icon    = Icons.Outlined.BugReport,
-                                onClick = { showCrashDialog = true },
-                            )
-                            SecondaryAction(
-                                label   = stringResource(R.string.settings_action_clear_logs),
-                                icon    = Icons.Outlined.DeleteSweep,
-                                onClick = { viewModel.clearCrashLog() },
-                            )
-                        }
-                    }
-
-                    SectionCard(title = stringResource(R.string.settings_section_about), icon = Icons.Outlined.Info) {
-                        InfoRow(label = stringResource(R.string.settings_label_version), value = ui.appVersion)
-                        InfoRow(label = stringResource(R.string.settings_label_build),   value = ui.buildFlavor)
-                        InfoRow(label = stringResource(R.string.settings_label_package), value = stringResource(R.string.settings_package_value))
+                CompositionLocalProvider(LocalLastButton provides lastButton) {
+                    Column(
+                        modifier            = Modifier
+                            .widthIn(max = 720.dp)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        ServerSection(ui.serverUrl, actions)
+                        ui.activeProfileName?.let { ProfileSection(it, actions) }
+                        PersonalisationSections(actions)
+                        TrustSection(actions)
+                        DiagnosticsSection(onViewLogs = { showCrashDialog = true }, onClearLogs = viewModel::clearCrashLog)
+                        AboutSection(ui)
                     }
                 }
             }
@@ -251,6 +121,157 @@ fun SettingsScreen(
             onDismiss = { showCrashDialog = false },
         )
     }
+}
+
+/** Flecha y título, común a Ajustes y sus subpantallas. */
+@Composable
+internal fun SettingsHeader(title: String, onBack: () -> Unit) {
+    Row(
+        modifier              = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalAlignment     = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        BackPill(onBack = onBack)
+        Text(
+            text       = title,
+            style      = MaterialTheme.typography.headlineSmall,
+            color      = MaterialTheme.colorScheme.onBackground,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+/** Dos salidas distintas: cerrar sesión conserva la dirección; olvidar el servidor, no. */
+@Composable
+private fun ServerSection(serverUrl: String?, actions: SettingsActions) {
+    SectionCard(title = stringResource(R.string.settings_section_server), icon = Icons.Outlined.Dns) {
+        InfoRow(
+            label = stringResource(R.string.settings_label_url),
+            value = serverUrl ?: stringResource(R.string.settings_value_unknown),
+        )
+        ActionRow {
+            ConfirmTvButton(stringResource(R.string.settings_action_logout), actions.onLogOut, icon = Icons.AutoMirrored.Filled.Logout)
+            ConfirmTvButton(stringResource(R.string.settings_action_change_server), actions.onForgetServer, icon = Icons.Outlined.LinkOff)
+        }
+    }
+}
+
+@Composable
+private fun ProfileSection(name: String, actions: SettingsActions) {
+    SectionCard(title = stringResource(R.string.settings_section_profile), icon = Icons.Outlined.SwitchAccount) {
+        InfoRow(label = stringResource(R.string.settings_label_active_profile), value = name)
+        HelpText(stringResource(R.string.settings_profile_help))
+        ActionRow {
+            SettingsButton(
+                label   = stringResource(R.string.settings_action_change_profile),
+                onClick = actions.onChangeProfile,
+                icon    = Icons.Outlined.SwitchAccount,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PersonalisationSections(actions: SettingsActions) {
+    SectionCard(title = stringResource(R.string.settings_section_home), icon = Icons.Outlined.Home) {
+        HelpText(stringResource(R.string.settings_home_help))
+        ActionRow {
+            SettingsButton(
+                label   = stringResource(R.string.settings_action_home_layout),
+                onClick = { actions.onOpen(SettingsTarget.HomeLayout) },
+                icon    = Icons.Outlined.ViewAgenda,
+            )
+        }
+    }
+    SectionCard(title = stringResource(R.string.settings_section_personalization), icon = Icons.Outlined.Tune) {
+        HelpText(stringResource(R.string.settings_personalization_help))
+        ActionRow {
+            SettingsButton(
+                label   = stringResource(R.string.settings_action_reorder_channels),
+                onClick = actions.onReorderChannels,
+                icon    = Icons.Filled.SwapVert,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrustSection(actions: SettingsActions) {
+    SectionCard(title = stringResource(R.string.settings_section_trusted), icon = Icons.Outlined.Shield) {
+        HelpText(stringResource(R.string.settings_trusted_help))
+        ActionRow {
+            SettingsButton(
+                label   = stringResource(R.string.settings_action_devices),
+                onClick = { actions.onOpen(SettingsTarget.Devices) },
+                icon    = Icons.Outlined.Devices,
+            )
+            SettingsButton(
+                label   = stringResource(R.string.settings_action_trusted_servers),
+                onClick = { actions.onOpen(SettingsTarget.TrustedServers) },
+                icon    = Icons.Outlined.Shield,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticsSection(onViewLogs: () -> Unit, onClearLogs: () -> Unit) {
+    SectionCard(title = stringResource(R.string.settings_section_diagnostics), icon = Icons.Outlined.BugReport) {
+        HelpText(stringResource(R.string.settings_diagnostics_help))
+        ActionRow {
+            SettingsButton(stringResource(R.string.settings_action_view_logs), onViewLogs, icon = Icons.Outlined.BugReport)
+            SettingsButton(stringResource(R.string.settings_action_clear_logs), onClearLogs, icon = Icons.Outlined.DeleteSweep)
+        }
+    }
+}
+
+@Composable
+private fun AboutSection(ui: SettingsUiState) {
+    SectionCard(title = stringResource(R.string.settings_section_about), icon = Icons.Outlined.Info) {
+        InfoRow(label = stringResource(R.string.settings_label_version), value = ui.appVersion)
+        InfoRow(label = stringResource(R.string.settings_label_build), value = ui.buildFlavor)
+        InfoRow(label = stringResource(R.string.settings_label_package), value = stringResource(R.string.settings_package_value))
+    }
+}
+
+/** El botón de Ajustes que tuvo el foco por última vez (su etiqueta). */
+private val LocalLastButton = compositionLocalOf<MutableState<String?>> { mutableStateOf(null) }
+
+/** Botón que abre otra pantalla: al volver de ella recupera el foco. */
+@Composable
+private fun SettingsButton(label: String, onClick: () -> Unit, icon: ImageVector) {
+    val last = LocalLastButton.current
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (last.value == label) {
+            withFrameNanos { }
+            runCatching { requester.requestFocus() }
+        }
+    }
+    TvButton(
+        label    = label,
+        onClick  = onClick,
+        modifier = Modifier.focusRequester(requester).onFocusChanged { if (it.isFocused) last.value = label },
+        icon     = icon,
+    )
+}
+
+@Composable
+private fun HelpText(text: String) {
+    Text(
+        text  = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun ActionRow(buttons: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier              = Modifier.padding(top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        content               = buttons,
+    )
 }
 
 /** Salidas de la pantalla de Ajustes hacia la navegación. */
@@ -269,36 +290,13 @@ class SettingsActions(
 enum class SettingsTarget { HomeLayout, TrustedServers, Devices }
 
 @Composable
-private fun SecondaryAction(
-    label:   String,
-    icon:    ImageVector,
-    onClick: () -> Unit,
-) {
-    Button(
-        onClick = onClick,
-        colors  = ButtonDefaults.outlinedButtonColors(
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-        shape   = RoundedCornerShape(10.dp),
-    ) {
-        Icon(
-            imageVector        = icon,
-            contentDescription = null,
-            modifier           = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(label)
-    }
-}
-
-@Composable
 private fun CrashLogDialog(log: String, onDismiss: () -> Unit) {
     val text = log.ifBlank { stringResource(R.string.settings_crash_dialog_empty) }
     val scroll = rememberScrollState()
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton    = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+            TvButton(label = stringResource(R.string.action_close), onClick = onDismiss)
         },
         title  = { Text(stringResource(R.string.settings_crash_dialog_title)) },
         text   = {

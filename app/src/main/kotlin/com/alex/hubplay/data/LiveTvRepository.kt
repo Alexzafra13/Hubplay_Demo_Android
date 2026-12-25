@@ -19,12 +19,11 @@ import java.time.format.DateTimeParseException
 class LiveTvRepository(
     private val api:       HubplayApi,
     private val hubTv:     HubTvRepository,
+    /** Lo mismo, contestado al momento con lo guardado en disco; null si no hay caché (tests). */
+    val saved:             LiveTvRepository? = null,
     /** URL del servidor emparejado (sin `/` final); lambda para los tests. */
     private val serverUrl: suspend () -> String,
 ) {
-    constructor(api: HubplayApi, tokenStore: TokenStore, hubTv: HubTvRepository) :
-        this(api, hubTv, { tokenStore.snapshot().serverUrl?.trimEnd('/').orEmpty() })
-
     /** Lo que se cuentan la lista y el reproductor. */
     val session = LiveTvSession()
 
@@ -85,14 +84,6 @@ class LiveTvRepository(
     /** Wipe the caller's overlay; the next channel fetch returns admin defaults. */
     suspend fun resetChannelOrder() {
         api.resetChannelOrder()
-    }
-
-    /**
-     * Raw `group_name` strings (the chips). Order comes from the server
-     * (currently insertion order of the M3U); UI may sort if it wants.
-     */
-    suspend fun fetchGroups(libraryId: String): List<String> {
-        return api.listChannelGroups(libraryId).data.orEmpty()
     }
 
     suspend fun fetchFavoriteIds(): Set<String> {

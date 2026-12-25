@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- El mismo que BgBase (ui/theme/Color.kt): fondo de la ventana y del splash. -->
+    <color name="bg_base">#07090E</color>
+</resources>

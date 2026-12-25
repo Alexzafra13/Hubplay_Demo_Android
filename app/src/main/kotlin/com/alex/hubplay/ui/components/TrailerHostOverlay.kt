@@ -1,6 +1,7 @@
 package com.alex.hubplay.ui.components
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -28,6 +29,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alex.hubplay.data.LocalTrailerHost
+import com.alex.hubplay.data.TrailerHost
+import com.alex.hubplay.data.TrailerRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -56,10 +59,8 @@ fun TrailerHostOverlay(modifier: Modifier = Modifier) {
     val current        = host.current.value
     val revealed       = host.revealed.value
     val fadeOutOnHide  = host.fadeOutOnHide.value
-    val lifecycleOwner = LocalLifecycleOwner.current
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    var embeddable by remember(current?.videoKey) { mutableStateOf<Boolean?>(null) }
 
     val webViewWanted = rememberWebViewWanted(trailerRequested = current != null)
 
@@ -77,6 +78,40 @@ fun TrailerHostOverlay(modifier: Modifier = Modifier) {
         animationSpec = trailerOverlayAlphaSpec(revealed, fadeOutOnHide),
         label         = "trailer-host-alpha",
     )
+
+    val embeddable = rememberEmbeddable(host, current)
+    DriveWebView(host, current, embeddable, webViewRef)
+    HideIfNothingPlays(host, current)
+    PauseWithTheApp(webViewRef)
+
+    Box(modifier = modifier.fillMaxSize().alpha(alpha)) {
+        if (!webViewWanted) return@Box
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                trailerWebView(ctx, host, mainHandler).also { webViewRef = it }
+            },
+            onRelease = { view ->
+                // El overlay normalmente NUNCA sale de composición durante la
+                // vida de la app (vive en el root). Esto solo dispara si
+                // HubplayApp completo se recompone (cambio de Activity, logout
+                // que reinicia el árbol, etc).
+                runCatching {
+                    view.removeJavascriptInterface("TrailerBridge")
+                    view.loadUrl("about:blank")
+                    view.stopLoading()
+                    view.destroy()
+                }
+                webViewRef = null
+            },
+        )
+    }
+}
+
+/** ¿Deja YouTube incrustar este tráiler? null mientras no se sabe. */
+@Composable
+private fun rememberEmbeddable(host: TrailerHost, current: TrailerRequest?): Boolean? {
+    var embeddable by remember(current?.videoKey) { mutableStateOf<Boolean?>(null) }
 
     // Pre-flight oEmbed por cada nuevo videoKey. Consultamos primero el cache
     // del host — un trailer no se vuelve no-embeddable entre foco y foco, y
@@ -97,7 +132,11 @@ fun TrailerHostOverlay(modifier: Modifier = Modifier) {
         host.cacheEmbeddable(key, ok)
         embeddable = ok
     }
+    return embeddable
+}
 
+@Composable
+private fun DriveWebView(host: TrailerHost, current: TrailerRequest?, embeddable: Boolean?, webViewRef: WebView?) {
     // Driver principal: cuando `current?.videoKey` cambia, decidimos qué
     // hacer con el WebView. Si la key se mantiene (continuidad Home→Detail),
     // Compose NO re-ejecuta este LaunchedEffect → el WebView no se entera de
@@ -126,7 +165,10 @@ fun TrailerHostOverlay(modifier: Modifier = Modifier) {
             "text/html", "UTF-8", null,
         )
     }
+}
 
+@Composable
+private fun HideIfNothingPlays(host: TrailerHost, current: TrailerRequest?) {
     // Watchdog: si tras 6s de carga el host sigue sin revelar (ningún
     // reportTime → reportPlaying), asumimos fallo silencioso (YouTube pintó
     // su overlay de error) y avisamos al host. Se lee `host.revealed`, que
@@ -144,7 +186,12 @@ fun TrailerHostOverlay(modifier: Modifier = Modifier) {
             host.reportEnded()
         }
     }
+}
 
+/** Con la app detrás, el tráiler se para y al volver sigue. */
+@Composable
+private fun PauseWithTheApp(webViewRef: WebView?) {
+    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, webViewRef) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
             val web = webViewRef ?: return@LifecycleEventObserver
@@ -157,88 +204,68 @@ fun TrailerHostOverlay(modifier: Modifier = Modifier) {
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
+}
 
-    Box(modifier = modifier.fillMaxSize().alpha(alpha)) {
-        if (!webViewWanted) return@Box
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                @SuppressLint("SetJavaScriptEnabled")
-                WebView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                    setBackgroundColor(android.graphics.Color.BLACK)
-                    isFocusable = false
-                    isFocusableInTouchMode = false
-
-                    settings.apply {
-                        javaScriptEnabled = true
-                        mediaPlaybackRequiresUserGesture = false
-                        domStorageEnabled = true
-                        useWideViewPort = true
-                        loadWithOverviewMode = false
-                        userAgentString = DESKTOP_USER_AGENT
-                        @SuppressLint("SetAllowMixedContent")
-                        mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                    }
-                    // Sin capa hardware: con LAYER_TYPE_HARDWARE cada frame de
-                    // vídeo se copiaba a una textura 1920×1080 y luego se
-                    // componía (5-20 ms/frame en la GPU del TV box). El
-                    // functor del WebView dibuja directo en el frame; el alpha
-                    // del revelado lo gestiona HWUI con su propia capa solo
-                    // mientras dura el fundido.
-                    setLayerType(android.view.View.LAYER_TYPE_NONE, null)
-                    setInitialScale(100)
-
-                    android.webkit.CookieManager.getInstance()
-                        .setAcceptThirdPartyCookies(this, true)
-
-                    val bridge = object {
-                        @JavascriptInterface
-                        fun onEnded(graceful: Boolean) {
-                            Log.d(TAG, "trailer ended (graceful=$graceful)")
-                            mainHandler.post { host.reportEnded(graceful) }
-                        }
-
-                        @JavascriptInterface
-                        fun reportTime(seconds: Double) {
-                            mainHandler.post {
-                                host.reportPlaying()
-                                host.reportTime(seconds.toLong())
-                            }
-                        }
-                    }
-                    addJavascriptInterface(bridge, "TrailerBridge")
-
-                    webChromeClient = WebChromeClient()
-                    webViewClient = object : WebViewClient() {
-                        override fun onReceivedError(
-                            view: WebView?, errorCode: Int,
-                            description: String?, failingUrl: String?,
-                        ) {
-                            mainHandler.post { host.reportEnded() }
-                        }
-                    }
-
-                    webViewRef = this
-                }
-            },
-            onRelease = { view ->
-                // El overlay normalmente NUNCA sale de composición durante la
-                // vida de la app (vive en el root). Esto solo dispara si
-                // HubplayApp completo se recompone (cambio de Activity, logout
-                // que reinicia el árbol, etc).
-                runCatching {
-                    view.removeJavascriptInterface("TrailerBridge")
-                    view.loadUrl("about:blank")
-                    view.stopLoading()
-                    view.destroy()
-                }
-                webViewRef = null
-            },
+@SuppressLint("SetJavaScriptEnabled")
+private fun trailerWebView(context: Context, host: TrailerHost, mainHandler: Handler): WebView =
+    WebView(context).apply {
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
         )
+        setBackgroundColor(android.graphics.Color.BLACK)
+        isFocusable = false
+        isFocusableInTouchMode = false
+
+        settings.apply {
+            javaScriptEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            domStorageEnabled = true
+            useWideViewPort = true
+            loadWithOverviewMode = false
+            userAgentString = DESKTOP_USER_AGENT
+            @SuppressLint("SetAllowMixedContent")
+            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        }
+        // Sin capa hardware: con LAYER_TYPE_HARDWARE cada frame de
+        // vídeo se copiaba a una textura 1920×1080 y luego se
+        // componía (5-20 ms/frame en la GPU del TV box). El
+        // functor del WebView dibuja directo en el frame; el alpha
+        // del revelado lo gestiona HWUI con su propia capa solo
+        // mientras dura el fundido.
+        setLayerType(android.view.View.LAYER_TYPE_NONE, null)
+        setInitialScale(100)
+
+        android.webkit.CookieManager.getInstance()
+            .setAcceptThirdPartyCookies(this, true)
+
+        addJavascriptInterface(TrailerBridge(host, mainHandler), "TrailerBridge")
+
+        webChromeClient = WebChromeClient()
+        webViewClient = object : WebViewClient() {
+            override fun onReceivedError(
+                view: WebView?, errorCode: Int,
+                description: String?, failingUrl: String?,
+            ) {
+                mainHandler.post { host.reportEnded() }
+            }
+        }
+    }
+
+/** Lo que la página del tráiler le cuenta a la app (llega en un hilo de JS). */
+private class TrailerBridge(private val host: TrailerHost, private val mainHandler: Handler) {
+    @JavascriptInterface
+    fun onEnded(graceful: Boolean) {
+        Log.d(TAG, "trailer ended (graceful=$graceful)")
+        mainHandler.post { host.reportEnded(graceful) }
+    }
+
+    @JavascriptInterface
+    fun reportTime(seconds: Double) {
+        mainHandler.post {
+            host.reportPlaying()
+            host.reportTime(seconds.toLong())
+        }
     }
 }
 

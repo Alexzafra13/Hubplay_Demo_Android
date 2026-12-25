@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.splashscreen.SplashScreenViewProvider
 import com.alex.hubplay.data.AppContainer
 import com.alex.hubplay.ui.HubplayApp
 import com.alex.hubplay.ui.components.BrandIntroGate
@@ -43,13 +44,7 @@ class MainActivity : ComponentActivity() {
         // would leave the launch theme stuck through Compose's first
         // frame, flashing the splash bg.
         val splash = installSplashScreen()
-        // Cuando el sistema retira su splash (icono estático), arranca el
-        // intro de marca en Compose. Sin esto el intro corría tapado por la
-        // capa del splash y el usuario solo veía el icono.
-        splash.setOnExitAnimationListener { provider ->
-            provider.remove()
-            BrandIntroGate.open()
-        }
+        splash.setOnExitAnimationListener(::handOffToIntro)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
@@ -60,6 +55,19 @@ class MainActivity : ComponentActivity() {
                 HubplayApp(container = container)
             }
         }
+    }
+
+    /**
+     * El intro pinta el mando justo donde lo dejó el sistema: se le dice con
+     * qué tamaño quedó y se quita el splash dos fotogramas después, cuando el
+     * del intro ya está debajo. En Android TV el sistema no llama aquí (quita
+     * su ventana al primer fotograma nuestro); el intro cuenta con ello.
+     */
+    private fun handOffToIntro(splash: SplashScreenViewProvider) {
+        val iconPx = runCatching { splash.iconView.width }.getOrDefault(0)
+        val expectedPx = SPLASH_ICON_DP * resources.displayMetrics.density
+        BrandIntroGate.onSplashExit(iconScale = if (iconPx > 0) iconPx / expectedPx else 1f)
+        splash.view.postOnAnimation { splash.view.postOnAnimation(splash::remove) }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -73,6 +81,8 @@ class MainActivity : ComponentActivity() {
         // also act on it. Only the DOWN edge — letting UP through avoids
         // stuck-modifier states on hardware keyboards.
         if (wasIdle && event.action == KeyEvent.ACTION_DOWN) return true
+        // Con el logo delante, las teclas no llegan a la pantalla que tapa.
+        if (BrandIntroGate.covering && event.keyCode in CONTENT_KEYS) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -82,5 +92,16 @@ class MainActivity : ComponentActivity() {
         container.idleController.onInteraction()
         if (wasIdle && event.action == MotionEvent.ACTION_DOWN) return true
         return super.dispatchTouchEvent(event)
+    }
+
+    private companion object {
+        /** Lado con el que el sistema pinta el icono del splash (sin fondo propio). */
+        const val SPLASH_ICON_DP = 288f
+
+        val CONTENT_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A,
+        )
     }
 }

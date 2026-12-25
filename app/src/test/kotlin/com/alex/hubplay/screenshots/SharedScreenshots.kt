@@ -4,6 +4,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import com.alex.hubplay.data.FakePeersApi
+import com.alex.hubplay.data.HomeLoader
+import com.alex.hubplay.data.HomeLoaders
 import com.alex.hubplay.data.PeersRepository
 import com.alex.hubplay.data.SharedLibrary
 import com.alex.hubplay.data.TICKS_PER_SECOND
@@ -134,7 +136,7 @@ class SharedScreenshots : ScreenshotTest() {
 
     @Test
     fun homeRails() {
-        val vm = HomeViewModel(SampleHomeRepository(), emptyFlow(), repo)
+        val vm = SampleHomeRepository().let { HomeViewModel(it, emptyFlow(), HomeLoaders(HomeLoader(it, repo))) }
         setTvContent {
             HomeScreen(
                 viewModel = vm,
@@ -142,7 +144,6 @@ class SharedScreenshots : ScreenshotTest() {
                     onOpenItem = { _, _ -> }, onPlayItem = { _, _ -> }, onPlayChannel = {},
                     onOpenShared = {}, onPlayShared = { _, _ -> }, onNavigateToTab = {},
                 ),
-                profileName = "Alex",
             )
         }
         settle(2500)
