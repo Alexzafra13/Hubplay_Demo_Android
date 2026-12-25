@@ -23,6 +23,7 @@ import com.alex.hubplay.ui.shared.SharedDetailViewModel
 import com.alex.hubplay.ui.shared.SharedScreen
 import com.alex.hubplay.ui.shared.SharedTarget
 import com.alex.hubplay.ui.shared.SharedViewModel
+import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -53,6 +54,7 @@ class SharedScreenshots : ScreenshotTest() {
                 id = "pm2", peerId = "p1", peerName = "Pedro", libraryId = "lib-p1", type = "movie",
                 title = "Niebla", year = 2021, posterUrl = FakeArtwork.poster("pm2", "Niebla"),
                 positionTicks = 2400 * TICKS_PER_SECOND, durationTicks = 6000 * TICKS_PER_SECOND, percentage = 40.0,
+                lastPlayedAt = "2026-12-24T10:00:00Z",
             ),
         ),
         recent = pedroMovies.take(5).map { it.copy(peerId = "p1", peerName = "Pedro", libraryId = "lib-p1") },
@@ -141,10 +143,10 @@ class SharedScreenshots : ScreenshotTest() {
         val vm = HomeViewModel(HomeFeed(SampleHomeRepository(), prefs.repository, peers = repo), emptyFlow())
         setTvContent { HomeScreen(viewModel = vm, actions = sampleHomeActions(), profileName = "Alex") }
         settle(2500)
-        press(KEYCODE_DPAD_DOWN) // menú lateral
-        press(KEYCODE_DPAD_RIGHT, settleMs = 1200) // primera fila
         snap("shared_05_home_recent")
         press(KEYCODE_DPAD_DOWN, settleMs = 1200)
         snap("shared_06_home_continue")
+        // Lo último visto va delante: lo de aquí no trae fecha, lo de Pedro sí.
+        assertThat(focusedText()).contains("Niebla")
     }
 }

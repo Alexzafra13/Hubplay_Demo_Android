@@ -19,15 +19,12 @@ import org.junit.Test
 
 class HomeScreenshots : ScreenshotTest() {
 
-    /** Inicio con el foco en la primera tarjeta de la primera fila. */
+    /** Inicio recién abierto: el foco nace solo en la primera tarjeta de la primera fila. */
     private fun showHome(prefs: FakePreferences = FakePreferences()): HomeViewModel {
         val feed = HomeFeed(SampleHomeRepository(), prefs.repository, online = SampleOnline.repository())
         val vm = HomeViewModel(feed, emptyFlow())
         setTvContent { HomeScreen(viewModel = vm, actions = sampleHomeActions(), profileName = "Alex") }
         settle(2500)
-        // En la TV el foco nace ahí; aquí se llega a mano.
-        press(KEYCODE_DPAD_DOWN) // menú lateral
-        press(KEYCODE_DPAD_RIGHT, settleMs = 1200)
         return vm
     }
 
