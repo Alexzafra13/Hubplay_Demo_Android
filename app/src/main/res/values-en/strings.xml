@@ -156,11 +156,7 @@
     <string name="livetv_filter_all">All</string>
     <string name="livetv_filter_favorites">Favorites</string>
     <string name="livetv_filter_recent">Recent</string>
-    <string name="livetv_guide_chip">Hourly guide</string>
-    <string name="livetv_guide_title">TV guide</string>
-    <string name="livetv_guide_no_info">No guide data</string>
     <string name="livetv_reorder">Reorder channels</string>
-    <string name="livetv_tab_channels">Channels</string>
     <string name="livetv_section_other">Other</string>
     <string name="livetv_on_air">ON AIR</string>
     <string name="livetv_up_next">UP NEXT</string>

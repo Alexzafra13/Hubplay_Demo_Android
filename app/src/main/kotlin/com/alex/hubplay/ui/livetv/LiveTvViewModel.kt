@@ -70,7 +70,7 @@ class LiveTvViewModel(
         _ui.update { it.copy(scheduleByChannel = it.scheduleByChannel + fresh) }
     }
 
-    /** Canales en pantalla, según la última que avisó (la lista o la guía por horas). */
+    /** Canales en pantalla, los últimos de los que avisó la lista. */
     private var shownIds = emptyList<String>()
 
     init {
@@ -102,7 +102,7 @@ class LiveTvViewModel(
     }
 
     private fun showInventory(inventory: LiveTvInventory) {
-        val entry = entryChannelId(inventory.channels, inventory.recentIds)
+        val last = lastWatchedId(inventory.channels, inventory.recentIds)
         _ui.update {
             it.copy(
                 isLoading        = false,
@@ -111,19 +111,12 @@ class LiveTvViewModel(
                 groups           = inventory.groups,
                 favorites        = inventory.favorites,
                 recentIds        = inventory.recentIds,
-                // Primera carga: se entra en el último canal visto.
-                focusedChannelId = if (it.lastLoadedAt == null) entry else it.focusedChannelId,
-                tunedChannelId   = if (it.lastLoadedAt == null) entry else it.tunedChannelId,
+                // Primera carga: de fondo, el último canal visto.
+                tunedChannelId   = if (it.lastLoadedAt == null) last else it.tunedChannelId,
                 lastLoadedAt     = Instant.now(),
                 nowEpoch         = System.currentTimeMillis(),
             )
         }
-    }
-
-    /** Fila enfocada: la usa la guía por horas para abrirse en el mismo canal. */
-    fun setFocusedChannel(channelId: String?) {
-        if (_ui.value.focusedChannelId == channelId) return
-        _ui.update { it.copy(focusedChannelId = channelId) }
     }
 
     /** La pantalla enseña estos canales: se pide la guía que les falte. */
@@ -265,7 +258,6 @@ data class LiveTvUiState(
     val recentIds:         List<String> = emptyList(),
     /** La guía ya pedida; un canal sin entrada es que aún no ha llegado. */
     val scheduleByChannel: Map<String, List<EpgProgram>> = emptyMap(),
-    val focusedChannelId:  String? = null,
     /** Canal puesto: el último que se abrió. Es el que se ve arriba. */
     val tunedChannelId:    String? = null,
     /** Bumped by the 30s ticker so derived views recompute. */
@@ -296,15 +288,15 @@ data class LiveTvUiState(
 
 /** El estado tras algo ocurrido en el reproductor. */
 internal fun LiveTvUiState.after(event: LiveTvEvent): LiveTvUiState = when (event) {
-    is LiveTvEvent.Playing  -> copy(tunedChannelId = event.channelId, focusedChannelId = event.channelId)
+    is LiveTvEvent.Playing  -> copy(tunedChannelId = event.channelId)
     is LiveTvEvent.Watched  -> copy(
         recentIds = (listOf(event.channelId) + (recentIds - event.channelId)).take(LiveTvRepository.RECENT_CHANNELS_LIMIT),
     )
     is LiveTvEvent.Favorite -> copy(favorites = if (event.on) favorites + event.channelId else favorites - event.channelId)
 }
 
-/** Canal en el que se entra: el último visto que siga existiendo; si no, null (el primero). */
-internal fun entryChannelId(channels: List<LiveChannel>, recentIds: List<String>): String? {
+/** Canal que se ve de fondo al entrar: el último visto que siga existiendo; si no, null (el primero). */
+internal fun lastWatchedId(channels: List<LiveChannel>, recentIds: List<String>): String? {
     val known = channels.mapTo(HashSet()) { it.id }
     return recentIds.firstOrNull { it in known }
 }

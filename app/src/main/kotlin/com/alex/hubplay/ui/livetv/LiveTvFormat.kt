@@ -7,6 +7,8 @@ import com.alex.hubplay.R
 import com.alex.hubplay.data.EpgProgram
 import com.alex.hubplay.data.LiveChannel
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** Segundos en un minuto y minutos en una hora. */
 private const val MINUTE = 60L
@@ -40,6 +42,10 @@ internal fun initialsFromName(name: String): String {
 @Composable
 internal fun channelNumberLabel(channel: LiveChannel): String? =
     channel.numberLabel?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.livetv_channel_number, it) }
+
+private val clockFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+internal fun clock(t: Instant): String = clockFormat.format(t.atZone(ZoneId.systemDefault()))
 
 /** "24 min restantes". */
 @Composable

@@ -118,7 +118,8 @@ internal fun LiveChannelRow(
     val logo = look(LiveColumn.Logo)
     val now = CellContent(
         title    = state.now?.title ?: channel.name,
-        subtitle = state.now?.let { remainingLabel(it, state.time) } ?: channelNumberLabel(channel),
+        subtitle = state.now?.let { listOfNotNull(channel.numberLabel, remainingLabel(it, state.time)).joinToString("  ·  ") }
+            ?: channelNumberLabel(channel),
         progress = state.now?.progressAt(state.time),
         look     = look(LiveColumn.Now),
     )

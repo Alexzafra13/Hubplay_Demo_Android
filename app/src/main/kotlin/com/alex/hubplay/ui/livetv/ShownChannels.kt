@@ -9,16 +9,16 @@ import androidx.compose.runtime.snapshotFlow
 import com.alex.hubplay.data.LiveChannel
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-/** Avisa de qué canales hay a la vista en [list], para pedir su guía. [rows]: una por línea; null, un título. */
+/** Avisa de qué canales hay a la vista en [list], para pedir su guía. */
 @Composable
-internal fun ShownChannels(list: LazyListState, rows: List<LiveChannel?>, onShow: (List<String>) -> Unit) {
+internal fun ShownChannels(list: LazyListState, channels: List<LiveChannel>, onShow: (List<String>) -> Unit) {
     val show by rememberUpdatedState(onShow)
-    LaunchedEffect(list, rows) {
+    LaunchedEffect(list, channels) {
         snapshotFlow {
             val visible = list.layoutInfo.visibleItemsInfo
-            if (visible.isEmpty()) IntRange.EMPTY else guideRows(visible.first().index, visible.last().index, rows.size)
+            if (visible.isEmpty()) IntRange.EMPTY else guideRows(visible.first().index, visible.last().index, channels.size)
         }.distinctUntilChanged().collect { range ->
-            if (!range.isEmpty()) show(rows.slice(range).mapNotNull { it?.id })
+            if (!range.isEmpty()) show(channels.slice(range).map { it.id })
         }
     }
 }

@@ -43,7 +43,6 @@ import okhttp3.OkHttpClient
 /** Pantallas a las que se sale desde TV en directo. */
 @Immutable
 class LiveTvShortcuts(
-    val onOpenGuide:       () -> Unit = {},
     val onReorderChannels: () -> Unit = {},
     val onOpenSettings:    () -> Unit = {},
 )
@@ -51,8 +50,7 @@ class LiveTvShortcuts(
 /** Lo que la pantalla le pide al ViewModel. */
 @Immutable
 class LiveTvActions(
-    val onFocusChannel:   (LiveChannel) -> Unit = {},
-    /** El canal y los de su sección: por ellos se zapea. */
+    /** El canal y los de su bloque: por ellos se zapea. */
     val onPlay:           (LiveChannel, List<LiveChannel>) -> Unit = { _, _ -> },
     val onToggleFavorite: (LiveChannel) -> Unit = {},
     val onRetry:          () -> Unit = {},
@@ -78,7 +76,6 @@ fun LiveTvScreen(
     val play by rememberUpdatedState(onPlayChannel)
     val actions = remember(viewModel) {
         LiveTvActions(
-            onFocusChannel   = { viewModel.setFocusedChannel(it.id) },
             onPlay           = { channel, section ->
                 viewModel.open(channel.id, section.map { it.id })
                 play(channel.id)

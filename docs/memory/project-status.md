@@ -46,6 +46,9 @@ mano por el usuario.**
   ← en la ficha abre el menú (`leftOpensMenu`). La rejilla, Explorar y
   Ajustes vuelven a la tarjeta o botón del que saliste. "¿Quién está
   viendo?" entra con foco y lo enseña; el PIN entra solo con la 4.ª cifra.
+- **Reordenar canales**, además (2026-12-25): el canal enfocado se ve al
+  lado (`ChannelOrderPreview`) y OK abre un teclado para escribir su
+  posición (`PositionPad`; con números en el mando, se abre con la cifra).
 - **Reordenar canales**: con el mando no se llegaba a ↑ ↓ ni al ojo. La
   búsqueda geométrica no entra en lo que hay DENTRO de lo enfocado: si una
   fila enfocable lleva botones, hay que decirle `right = primerBotón`.
@@ -554,19 +557,17 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   `HomeViewModel.withExtras` añade Porque viste X, Recomendados,
   Colecciones, Canales favoritos y luego los de amigos. El orden final y
   cuáles salen lo decide `homeRailsToShow` (ver Inicio).
-- **Guía en rejilla** (`ui/livetv/LiveGuideScreen.kt`, `GuideWindow.kt`):
-  un `ScrollState` horizontal compartido por regla y filas; título pegado
-  al borde visible en layout (no recompone); `GuideBringIntoViewSpec`
-  evita saltos en el tiempo al moverse. Comparte el ViewModel de TV en
-  directo (`getBackStackEntry`).
 - **TV en directo** (`ui/livetv/LiveTvBoard.kt`): estructura copiada de
   Plex a petición del autor (2026-12-23), tras descartar cuatro diseños
   propios: menús pegados, barra + lista + vista previa, y vídeo a pantalla
   completa con una lista (categorías al lado o en línea). Arriba, ficha de
   lo enfocado y el canal PUESTO en vídeo (`tunedChannelId`: no cambia al
-  moverse, solo con OK). Debajo, categorías en columna y todos los canales
-  en una sola lista por secciones (`liveSections`) con "Al aire" y "A
-  continuación"; la columna es el índice de la lista. Diferencias con
+  moverse, solo con OK). Debajo, bloques en columna (`liveSections`: Todos,
+  Favoritos, Recientes y los grupos) y los canales del bloque elegido, con
+  "Al aire" y "A continuación". Desde el 2026-12-25, a petición del autor,
+  se entra en Todos por el canal 1 y en el orden de "Reordenar canales"
+  (antes, una sola lista con todos los bloques seguidos y entrada en
+  Favoritos), y no hay guía por horas en rejilla. Diferencias con
   Plex: moverse por las categorías ya lleva la lista (allí hay que dar a
   OK), OK en el logo = favorito y Atrás abre el menú (`menuEntry`).
   El foco es de la fila entera y ←/→ cambian la celda (`LiveColumn`).
@@ -691,7 +692,15 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
 3. ~~Rails del cliente configurables en Ajustes → Inicio~~ (hecho 2026-11-29 en la app: opcionales por perfil guardados en la tele).
 4. Baseline profile generado en el aparato (Macrobenchmark) si el de
    comodines se queda corto. Probar en móvil.
-5. TV en directo, para ver con el servidor (su repo no está en este PC):
+5. Para revisar en el servidor (visto desde la app el 2026-12-25):
+   - **`PUT /me/home/layout` sin `key`**: hasta hoy la app devolvía los
+     `online_rail` / `online_list` sin su `key` al ocultar un rail. Mirar si
+     hay perfiles con secciones así guardadas y rechazar o conservar la
+     `key` cuando falte.
+   - **Números tras ordenar**: `PUT /me/iptv/channels/order` manda la lista
+     entera (4086 ids) aunque se mueva un canal. Una ruta "este canal, a
+     esta posición" ahorraría datos y no fijaría el orden de los demás.
+6. TV en directo, para ver con el servidor (su repo no está en este PC):
    - **Elegir qué categorías salen y en qué orden**, guardado en el servidor
      para que valga en todos los aparatos. Hoy: el orden del servidor con
      las de otros países detrás (`liveSections`).

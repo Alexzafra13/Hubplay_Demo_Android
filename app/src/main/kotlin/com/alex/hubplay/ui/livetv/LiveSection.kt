@@ -33,69 +33,48 @@ import com.alex.hubplay.data.isForeignGroup
 import com.alex.hubplay.ui.theme.BgBase
 import java.util.Locale
 
-/** Un tramo de la lista de canales, y su entrada en la columna de categorías. */
+/** Un bloque de canales: todos, los favoritos, un grupo… La lista enseña uno cada vez. */
 @Immutable
-internal data class LiveSection(val key: String, val label: String, val channels: List<LiveChannel>)
+internal data class LiveSection(val key: String, val label: String, val channels: List<LiveChannel>) {
+    /** Con miles de canales, buscar en la lista en cada pulsación se notaba en el mando. */
+    private val positions: Map<String, Int> by lazy {
+        HashMap<String, Int>(channels.size * 2).apply { channels.forEachIndexed { i, channel -> put(channel.id, i) } }
+    }
 
-/** Una línea de la lista: el título de una sección ([channel] null) o un canal. */
-@Immutable
-internal data class LiveItem(val section: LiveSection, val channel: LiveChannel? = null) {
-    /** Un canal sale en varias secciones (Favoritos, su grupo…): la clave lleva las dos cosas. */
-    val key: String = "${section.key}/${channel?.id.orEmpty()}"
+    operator fun contains(channelId: String?): Boolean = channelId in positions
+
+    /** Fila de un canal; la primera si no está. */
+    fun indexOf(channelId: String?): Int = positions[channelId] ?: 0
 }
 
-/**
- * Las líneas de la lista, con índice: con miles de canales, buscar en ella
- * en cada pulsación se notaba en el mando.
- */
+/** Los bloques que hay; el primero es siempre el de todos los canales. */
 @Immutable
-internal class LiveRows(val sections: List<LiveSection>) {
-    val items: List<LiveItem> = sections.flatMap { section ->
-        listOf(LiveItem(section)) + section.channels.map { LiveItem(section, it) }
-    }
+internal class LiveSections(val list: List<LiveSection>) {
+    val all: LiveSection get() = list.first()
+    val favorites: LiveSection? = list.find { it.key == FAVORITES_KEY }
 
-    /** El canal de cada línea; null, un título. */
-    val channels: List<LiveChannel?> = items.map { it.channel }
+    private val byKey = list.associateBy { it.key }
 
-    private val byKey = HashMap<String, Int>(items.size * 2)
-    private val byChannel = HashMap<String, Int>(items.size * 2)
-    private val bySection = HashMap<String, Int>()
-
-    init {
-        items.forEachIndexed { i, item ->
-            val channel = item.channel ?: return@forEachIndexed
-            byKey.putIfAbsent(item.key, i)
-            byChannel.putIfAbsent(channel.id, i)
-            bySection.putIfAbsent(item.section.key, i)
-        }
-    }
-
-    /** Línea del primer canal. */
-    val first: Int = channels.indexOfFirst { it != null }
-
-    /** Línea del primer canal de una sección. */
-    fun firstOf(section: LiveSection): Int = bySection.getValue(section.key)
-
-    /** Fila en la que se entra: Favoritos, en el último canal visto si está; sin favoritos, ese canal donde salga. */
-    fun entry(lastChannelId: String?): Int {
-        val favorites = bySection[FAVORITES_KEY] ?: return indexOf(null, lastChannelId)
-        return byKey["$FAVORITES_KEY/$lastChannelId"] ?: favorites
-    }
-
-    /** Fila guardada; si ya no existe, la primera del canal en el que se entra; si no, la primera. */
-    fun indexOf(rowKey: String?, channelId: String?): Int = byKey[rowKey] ?: byChannel[channelId] ?: first
+    /** El bloque [key]; si se ha quedado sin canales, el de todos. */
+    fun of(key: String?): LiveSection = byKey[key] ?: all
 }
 
+/** Canal en el que se entra: el 1. Los de HubPlay TV (0-1, 0-2…) quedan justo encima. */
+internal fun firstChannelId(channels: List<LiveChannel>): String? =
+    (channels.firstOrNull { !it.isHubTv } ?: channels.firstOrNull())?.id
+
+private const val ALL_KEY = "all"
 internal const val FAVORITES_KEY = "favorites"
 private const val RECENT_KEY = "recent"
 private const val OTHER_KEY = "other"
 
 /**
- * Favoritos, Recientes, los grupos (en su orden, y los de otros países
+ * Todos en el orden del usuario, Favoritos, Recientes, los grupos (en su orden, y los de otros países
  * detrás) y, al final, los canales sin grupo. Nada vacío.
  */
 internal fun liveSections(
     ui:        LiveTvUiState,
+    all:       String,
     favorites: String,
     recent:    String,
     other:     String,
@@ -107,6 +86,7 @@ internal fun liveSections(
     val labels = groupLabels(groups, country)
     val known = groups.mapTo(HashSet(), ::group)
     return buildList {
+        add(LiveSection(ALL_KEY, all, ui.channels))
         add(LiveSection(FAVORITES_KEY, favorites, ui.channels.filter { it.id in ui.favorites }))
         add(LiveSection(RECENT_KEY, recent, ui.recentChannels))
         groups.forEach { add(LiveSection("group:${group(it)}", labels.getValue(it), byGroup[group(it)].orEmpty())) }
@@ -115,12 +95,13 @@ internal fun liveSections(
 }
 
 @Composable
-internal fun rememberLiveRows(ui: LiveTvUiState): LiveRows {
+internal fun rememberLiveSections(ui: LiveTvUiState): LiveSections {
+    val all = stringResource(R.string.livetv_filter_all)
     val favorites = stringResource(R.string.livetv_filter_favorites)
     val recent = stringResource(R.string.livetv_filter_recent)
     val other = stringResource(R.string.livetv_section_other)
     return remember(ui.channels, ui.groups, ui.favorites, ui.recentIds, favorites) {
-        LiveRows(liveSections(ui, favorites, recent, other))
+        LiveSections(liveSections(ui, all, favorites, recent, other))
     }
 }
 

@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -18,8 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -33,45 +30,25 @@ import com.alex.hubplay.data.cleanGroupName
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.TextPrimary
 
-/** Pestañas de arriba: esta pantalla, la guía por horas y reordenar. */
+/** Arriba del todo, a un ↑ del primer canal. */
 @Composable
-internal fun LiveTvTabs(
-    first:     FocusRequester,
-    onEnter:   () -> Unit,
-    shortcuts: LiveTvShortcuts,
-    onFocus:   () -> Unit,
-    modifier:  Modifier = Modifier,
-) {
-    Row(modifier = modifier.background(LiveShade, CircleShape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        LiveTab(stringResource(R.string.livetv_tab_channels), selected = true, onFocus, onEnter, Modifier.focusRequester(first))
-        LiveTab(stringResource(R.string.livetv_guide_chip), selected = false, onFocus, shortcuts.onOpenGuide)
-        LiveTab(stringResource(R.string.livetv_reorder), selected = false, onFocus, shortcuts.onReorderChannels)
-    }
-}
-
-@Composable
-private fun LiveTab(
-    label:    String,
-    selected: Boolean,
-    onFocus:  () -> Unit,
-    onClick:  () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun ReorderPill(onFocus: () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier = modifier
-            .height(26.dp)
-            .livePill(focused, selected)
+            .background(LiveShade, CircleShape)
+            .height(30.dp)
+            .livePill(focused, selected = false)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocus()
             }
             .clickable(interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text       = label,
+            text       = stringResource(R.string.livetv_reorder),
             color      = if (focused) BgBase else Color.White,
             fontSize   = 13.sp,
             fontWeight = FontWeight.SemiBold,

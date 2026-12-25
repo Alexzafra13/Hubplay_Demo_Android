@@ -1,5 +1,6 @@
 package com.alex.hubplay.ui.livetv
 
+import androidx.compose.runtime.mutableStateOf
 import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.data.LiveTvEvent
 import com.google.common.truth.Truth.assertThat
@@ -9,7 +10,7 @@ import org.junit.Test
 class LiveTvUiStateTest {
 
     @Test
-    fun `sections go favorites, recent, groups and ungrouped, without empty ones`() {
+    fun `sections go all, favorites, recent, groups and ungrouped, without empty ones`() {
         val ui = LiveTvUiState(
             channels  = listOf(channel("c1", "Cine"), channel("c2", "deportes"), channel("c3"), channel("c4", "Cine")),
             groups    = listOf("Deportes", "Vacío", "Cine"),
@@ -17,9 +18,10 @@ class LiveTvUiStateTest {
             recentIds = listOf("c3", "gone", "c1"),
         )
 
-        val sections = liveSections(ui, "Favoritos", "Recientes", "Otros").map { it.label to it.channels.map(LiveChannel::id) }
+        val sections = sectionsOf(ui).map { it.label to it.channels.map(LiveChannel::id) }
 
         assertThat(sections).containsExactly(
+            "Todos" to listOf("c1", "c2", "c3", "c4"),
             "Favoritos" to listOf("c1", "c4"),
             "Recientes" to listOf("c3", "c1"),
             "Deportes" to listOf("c2"),
@@ -29,34 +31,33 @@ class LiveTvUiStateTest {
     }
 
     @Test
-    fun `without favorites or history only the groups are left`() {
+    fun `without favorites or history only all and the groups are left`() {
         val ui = LiveTvUiState(channels = listOf(channel("c1", "Cine")), groups = listOf("Cine"))
 
-        assertThat(liveSections(ui, "Favoritos", "Recientes", "Otros").map { it.label }).containsExactly("Cine")
+        assertThat(sectionsOf(ui).map { it.label }).containsExactly("Todos", "Cine").inOrder()
     }
 
     @Test
-    fun `entry channel is the last watched one that still exists`() {
+    fun `the backdrop on entry is the last watched channel that still exists`() {
         val channels = listOf(channel("c1"), channel("c2"))
 
-        assertThat(entryChannelId(channels, listOf("gone", "c2", "c1"))).isEqualTo("c2")
-        assertThat(entryChannelId(channels, emptyList())).isNull()
+        assertThat(lastWatchedId(channels, listOf("gone", "c2", "c1"))).isEqualTo("c2")
+        assertThat(lastWatchedId(channels, emptyList())).isNull()
     }
 
     @Test
-    fun `the current row is the saved one, else the entry channel, else the first`() {
-        val both = channel("c2", "Cine")
-        val rows = LiveRows(
-            listOf(LiveSection("favorites", "Favoritos", listOf(both)), LiveSection("group:cine", "Cine", listOf(channel("c1"), both))),
-        )
+    fun `enters on channel 1, with the HubPlay TV ones above`() {
+        assertThat(firstChannelId(listOf(channel("hubtv:a"), channel("c1"), channel("c2")))).isEqualTo("c1")
+        assertThat(firstChannelId(listOf(channel("hubtv:a")))).isEqualTo("hubtv:a")
+        assertThat(firstChannelId(emptyList())).isNull()
+    }
 
-        // Títulos en 0 y 2; c2 sale dos veces.
-        assertThat(rows.indexOf("group:cine/c2", "c1")).isEqualTo(4)
-        assertThat(rows.indexOf("favorites/gone", "c2")).isEqualTo(1)
-        assertThat(rows.indexOf(null, "c1")).isEqualTo(3)
-        assertThat(rows.indexOf("group:cine/", "gone")).isEqualTo(1)
-        assertThat(rows.firstOf(rows.sections[1])).isEqualTo(3)
-        assertThat(LiveRows(emptyList()).first).isEqualTo(-1)
+    @Test
+    fun `finds the row of a channel, else the first`() {
+        val section = LiveSection("group:cine", "Cine", listOf(channel("c1"), channel("c2")))
+
+        assertThat(section.indexOf("c2")).isEqualTo(1)
+        assertThat(section.indexOf("gone")).isEqualTo(0)
     }
 
     @Test
@@ -64,19 +65,27 @@ class LiveTvUiStateTest {
         val names = listOf("8K| SPORT", "AR| CINE", "ES| CINE ᴿᴬᵂ", "Pluto")
         val ui = LiveTvUiState(channels = names.mapIndexed { i, name -> channel("c$i", name) }, groups = names)
 
-        assertThat(liveSections(ui, "Favoritos", "Recientes", "Otros", "ES").map { it.label })
-            .containsExactly("CINE", "Pluto", "8K| SPORT", "AR| CINE").inOrder()
+        assertThat(liveSections(ui, "Todos", "Favoritos", "Recientes", "Otros", "ES").map { it.label })
+            .containsExactly("Todos", "CINE", "Pluto", "8K| SPORT", "AR| CINE").inOrder()
     }
 
     @Test
-    fun `enters on favorites, on the last watched channel if it is one`() {
+    fun `comes back to the same block, or to all if the channel is no longer there`() {
         val (c1, c2, c3) = listOf(channel("c1"), channel("c2"), channel("c3"))
-        val group = LiveSection("group:cine", "Cine", listOf(c1, c2, c3))
-        val rows = LiveRows(listOf(LiveSection(FAVORITES_KEY, "Favoritos", listOf(c1, c3)), group))
+        val sections = LiveSections(
+            listOf(LiveSection("all", "Todos", listOf(c1, c2, c3)), LiveSection(FAVORITES_KEY, "Favoritos", listOf(c1, c3))),
+        )
+        val back = LiveReturn(mutableStateOf(null), mutableStateOf(null), mutableStateOf(false))
+        fun afterPlaying(watched: String): LivePlace {
+            back.leave(LivePlace(FAVORITES_KEY, "c1"), toPlayer = true)
+            return back.take(sections, tunedId = watched)
+        }
 
-        assertThat(rows.entry("c3")).isEqualTo(2)
-        assertThat(rows.entry("c2")).isEqualTo(1)
-        assertThat(LiveRows(listOf(group)).entry("c2")).isEqualTo(2)
+        assertThat(afterPlaying("c3")).isEqualTo(LivePlace(FAVORITES_KEY, "c3"))
+        assertThat(afterPlaying("c2")).isEqualTo(LivePlace("all", "c2"))
+        // Sin haber salido desde aquí se entra de nuevo, por el primero.
+        assertThat(back.take(sections, tunedId = "c3")).isEqualTo(LivePlace("all", "c1"))
+        assertThat(sections.of("group:gone")).isEqualTo(sections.all)
     }
 
     @Test
@@ -89,6 +98,8 @@ class LiveTvUiStateTest {
         assertThat(ui.after(LiveTvEvent.Favorite("c2", on = true)).favorites).containsExactly("c1", "c2")
         assertThat(ui.after(LiveTvEvent.Favorite("c1", on = false)).favorites).isEmpty()
     }
+
+    private fun sectionsOf(ui: LiveTvUiState) = liveSections(ui, "Todos", "Favoritos", "Recientes", "Otros")
 
     // ─── helpers ─────────────────────────────────────────────────────────
 

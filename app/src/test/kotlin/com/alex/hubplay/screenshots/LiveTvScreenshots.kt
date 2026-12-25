@@ -63,7 +63,6 @@ class LiveTvScreenshots : ScreenshotTest() {
             groups            = listOf("HubPlay TV", "Generalistas", "Autonómicas", "Deportes", "Noticias", "Infantil", "Música"),
             favorites         = setOf("c2", "c4"),
             recentIds         = listOf("c1", "c5"),
-            focusedChannelId  = "c1",
             tunedChannelId    = "c1",
             nowEpoch          = now.toEpochMilli(),
             scheduleByChannel = channels.associate { it.id to emptyList<EpgProgram>() } + mapOf(
@@ -78,13 +77,12 @@ class LiveTvScreenshots : ScreenshotTest() {
     )
     private val played = mutableListOf<String>()
     private var zapList = emptyList<String>()
-    private var guideOpened = false
+    private var reordering = false
 
     /** false = hay otra pantalla encima. */
     private var onScreen by mutableStateOf(true)
 
     private val actions = LiveTvActions(
-        onFocusChannel   = { ui = ui.copy(focusedChannelId = it.id) },
         onPlay           = { channel, section ->
             played += channel.id
             zapList = section.map { it.id }
@@ -115,7 +113,7 @@ class LiveTvScreenshots : ScreenshotTest() {
     private fun Screen() {
         TvShell(selectedTab = Tab.LiveTv, onNavigateToTab = {}, onOpenSettings = {}, padContent = false) {
             LiveTvContent(
-                ui, actions, LiveTvShortcuts(onOpenGuide = { guideOpened = true }),
+                ui, actions, LiveTvShortcuts(onReorderChannels = { reordering = true }),
                 AuthState(false, null, null, null), OkHttpClient(),
             )
         }
@@ -134,24 +132,32 @@ class LiveTvScreenshots : ScreenshotTest() {
         compose.onNode(isFocused() and hasText(text)).assertExists("El foco no está en «$text»")
     }
 
+    /** Al bloque [name] desde el canal 1, con el mando. */
+    private fun enterBlock(name: String, down: Int) {
+        press(KEYCODE_DPAD_LEFT, times = 2)
+        press(KEYCODE_DPAD_DOWN, times = down)
+        assertFocused(name)
+        press(KEYCODE_DPAD_RIGHT)
+    }
+
     @Test
-    fun withoutFavoritesEntersOnLastWatchedChannel() {
-        ui = ui.copy(favorites = emptySet())
+    fun entersOnChannelOneAndGoesThroughAllInOrder() {
         show()
-        assertFocused("La 2")
+        assertFocused("Telediario")
         snap("livetv_01_entry")
-        press(KEYCODE_DPAD_DOWN, times = 2)
-        assertFocused("Arena Roja")
-        snap("livetv_02_program")
         press(KEYCODE_DPAD_RIGHT)
         snap("livetv_03_next")
-        // Sin "a continuación" en los siguientes: → no hace nada y OK abre el canal.
+        press(KEYCODE_DPAD_UP)
+        assertFocused("Arena Roja")
+        snap("livetv_02_program")
+        // Sin "a continuación" en el 2: → no hace nada y OK abre el canal, con todos para zapear.
         press(KEYCODE_DPAD_DOWN, times = 2)
         assertFocused("La 2")
         press(KEYCODE_DPAD_RIGHT)
         press(KEYCODE_DPAD_CENTER)
         assertThat(played).containsExactly("c1")
-        press(KEYCODE_DPAD_DOWN, times = 14)
+        assertThat(zapList).isEqualTo(channels.map { it.id })
+        press(KEYCODE_DPAD_DOWN, times = 20)
         assertFocused("Navarra TV")
         snap("livetv_04_end")
     }
@@ -159,14 +165,13 @@ class LiveTvScreenshots : ScreenshotTest() {
     @Test
     fun loadingKeepsTheMenuClosed() {
         show(loadingShot = "livetv_05_loading")
-        assertFocused("El concurso de los viernes por la noche")
+        assertFocused("Telediario")
     }
 
     @Test
     fun menuAndBack() {
-        ui = ui.copy(favorites = emptySet())
         show()
-        press(KEYCODE_DPAD_DOWN)
+        press(KEYCODE_DPAD_DOWN, times = 5)
         assertFocused("laSexta")
         // Atrás abre el menú desde cualquier canal; → devuelve al mismo.
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
@@ -175,44 +180,43 @@ class LiveTvScreenshots : ScreenshotTest() {
         snap("livetv_06_menu")
         press(KEYCODE_DPAD_RIGHT)
         assertFocused("laSexta")
-        // Con las flechas, como en Plex: logo, categorías y menú.
+        // Con las flechas, como en Plex: logo, bloques y menú.
         press(KEYCODE_DPAD_LEFT)
         assertFocused("laSexta")
         snap("livetv_07_logo")
         press(KEYCODE_DPAD_LEFT)
-        assertFocused("Recientes")
+        assertFocused("Todos")
         press(KEYCODE_DPAD_LEFT)
         assertFocused("TV en vivo")
         press(KEYCODE_DPAD_RIGHT)
-        assertFocused("Recientes")
+        assertFocused("Todos")
+        // El bloque que ya se ve, por donde se estaba.
         press(KEYCODE_DPAD_RIGHT)
         assertFocused("laSexta")
     }
 
     @Test
-    fun categories() {
+    fun blocksShowOnlyTheirChannels() {
         show()
-        press(KEYCODE_DPAD_LEFT, times = 2)
-        assertFocused("Favoritos")
-        press(KEYCODE_DPAD_DOWN, times = 4)
-        assertFocused("Autonómicas")
-        snap("livetv_08_categories")
-        press(KEYCODE_DPAD_RIGHT)
+        enterBlock("Autonómicas", down = 5)
         assertFocused("Canal Sur")
-        // Sin esperar a que la lista llegue: se entra igual en la enfocada.
+        snap("livetv_08_block")
+        press(KEYCODE_DPAD_DOWN, times = 3)
+        assertFocused("Navarra TV")
+        // Sin esperar a que la lista llegue: se entra igual en el enfocado.
         press(KEYCODE_DPAD_LEFT, times = 2)
         assertFocused("Autonómicas")
-        press(KEYCODE_DPAD_UP, times = 4, settleMs = 50)
-        assertFocused("Favoritos")
+        press(KEYCODE_DPAD_UP, times = 5, settleMs = 50)
+        assertFocused("Todos")
         press(KEYCODE_DPAD_RIGHT)
-        assertFocused("El concurso de los viernes por la noche")
+        assertFocused("Telediario")
     }
 
     @Test
-    fun leftInCategoriesGoesToFavoritesAndThenToTheMenu() {
+    fun leftInBlocksGoesToFavoritesAndThenToTheMenu() {
         show()
+        enterBlock("Autonómicas", down = 5)
         press(KEYCODE_DPAD_LEFT, times = 2)
-        press(KEYCODE_DPAD_DOWN, times = 4)
         assertFocused("Autonómicas")
         press(KEYCODE_DPAD_LEFT)
         assertFocused("Favoritos")
@@ -224,59 +228,57 @@ class LiveTvScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun comesBackToTheChannelBeingWatchedInTheSameSection() {
+    fun comesBackToTheChannelBeingWatchedInTheSameBlock() {
         show()
+        enterBlock("Favoritos", down = 1)
         press(KEYCODE_DPAD_CENTER)
         assertThat(zapList).containsExactly("c2", "c4").inOrder()
-        // Se zapea al otro favorito, que también está en su grupo.
-        leaveAndReturn { ui = ui.copy(tunedChannelId = "c4", focusedChannelId = "c4") }
+        // Se zapea al otro favorito.
+        leaveAndReturn { ui = ui.copy(tunedChannelId = "c4") }
         assertFocused("Telecinco")
         press(KEYCODE_DPAD_UP)
         assertFocused("El concurso de los viernes por la noche")
-        // Quitado de favoritos en el reproductor: se vuelve a él en su grupo.
+        // Quitado de favoritos en el reproductor: se vuelve a él entre todos.
         press(KEYCODE_DPAD_CENTER)
-        leaveAndReturn { ui = ui.copy(tunedChannelId = "c4", focusedChannelId = "c4", favorites = setOf("c2")) }
+        leaveAndReturn { ui = ui.copy(tunedChannelId = "c4", favorites = setOf("c2")) }
         assertFocused("Telecinco")
-        // Desde otra pestaña se entra de nuevo: en Favoritos.
+        // Desde otra pestaña se entra de nuevo, por el 1.
         leaveAndReturn()
-        assertFocused("El concurso de los viernes por la noche")
+        assertFocused("Telediario")
     }
 
     @Test
     fun favorites() {
         show()
-        assertFocused("El concurso de los viernes por la noche")
-        // Quitar los dos (OK largo, y OK en el logo): el foco pasa al de al lado.
+        enterBlock("Favoritos", down = 1)
+        // Quitar los dos (OK largo, y OK en el logo): el foco pasa al de al lado y, sin bloque, a todos.
         longPress(KEYCODE_DPAD_CENTER)
         assertFocused("Telecinco")
         press(KEYCODE_DPAD_LEFT)
         press(KEYCODE_DPAD_CENTER)
         assertThat(ui.favorites).isEmpty()
-        assertFocused("La 2")
+        assertFocused("Telecinco")
         assertThat(played).isEmpty()
         snap("livetv_09_no_favorites")
     }
 
     @Test
     fun backdropTakesTheProgramColours() {
-        ui = ui.copy(favorites = emptySet(), focusedChannelId = "hubtv:a", tunedChannelId = "hubtv:a")
+        ui = ui.copy(tunedChannelId = "hubtv:a")
         show()
-        assertFocused("Arena Roja")
         snap("livetv_11_art")
     }
 
     @Test
-    fun tabs() {
+    fun reorderIsAboveTheFirstChannel() {
         show()
-        press(KEYCODE_DPAD_UP)
-        assertFocused("Canales")
-        snap("livetv_10_tabs")
+        press(KEYCODE_DPAD_UP, times = 2)
+        assertFocused("Reordenar canales")
+        snap("livetv_10_reorder")
         press(KEYCODE_DPAD_DOWN)
-        assertFocused("El concurso de los viernes por la noche")
+        assertFocused("Arena Roja")
         press(KEYCODE_DPAD_UP)
-        press(KEYCODE_DPAD_RIGHT)
-        assertFocused("Guía por horas")
         press(KEYCODE_DPAD_CENTER)
-        assertThat(guideOpened).isTrue()
+        assertThat(reordering).isTrue()
     }
 }
