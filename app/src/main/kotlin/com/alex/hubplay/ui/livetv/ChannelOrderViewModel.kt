@@ -66,9 +66,6 @@ class ChannelOrderViewModel(
      */
     private val pendingPersists = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
-    /** Auto-commit timer for the type-a-number move buffer. */
-    private var pendingCommitJob: Job? = null
-
     init { load() }
 
     fun load() {
@@ -137,73 +134,9 @@ class ChannelOrderViewModel(
         }
     }
 
-    /**
-     * TV-remote style "type a number to jump" entry. Each digit the user
-     * presses while a row is focused accumulates in
-     * [ChannelOrderUiState.pendingMove]. After [PENDING_TIMEOUT_MS] of
-     * idle (or an explicit [commitPendingMove]), the focused channel
-     * moves to that 1-based position. Buffer caps at [MAX_DIGITS] to
-     * keep absurdly long sequences from latching forever.
-     */
-    fun appendMoveDigit(channelId: String, digit: Char) {
-        if (!digit.isDigit()) return
-        val current = _ui.value.pendingMove
-        val nextDigits = (if (current?.channelId == channelId) current.digits else "") + digit
-        val capped = nextDigits.take(MAX_DIGITS)
-        _ui.update { it.copy(pendingMove = PendingMove(channelId, capped)) }
-        // Restart the auto-commit timer on every keystroke so a fast
-        // typer composing "127" doesn't fire mid-input.
-        pendingCommitJob?.cancel()
-        pendingCommitJob = viewModelScope.launch {
-            delay(PENDING_TIMEOUT_MS)
-            commitPendingMoveInternal()
-        }
-    }
-
-    /** Delete the last digit of the in-flight move buffer (Backspace from the row). */
-    fun popMoveDigit() {
-        val current = _ui.value.pendingMove ?: return
-        val nextDigits = current.digits.dropLast(1)
-        if (nextDigits.isEmpty()) {
-            cancelPendingMove()
-            return
-        }
-        _ui.update { it.copy(pendingMove = current.copy(digits = nextDigits)) }
-        pendingCommitJob?.cancel()
-        pendingCommitJob = viewModelScope.launch {
-            delay(PENDING_TIMEOUT_MS)
-            commitPendingMoveInternal()
-        }
-    }
-
-    /** Fired by the screen on Enter / OK — flush the pending move immediately. */
-    fun commitPendingMove() {
-        pendingCommitJob?.cancel()
-        viewModelScope.launch { commitPendingMoveInternal() }
-    }
-
-    fun cancelPendingMove() {
-        pendingCommitJob?.cancel()
-        pendingCommitJob = null
-        _ui.update { it.copy(pendingMove = null) }
-    }
-
-    private fun commitPendingMoveInternal() {
-        val pending  = _ui.value.pendingMove ?: return
-        val targetPosition = pending.digits.toIntOrNull()
-        _ui.update { it.copy(pendingMove = null) }
-        if (targetPosition == null || targetPosition <= 0) return
-        val libraryId = _ui.value.selectedLibraryId ?: return
-        val channels  = _ui.value.channelsByLib[libraryId] ?: return
-        val srcIndex  = channels.indexOfFirst { it.id == pending.channelId }
-        if (srcIndex < 0) return
-        // Clamp the requested position to the list bounds so typing
-        // "9999" simply moves the channel to the bottom.
-        val targetIdx = (targetPosition - 1).coerceIn(0, channels.lastIndex)
-        if (srcIndex == targetIdx) return
-        val next = channels.toMutableList().apply { add(targetIdx, removeAt(srcIndex)) }
-        _ui.update { it.copy(channelsByLib = it.channelsByLib + (libraryId to next)) }
-        scheduleOrderPersist(libraryId)
+    /** Lleva un canal a la posición [position] (desde 1) de la lista. */
+    fun moveTo(libraryId: String, channelId: String, position: Int) {
+        mutateOrder(libraryId) { channels -> channels.movedTo(channelId, position) }
     }
 
     fun toggleHidden(libraryId: String, channelId: String) {
@@ -324,10 +257,8 @@ class ChannelOrderViewModel(
     )
 
     companion object {
-        private const val TAG                = "ChannelOrderVM"
-        private const val ORDER_DEBOUNCE_MS  = 300L
-        private const val PENDING_TIMEOUT_MS = 1200L
-        private const val MAX_DIGITS         = 4
+        private const val TAG               = "ChannelOrderVM"
+        private const val ORDER_DEBOUNCE_MS = 300L
 
         fun factory(
             repository: LiveTvRepository,
@@ -342,12 +273,13 @@ class ChannelOrderViewModel(
     }
 }
 
-@androidx.compose.runtime.Immutable
-data class PendingMove(
-    val channelId: String,
-    /** 1..MAX_DIGITS digits typed so far; numeric only. */
-    val digits:    String,
-)
+/** Pasarse del final lo deja el último; un canal que ya no está no cambia nada. */
+internal fun List<LiveChannel>.movedTo(channelId: String, position: Int): List<LiveChannel> {
+    val from = indexOfFirst { it.id == channelId }
+    if (from < 0) return this
+    val to = (position - 1).coerceIn(0, lastIndex)
+    return toMutableList().apply { add(to, removeAt(from)) }
+}
 
 @androidx.compose.runtime.Immutable
 data class ChannelOrderUiState(
@@ -357,8 +289,6 @@ data class ChannelOrderUiState(
     val libraries:          List<LiveLibrary> = emptyList(),
     val channelsByLib:      Map<String, List<LiveChannel>> = emptyMap(),
     val selectedLibraryId:  String? = null,
-    /** Active type-a-number-to-move buffer, scoped to a single channel. */
-    val pendingMove:        PendingMove? = null,
 ) {
     /**
      * Channels for the focused library, exactly as the backend returned

@@ -3,7 +3,6 @@ package com.alex.hubplay.ui.livetv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,8 +37,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -56,7 +58,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -81,7 +82,7 @@ import com.alex.hubplay.ui.theme.TextSecondary
  * Channel reorder + hide screen.
  *
  * Layout: top bar (back + title) → optional library tab row → vertical
- * list of channels with action buttons per row, and beside it the focused
+ * list of channels with action buttons per row (OK types a position), and beside it the focused
  * channel playing ([ChannelOrderPreview]). Each row exposes three
  * focusable actions: move up, move down, toggle hidden. D-pad ↑/↓
  * traverses rows; ←/→ traverses the action buttons inside a row.
@@ -170,62 +171,102 @@ private fun Content(
             )
             return@Column
         }
-        var focusedId by remember(libId) { mutableStateOf<String?>(null) }
-        Row(Modifier.fillMaxSize()) {
-            ChannelList(
-                channels  = channels,
-                pending   = ui.pendingMove,
-                onFocused = { focusedId = it },
-                modifier  = Modifier.weight(1f),
-            ) { index, channel ->
-                ChannelRowActions(
-                    onMove         = { up -> if (up) viewModel.moveUp(libId, index) else viewModel.moveDown(libId, index) },
-                    onToggleHidden = { viewModel.toggleHidden(libId, channel.id) },
-                    onAppendDigit  = { digit -> viewModel.appendMoveDigit(channel.id, digit) },
-                    onPopDigit     = viewModel::popMoveDigit,
-                    onCommitMove   = viewModel::commitPendingMove,
-                    onCancelMove   = viewModel::cancelPendingMove,
-                    onBack         = onBack,
+        key(libId) { OrderBoard(libId, channels, viewModel, video, onBack) }
+    }
+}
+
+/** La lista y, a su lado, el canal en vídeo o el teclado para colocarlo. */
+@Composable
+private fun OrderBoard(
+    libraryId: String,
+    channels:  List<LiveChannel>,
+    viewModel: ChannelOrderViewModel,
+    video:     ChannelOrderVideo?,
+    onBack:    () -> Unit,
+) {
+    var focusedId by remember { mutableStateOf<String?>(null) }
+    var placing by remember { mutableStateOf<Placing?>(null) }
+    // Se entra por el primer canal, no por la flecha de volver.
+    var focusRow by remember { mutableStateOf(FocusRow(channels.first().id)) }
+    val closePad = { id: String ->
+        placing = null
+        focusRow = FocusRow(id)
+    }
+    val rowActions = { index: Int, channel: LiveChannel ->
+        ChannelRowActions(
+            onMove         = { up -> if (up) viewModel.moveUp(libraryId, index) else viewModel.moveDown(libraryId, index) },
+            onToggleHidden = { viewModel.toggleHidden(libraryId, channel.id) },
+            onPlace        = { digit -> placing = Placing(channel.id, digit) },
+            onBack         = onBack,
+        )
+    }
+    Row(Modifier.fillMaxSize()) {
+        ChannelList(channels, placing?.channelId, focusRow, { focusedId = it }, Modifier.weight(1f), rowActions)
+        ChannelOrderPreview(
+            channel  = { channels.firstOrNull { it.id == focusedId } },
+            video    = video,
+            modifier = Modifier.padding(top = 16.dp, end = 24.dp),
+        ) {
+            placing?.let { target ->
+                PositionPad(
+                    channelName = channels.firstOrNull { it.id == target.channelId }?.name.orEmpty(),
+                    total       = channels.size,
+                    firstDigit  = target.firstDigit,
+                    onPlace     = { position ->
+                        viewModel.moveTo(libraryId, target.channelId, position)
+                        closePad(target.channelId)
+                    },
+                    onCancel    = { closePad(target.channelId) },
                 )
-            }
-            ChannelOrderPreview(
-                focused  = { channels.firstOrNull { it.id == focusedId } },
-                video    = video,
-                modifier = Modifier.padding(top = 16.dp, end = 24.dp),
-            )
+            } ?: ChannelOrderHelp { channels.firstOrNull { it.id == focusedId } }
         }
     }
 }
 
+/** El canal que se está colocando y, si se abrió con una tecla de número, esa cifra. */
+private class Placing(val channelId: String, val firstDigit: Char?)
+
+/** Petición de poner el foco en la fila de un canal; cada una es distinta aunque repita canal. */
+private class FocusRow(val channelId: String)
+
 @Composable
 private fun ChannelList(
     channels:  List<LiveChannel>,
-    pending:   PendingMove?,
+    placingId: String?,
+    focusRow:  FocusRow,
     onFocused: (String) -> Unit,
     modifier:  Modifier,
     actions:   (index: Int, channel: LiveChannel) -> ChannelRowActions,
 ) {
-    // Se entra por el primer canal, no por la flecha de volver.
-    val firstRow = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
+    val list = rememberLazyListState()
+    val target = remember { FocusRequester() }
+    val current by rememberUpdatedState(channels)
+    LaunchedEffect(focusRow) {
         withFrameNanos { }
-        runCatching { firstRow.requestFocus() }
+        val index = current.indexOfFirst { it.id == focusRow.channelId }
+        // Recién colocado puede haber quedado lejos: la lista va con él.
+        if (list.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+            list.scrollToItem((index - ROWS_ABOVE).coerceAtLeast(0))
+        }
+        withFrameNanos { }
+        runCatching { target.requestFocus() }
     }
     LazyColumn(
+        state               = list,
         modifier            = modifier.fillMaxHeight(),
         contentPadding      = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         itemsIndexed(channels, key = { _, ch -> ch.id }) { index, channel ->
             ChannelOrderRow(
-                modifier      = (if (index == 0) Modifier.focusRequester(firstRow) else Modifier)
+                modifier  = (if (channel.id == focusRow.channelId) Modifier.focusRequester(target) else Modifier)
                     .onFocusChanged { if (it.hasFocus) onFocused(channel.id) },
-                channel       = channel,
-                position      = index + 1,
-                isFirst       = index == 0,
-                isLast        = index == channels.lastIndex,
-                pendingDigits = pending?.takeIf { it.channelId == channel.id }?.digits,
-                actions       = actions(index, channel),
+                channel   = channel,
+                position  = index + 1,
+                isFirst   = index == 0,
+                isLast    = index == channels.lastIndex,
+                isPlacing = channel.id == placingId,
+                actions   = actions(index, channel),
             )
         }
     }
@@ -319,14 +360,12 @@ private fun LibraryChip(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Teclas sobre una fila: mover, ocultar y teclear la posición de destino. */
+/** Lo que se puede hacer desde una fila. */
 private class ChannelRowActions(
     val onMove:         (up: Boolean) -> Unit,
     val onToggleHidden: () -> Unit,
-    val onAppendDigit:  (Char) -> Unit,
-    val onPopDigit:     () -> Unit,
-    val onCommitMove:   () -> Unit,
-    val onCancelMove:   () -> Unit,
+    /** Escribir la posición; con la cifra si se pulsó un número del mando. */
+    val onPlace:        (firstDigit: Char?) -> Unit,
     val onBack:         () -> Unit,
 )
 
@@ -336,12 +375,11 @@ private fun ChannelOrderRow(
     position:      Int,
     isFirst:       Boolean,
     isLast:        Boolean,
-    /** Números tecleados para esta fila, o null si no se está moviendo. */
-    pendingDigits: String?,
+    /** Se está escribiendo su posición en el teclado de al lado. */
+    isPlacing:     Boolean,
     actions:       ChannelRowActions,
     modifier:      Modifier = Modifier,
 ) {
-    val isMoveTarget = pendingDigits != null
     var rowFocused by remember { mutableStateOf(false) }
     // La búsqueda geométrica no entra en lo que hay DENTRO de lo enfocado: →
     // saltaba a "Restablecer" y con el mando no se llegaba a los botones.
@@ -353,36 +391,28 @@ private fun ChannelOrderRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surface)
-            // En acento mientras se teclea la posición, como al marcar un
-            // canal con los números del mando.
             .border(
                 width = 2.dp,
                 color = when {
-                    isMoveTarget -> Accent
-                    rowFocused   -> Color.White
-                    else         -> Color.Transparent
+                    isPlacing  -> Accent
+                    rowFocused -> Color.White
+                    else       -> Color.Transparent
                 },
                 shape = RoundedCornerShape(10.dp),
             )
-            .onFocusChanged { state ->
-                val nowFocused = state.isFocused || state.hasFocus
-                // Salir a medias cancela: los números no deben quedarse en
-                // una fila que ya se dejó.
-                if (rowFocused && !nowFocused && isMoveTarget) actions.onCancelMove()
-                rowFocused = nowFocused
-            }
+            .onFocusChanged { rowFocused = it.hasFocus }
             .focusRequester(row)
             .focusProperties { right = firstButton }
-            .focusable()
-            .onPreviewKeyEvent { event -> onRowKey(event, isMoveTarget, actions) }
+            .onPreviewKeyEvent { event -> onRowKey(event, actions) }
+            .clickable(interactionSource = null, indication = null) { actions.onPlace(null) }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text       = if (isMoveTarget) "→ $pendingDigits" else "$position",
-            color      = if (isMoveTarget) Accent else TextSecondary,
+            text       = "$position",
+            color      = if (isPlacing) Accent else TextSecondary,
             fontSize   = 13.sp,
-            fontWeight = if (isMoveTarget) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (isPlacing) FontWeight.Bold else FontWeight.Medium,
             modifier   = Modifier.width(56.dp),
         )
         ChannelRowText(channel, Modifier.weight(1f))
@@ -396,28 +426,13 @@ private fun ChannelOrderRow(
     }
 }
 
-/**
- * Los números abren un movimiento; con uno abierto, OK lo confirma y Atrás lo
- * deja. Sin él, Atrás sale: Compose lo gastaba en pasar del botón a su fila.
- */
-private fun onRowKey(event: KeyEvent, isMoveTarget: Boolean, actions: ChannelRowActions): Boolean {
-    if (event.type != KeyEventType.KeyDown) return false
-    val char = event.utf16CodePoint.toChar()
-    if (char.isDigit()) {
-        actions.onAppendDigit(char)
-        return true
-    }
-    if (!isMoveTarget) {
-        if (event.key == Key.Back) actions.onBack()
-        return event.key == Key.Back
-    }
-    when (event.key) {
-        Key.Backspace -> actions.onPopDigit()
-        Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> actions.onCommitMove()
-        Key.Escape, Key.Back -> actions.onCancelMove()
-        else -> return false
-    }
-    return true
+/** Un número abre el teclado con él puesto. Atrás sale: Compose lo gastaba en pasar del botón a su fila. */
+private fun onRowKey(event: KeyEvent, actions: ChannelRowActions): Boolean {
+    val digit = event.digitOrNull()
+    val back = event.key == Key.Back && event.type == KeyEventType.KeyDown
+    if (digit != null) actions.onPlace(digit)
+    if (back) actions.onBack()
+    return back || digit != null
 }
 
 /** "LCN 3 · Deportes · Oculto", con lo que haya. */
@@ -585,3 +600,5 @@ private fun EmptyState(title: String, subtitle: String) {
     }
 }
 
+/** Filas que quedan a la vista por encima del canal recién colocado. */
+private const val ROWS_ABOVE = 2

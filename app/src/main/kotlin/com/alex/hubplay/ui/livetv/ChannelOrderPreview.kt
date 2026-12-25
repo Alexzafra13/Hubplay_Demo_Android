@@ -30,20 +30,28 @@ import com.alex.hubplay.ui.theme.TextPrimary
 import com.alex.hubplay.ui.theme.TextSecondary
 
 /**
- * El canal que tiene el foco, en vídeo, al lado de la lista. No recibe el
- * foco. [focused] llega como función y solo se lee aquí: moverse por la
+ * El canal que tiene el foco, en vídeo, al lado de la lista, y debajo
+ * [below]. [channel] llega como función y solo se lee aquí: moverse por la
  * lista no la recompone.
  */
 @Composable
 internal fun ChannelOrderPreview(
-    focused:  () -> LiveChannel?,
+    channel:  () -> LiveChannel?,
     video:    ChannelOrderVideo?,
     modifier: Modifier = Modifier,
+    below:    @Composable () -> Unit,
 ) {
-    val channel = focused()
     Column(modifier.width(PANEL_WIDTH), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PreviewFrame(channel, video)
-        if (channel != null) PreviewCaption(channel)
+        PreviewFrame(channel(), video)
+        below()
+    }
+}
+
+/** Qué canal es y cómo se ordena. */
+@Composable
+internal fun ChannelOrderHelp(channel: () -> LiveChannel?) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        channel()?.let { PreviewCaption(it) }
         Text(stringResource(R.string.channel_order_help), color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }
