@@ -703,13 +703,15 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
    - **Canal Sur RAW (09) llega con huecos**: en cada tramo de ~4 s falta
      1 s de audio y la imagen salta ~440 ms ("Unexpected audio track
      timestamp discontinuity", siempre +1002 ms). Los otros canales del
-     principio de la lista, sin fallos. Mirar si ya viene así del proveedor
+     principio de la lista, sin fallos. **Sigue igual tras actualizar el
+     servidor** (2026-12-26: 16 cortes en 45 s). Mirar si ya viene así del proveedor
      o lo hace el corte en segmentos del servidor.
    - **Ficheros sin índice** (Batman Begins, 15 GB): el MKV no trae "Cues" y
      ExoPlayer solo puede verlo seguido. La app lo detecta y sigue por HLS
      (`PlayerViewModel.convertFrom`), pero tarda ~10 s en arrancar y el
      servidor convierte. Mejor que `/info` no diga DirectPlay en esos, o
      rehacer el fichero (`mkvmerge` le pone el índice sin recodificar).
+     Tras actualizar el servidor (2026-12-26) reanuda en ~2 s, aún por HLS.
    - **Números tras ordenar**: `PUT /me/iptv/channels/order` manda la lista
      entera (4086 ids) aunque se mueva un canal. Una ruta "este canal, a
      esta posición" ahorraría datos y no fijaría el orden de los demás.
