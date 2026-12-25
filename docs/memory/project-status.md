@@ -4,12 +4,37 @@
 > sesión (medidas, por qué de cada decisión) está en `archive/`; los
 > últimos volcados son `archive/project-status-detalle-2026-11-28.md` y
 > `archive/project-status-detalle-2026-11-29.md`.
-> Última actualización: **2026-12-23** (HubPlay TV tras la primera prueba en la tele; antes, 2026-12-22: auditoría de la app y HubPlay TV; antes, 2026-12-20: Explorar / online, rama
+> Última actualización: **2026-12-25** (Inicio con las ocho filas de la web; antes, 2026-12-23: HubPlay TV; 2026-12-22: auditoría; 2026-12-20: Explorar / online, rama
 > `claude/sharp-einstein-w49dz4`; lo anterior es del 2026-12-10 y 2026-11-29). Lo del 2026-11-29/30 ya está commiteado en `main`
 > (commits "1" y "2", CI verde).
 >
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
+
+## Inicio con las ocho filas de la web (2026-12-25, sin probar en la tele)
+
+Seguir viendo, En directo, Recientes, Recomendado, Tendencias, Cine,
+Plataformas y De tus amigos, más las listas de los add-ons que se
+enciendan. El orden y lo que se ve salen de `home.rows`
+(`/me/preferences`), la misma preferencia que la web, por perfil.
+
+- `data/HomeRows.kt`: las reglas de `homeRows.ts`. Sin `home.rows`
+  guardado se lee una vez `/me/home/layout` para respetar lo apagado.
+- `HomeFeed` pide lo de cada fila visible (y solo eso); `HomeViewModel`
+  pinta lo local sin esperar a los add-ons; `homeSections` decide qué sale.
+- Cine y Plataformas llevan botones: ↑ desde las tarjetas, OK elige. La
+  plataforma se recuerda (`home.platform`); lo elegido en Cine, no.
+- Seguir viendo se refresca por mitades: lo nuestro por SSE, lo online y
+  lo de amigos al volver a Inicio.
+- La fila con foco se sigue por id, no por posición: si llega otra por
+  encima, la pantalla no salta.
+- En una fila, `focusProperties { enter }` va DELANTE de `focusGroup()`;
+  detrás se aplica también a los botones de dentro y no se llega a ellos.
+
+**Qué probar en la TV**: cambiar el orden en la web y verlo en la tele (y
+al revés, Ajustes → Inicio); ↑ y ↓ entre tarjetas y botones; elegir una
+plataforma; volver de una ficha a la misma tarjeta; que Inicio salga
+rápido y no salte al llegar Tendencias, Cine y Plataformas.
 
 ## Auditoría de la app (2026-12-22)
 
@@ -253,8 +278,7 @@ Contrato y detalles: `docs/ARCHITECTURE.md` → `addons` y
   pulsaciones, una petición). El audio se elige en el menú de siempre y
   la fuente en Opciones › Fuente. Al salir también se suelta un torrent
   en directo.
-- **Falta**: "Convertir igualmente" (NEEDS_TRANSCODE se salta); filas online en
-  Inicio y su orden en Ajustes → Inicio; insignias "En tu biblioteca" /
+- **Falta**: "Convertir igualmente" (NEEDS_TRANSCODE se salta); insignias "En tu biblioteca" /
   "Otro idioma" en la tarjeta (el texto está, la tarjeta no lo pinta);
   descargas a la biblioteca (admin). Capturas: `OnlineScreenshots`.
 
@@ -321,13 +345,14 @@ que casi todo es nuevo allí. Lo prueba el usuario con Claude Code en su PC.
      arranca; OK abre el canal sin cortes. Este arreglo no tiene test.
    - [ ] **HubPlay TV**: "A continuación" a la media hora, corte en los
      créditos y tráileres enteros (sección "HubPlay TV en la app").
+   - [ ] **Inicio**: la primera sección de este fichero.
    - [ ] **Explorar / online**: reproducir, cambiar de fuente, reanudar.
    - [ ] **Buscar**: escribir, bajar y cambiar la búsqueda a media carga.
    - [ ] **De noviembre, sin probar aún**: Opciones → Calidad (720p convierte y
      sigue en el mismo punto; necesita el servidor al día) y Subtítulos;
      cortar la red y reintentar con OK; Guía completa; Dispositivos
      conectados (cerrar otra sesión); Compartido con un amigo (película y
-     serie; su servidor también al día); mantener OK en Continuar viendo.
+     serie; su servidor también al día); mantener OK en Seguir viendo.
 6. **Si algo falla**, guardar la prueba antes de reintentar:
    `adb -s 192.168.1.132:5555 logcat -d -v time > fallo.txt` y
    `docker logs --since 10m hubplay` en el servidor. No subir esos ficheros
@@ -355,7 +380,7 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   Ajustes → Inicio.
 - **Hecho y sin probar en la TV** (2026-11-26 a 28): "Compartido contigo"
   completo (también series con temporadas y episodios), liberar sesiones,
-  quitar de Continuar viendo, logout real; errores de reproducción con
+  quitar de Seguir viendo, logout real; errores de reproducción con
   reintento y aviso al servidor de canales caídos; tamaño/estilo de
   subtítulos y calidad; dispositivos conectados; rails Porque viste X,
   Recomendados, Colecciones y Canales favoritos; guía completa en rejilla;
@@ -436,22 +461,16 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   y debajo una columna con `verticalScroll` (no perezosa): todos los rails
   existen siempre en su sitio, subir/bajar no compone nada y el foco
   siempre encuentra el de al lado. Al entrar, el foco va al primer rail;
-  ↑ desde él no hace nada. Orden fijo (`homeRailsToShow`): Continuar
-  viendo (solo si hay algo) → Lo último en Pelis → en Series → otras
-  bibliotecas → En directo → opcionales → amigos. Un rail sin items no se
-  pinta. Opcionales (A continuación, Tendencias, Porque viste,
-  Recomendados, Colecciones, Canales favoritos) apagados por defecto; se
-  activan en Ajustes → Inicio y se guardan en la tele por servidor+perfil
-  (`HomeRailsStore`). Carátulas a 150 dp de alto y tarjetas 16:9
-  (Continuar viendo, canales) a 110 dp: cada rail mide según su tipo
+  ↑ desde él no hace nada. Qué filas y en qué orden: ver "Inicio con las
+  ocho filas de la web". Una fila sin nada no se pinta, salvo que tenga
+  botones. Carátulas a 150 dp de alto y tarjetas 16:9
+  (Seguir viendo, canales) a 110 dp: cada rail mide según su tipo
   (`railSlotHeight`) y el scroll suma alturas. El último rail queda abajo
   del todo (`LAST_RAIL_BOTTOM_PAD`) y el rail cortado arriba se funde
   (`fadeCutRailOnTop`, capa offscreen + `DstIn`, solo si hay trozo
   cortado). Rails: `animateScrollBy` con `LinearOutSlowIn` (la tarjeta
   enfocada anclada a la izquierda); tarjeta con un solo `focusProgress`
-  para escala y borde. Layout de rails: `GET/PUT /me/home/layout` por
-  usuario (= por perfil), solo para mostrar/ocultar los principales (el
-  orden lo fija la app); `HomeRepository.layoutVersion` hace recargar
+  para escala y borde. `HomeRowsRepository.version` hace recargar
   Inicio al guardar desde Ajustes → Inicio.
 - **Ficha** (`ui/components/HeroDetail.kt` y `HeroPanel`/`HeroButtons`/`HeroRails`/
   `HeroBackdrop`/`PreviewMode`, Detalle y Series): backdrop +
@@ -507,10 +526,6 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   ficha y al reproductor. Series de amigos: `children()` →
   `SharedSeriesState` → mismo `SeriesEpisodesPanel` que las propias. La
   pestaña sale con `SharedAvailability.hasPeers`.
-- **Inicio, rails del cliente**: tras el layout del servidor,
-  `HomeViewModel.withExtras` añade Porque viste X, Recomendados,
-  Colecciones, Canales favoritos y luego los de amigos. El orden final y
-  cuáles salen lo decide `homeRailsToShow` (ver Inicio).
 - **Guía en rejilla** (`ui/livetv/LiveGuideScreen.kt`, `GuideWindow.kt`):
   un `ScrollState` horizontal compartido por regla y filas; título pegado
   al borde visible en layout (no recompone); `GuideBringIntoViewSpec`
@@ -562,7 +577,7 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   enfocada. `focusRestorer` (Compose 1.7) fija la tarjeta al salir el foco
   y, si desaparece de los datos, la app se cerraba al salir de Inicio. No
   volver a usarlo en listas cuyos items pueden desaparecer.
-- **Overlays, no `Dialog`**: Identificar y "¿Quitar de Continuar viendo?"
+- **Overlays, no `Dialog`**: Identificar y "¿Quitar de Seguir viendo?"
   (`RemoveFromContinueOverlay`) son overlays con `exit = Cancel`, foco
   inicial en la acción segura, Atrás cierra y el foco vuelve al rail. Una
   ventana nueva costaba 0,5-0,9 s en el TV box. Pulsación larga de OK:
@@ -637,7 +652,7 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
    hechos (2026-12-09); falta mandar `item` desde la app (ver "Novedades
    del servidor" arriba).
 2. Retardo de subtítulos (Media3 no lo da: desplazar cues a mano).
-3. ~~Rails del cliente configurables en Ajustes → Inicio~~ (hecho 2026-11-29 en la app: opcionales por perfil guardados en la tele).
+3. ~~Filas de Inicio configurables~~ (las de la web, 2026-12-25).
 4. Baseline profile generado en el aparato (Macrobenchmark) si el de
    comodines se queda corto. Probar en móvil.
 5. TV en directo, para ver con el servidor (su repo no está en este PC):
