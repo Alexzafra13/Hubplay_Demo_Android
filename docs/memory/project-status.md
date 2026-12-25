@@ -708,9 +708,9 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
      (si salen ~1.00, ya viene así).
    - **Ficheros sin índice** (Batman Begins): era fallo del servidor, no de
      `/info`: por HLS releía la película desde el principio en cada segmento
-     de ~6 s. **Arreglado en la rama `claude/mkv-sin-indice` del servidor**
-     (de 2,7 GB a 34 MB leídos por segmento en una prueba); falta pasarla a
-     `main`, actualizar y probar en la tele: reanudar y saltar en ella.
+     de ~6 s. **Arreglado en el `main` del servidor** (PR #603, 2026-12-25; de
+     2,7 GB a 34 MB leídos por segmento en una prueba); falta actualizar el
+     servidor y probar en la tele: reanudar y saltar en ella.
      `/info` se queda como está: en directo desde el principio va bien y con
      el audio original. Al convertir (calidad, subtítulos quemados) sigue
      lento; `mkvmerge` al fichero lo quita del todo (fuera de Docker: la
