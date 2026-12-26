@@ -1,6 +1,8 @@
 package com.alex.hubplay.ui.player
 
+import androidx.annotation.StringRes
 import androidx.media3.common.PlaybackException
+import com.alex.hubplay.R
 
 /**
  * Traduce un fallo de ExoPlayer a los grupos que entiende
@@ -30,6 +32,16 @@ object LiveFailure {
     /** El aparato no puede con el fichero (contenedor, códec o salida de audio); la red no cuenta. */
     fun isUndecodable(errorCode: Int?): Boolean =
         errorCode in PARSING_RANGE || errorCode in DECODING_RANGE || errorCode in AUDIO_RANGE
+
+    /** Por qué no se ve el canal, según el código que dio el servidor. */
+    @StringRes
+    fun messageFor(serverCode: String?): Int = when (serverCode) {
+        "UPSTREAM_REJECTED"  -> R.string.player_live_rejected
+        "UPSTREAM_NOT_FOUND" -> R.string.player_live_not_found
+        "UPSTREAM_TIMEOUT"   -> R.string.player_live_no_answer
+        "TRANSMUX_BUSY"      -> R.string.player_live_server_busy
+        else                 -> R.string.player_live_unavailable
+    }
 
     const val KIND_MANIFEST = "manifest"
     const val KIND_NETWORK = "network"

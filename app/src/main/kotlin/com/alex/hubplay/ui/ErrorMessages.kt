@@ -5,6 +5,8 @@ import retrofit2.HttpException
 // HTTP status codes we special-case for user-facing copy.
 private const val HTTP_UNAUTHORIZED = 401
 private const val HTTP_FORBIDDEN = 403
+private const val HTTP_TOO_MANY = 429
+private const val HTTP_UNAVAILABLE = 503
 private const val HTTP_SERVER_ERR_MIN = 500
 private const val HTTP_SERVER_ERR_MAX = 599
 
@@ -31,8 +33,12 @@ internal fun friendlyError(err: Throwable, fallback: String): String {
     val http = err as? HttpException ?: err.cause as? HttpException
     if (http != null) {
         return when (http.code()) {
-            HTTP_UNAUTHORIZED, HTTP_FORBIDDEN ->
+            HTTP_UNAUTHORIZED ->
                 "Tu sesión ha caducado. Vuelve a iniciar sesión."
+            HTTP_FORBIDDEN ->
+                "No tienes permiso para esto."
+            HTTP_TOO_MANY, HTTP_UNAVAILABLE ->
+                "El servidor está ocupado. Prueba en un momento."
             in HTTP_SERVER_ERR_MIN..HTTP_SERVER_ERR_MAX ->
                 "El servidor tuvo un problema. Inténtalo de nuevo en un momento."
             else -> fallback

@@ -105,6 +105,7 @@ fun PlayerScreen(
             playerError = onlineAwareError(playbackError(playerState, ui), viewModel.isOnline),
             screenError = ui.error,
             isLive      = isLive,
+            serverCode  = playerState.serverCode,
             reconnects  = ui.hubTv != null,
             modifier    = Modifier.align(Alignment.Center),
         )
@@ -299,6 +300,7 @@ private fun PlaybackErrorMessage(
     playerError: String?,
     screenError: String?,
     isLive:      Boolean,
+    serverCode:  String?,
     /** HubPlay TV: vuelve sola, sin esperar al OK. */
     reconnects:  Boolean,
     modifier:    Modifier = Modifier,
@@ -316,7 +318,7 @@ private fun PlaybackErrorMessage(
             text      = stringResource(
                 when {
                     reconnects -> R.string.hubtv_reconnecting
-                    isLive     -> R.string.player_live_unavailable
+                    isLive     -> LiveFailure.messageFor(serverCode)
                     else       -> R.string.player_vod_failed
                 },
             ),

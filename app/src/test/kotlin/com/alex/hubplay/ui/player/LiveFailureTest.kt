@@ -1,6 +1,7 @@
 package com.alex.hubplay.ui.player
 
 import androidx.media3.common.PlaybackException
+import com.alex.hubplay.R
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -24,6 +25,16 @@ class LiveFailureTest {
         assertThat(LiveFailure.isUndecodable(PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED)).isTrue()
         assertThat(LiveFailure.isUndecodable(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)).isFalse()
         assertThat(LiveFailure.isUndecodable(null)).isFalse()
+    }
+
+    @Test
+    fun `each server code has its own message and the rest use the general one`() {
+        assertThat(LiveFailure.messageFor("UPSTREAM_REJECTED")).isEqualTo(R.string.player_live_rejected)
+        assertThat(LiveFailure.messageFor("UPSTREAM_NOT_FOUND")).isEqualTo(R.string.player_live_not_found)
+        assertThat(LiveFailure.messageFor("UPSTREAM_TIMEOUT")).isEqualTo(R.string.player_live_no_answer)
+        assertThat(LiveFailure.messageFor("TRANSMUX_BUSY")).isEqualTo(R.string.player_live_server_busy)
+        assertThat(LiveFailure.messageFor("UPSTREAM_ERROR")).isEqualTo(R.string.player_live_unavailable)
+        assertThat(LiveFailure.messageFor(null)).isEqualTo(R.string.player_live_unavailable)
     }
 
     @Test

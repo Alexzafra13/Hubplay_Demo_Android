@@ -12,6 +12,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -127,7 +128,13 @@ class HubplayPlayer(
         }
         override fun onPlayerError(error: PlaybackException) {
             Log.w(TAG, "playback error ${error.errorCodeName}", error)
-            _state.update { it.copy(error = error.errorCodeName, errorCode = error.errorCode) }
+            _state.update {
+                it.copy(
+                    error      = error.errorCodeName,
+                    errorCode  = error.errorCode,
+                    serverCode = serverErrorCode(error),
+                )
+            }
         }
 
         // Diagnóstico de subtítulos: la captura de pantalla de la Mi TV sale
@@ -175,7 +182,7 @@ class HubplayPlayer(
         subtitles:    List<SideloadedSubtitle> = emptyList(),
     ) {
         // Otro stream: el error del anterior (canal caído) ya no vale.
-        _state.update { it.copy(error = null, errorCode = null) }
+        _state.update { it.copy(error = null, errorCode = null, serverCode = null) }
         val absoluteUrl = absolutize(streamUrl)
         val mediaItem = MediaItem.fromUri(absoluteUrl)
         val video = if (isHls) {
@@ -209,7 +216,7 @@ class HubplayPlayer(
 
     /** Se para y olvida el fallo anterior: lo que venga es otra cosa. */
     fun stop() {
-        _state.update { it.copy(error = null, errorCode = null) }
+        _state.update { it.copy(error = null, errorCode = null, serverCode = null) }
         exoPlayer.stop()
     }
 
@@ -221,7 +228,7 @@ class HubplayPlayer(
 
     /** Reintenta el mismo stream tras un error (OK en la pantalla de fallo). */
     fun retry() {
-        _state.update { it.copy(error = null, errorCode = null) }
+        _state.update { it.copy(error = null, errorCode = null, serverCode = null) }
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
     }
@@ -330,4 +337,21 @@ data class PlayerState(
     val error:       String? = null,
     /** `PlaybackException.errorCode` del último fallo (para clasificarlo). */
     val errorCode:   Int?    = null,
+    /** `code` del error que mandó el servidor (`UPSTREAM_REJECTED`…), si el fallo fue suyo. */
+    val serverCode:  String? = null,
 )
+
+/** El `code` del sobre `{"error":{…}}` si el fallo viene de una respuesta HTTP del servidor. */
+@UnstableApi
+internal fun serverErrorCode(error: Throwable): String? {
+    val response = generateSequence(error) { it.cause }
+        .take(MAX_CAUSES)
+        .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+        .firstOrNull() ?: return null
+    return serverErrorCodeIn(response.responseBody.decodeToString())
+}
+
+internal fun serverErrorCodeIn(body: String): String? = SERVER_CODE.find(body)?.groupValues?.get(1)
+
+private const val MAX_CAUSES = 8
+private val SERVER_CODE = Regex(""""code"\s*:\s*"([A-Z_]+)"""")

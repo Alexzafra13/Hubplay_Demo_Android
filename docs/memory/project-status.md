@@ -720,6 +720,13 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
      cuesta es que fija los 4086 canales y los cambios de orden del admin ya
      no llegan. La ruta "este canal, a esta posición" es una mejora con
      cambios en los dos repos, no un arreglo.
+   - **Por qué no se ve un canal** (2026-12-26, sin probar en la tele): el
+     servidor manda el motivo en el código del error y la app pone un texto
+     para cada uno (`LiveFailure.messageFor`): lista caducada o en uso, canal
+     que ya no existe, proveedor que no responde, servidor ocupado. Necesita
+     el servidor con la rama `claude/errores-iptv`; con uno anterior sale el
+     aviso de siempre. Para probarlo: un canal con la URL mal a propósito.
+     Además, un 403 ya no dice "Tu sesión ha caducado" (`friendlyError`).
 6. TV en directo, para ver con el servidor (su repo no está en este PC):
    - **Elegir qué categorías salen y en qué orden**, guardado en el servidor
      para que valga en todos los aparatos. Hoy: el orden del servidor con

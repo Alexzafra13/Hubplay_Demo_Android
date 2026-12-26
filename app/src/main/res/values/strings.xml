@@ -326,6 +326,10 @@
     <string name="continue_remove_confirm">Quitar</string>
     <string name="hubtv_reconnecting">Sin señal. Volviendo a conectar…</string>
     <string name="player_live_unavailable">Este canal no está disponible ahora mismo</string>
+    <string name="player_live_rejected">El proveedor ha rechazado la conexión: la lista puede haber caducado o estar en uso en otro aparato</string>
+    <string name="player_live_not_found">El proveedor ya no tiene este canal</string>
+    <string name="player_live_no_answer">El proveedor de este canal no responde</string>
+    <string name="player_live_server_busy">El servidor está ocupado con otros canales. Prueba en un momento</string>
     <string name="player_live_retry_hint">OK para reintentar · ↑ ↓ para cambiar de canal</string>
     <string name="hubtv_next">A continuación</string>
     <string name="hubtv_later">Más tarde</string>
