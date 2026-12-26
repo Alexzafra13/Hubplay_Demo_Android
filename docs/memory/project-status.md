@@ -724,7 +724,7 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
      servidor manda el motivo en el código del error y la app pone un texto
      para cada uno (`LiveFailure.messageFor`): lista caducada o en uso, canal
      que ya no existe, proveedor que no responde, servidor ocupado. Necesita
-     el servidor con la rama `claude/errores-iptv`; con uno anterior sale el
+     el servidor con la PR #605; con uno anterior sale el
      aviso de siempre. Para probarlo: un canal con la URL mal a propósito.
      Además, un 403 ya no dice "Tu sesión ha caducado" (`friendlyError`).
 6. TV en directo, para ver con el servidor (su repo no está en este PC):
@@ -738,3 +738,25 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
      Ya hay un botón en el admin que busca en iptv-org, pero se salta los
      canales que traen logo: bastaría con una opción para sustituirlos
      (`RefreshLogosFromIPTVOrg`).
+7. **Modo local, sin servidor** (idea del usuario, 2026-12-26; nada empezado):
+   - Entrada: "Usar sin servidor" en `LoginScreen`, y ofrecerlo cuando el
+     servidor emparejado no responde.
+   - Cómo: una fuente local detrás de `HomeRepository` (ya es interfaz) y de
+     `LiveTvRepository` (habría que sacarle una). Lo que llama a `HubplayApi`
+     por su cuenta (14 ficheros la nombran) hay que mirarlo uno a uno.
+   - Orden: (a) probar en la Mi TV qué permiso deja leer un pendrive
+     (`READ_MEDIA_VIDEO`/`READ_EXTERNAL_STORAGE` con MediaStore, que no da los
+     `.srt`; el selector de carpetas puede no existir en una tele);
+     (b) IPTV propia: M3U y Xtream con guía, favoritos y recientes;
+     (c) pendrive: reproducir y seguir donde ibas; (d) carátulas, series e
+     "Identificar" con TMDb (hace falta clave); (e) NAS o PC de la red.
+   - Ojo: el manifest principal no permite `http://`, y muchas listas lo son.
+   - Sin servidor no hay conversión: lo que la tele no abra, no se ve.
+   - Más ideas: escribir la lista desde el móvil con un QR, y pasar vistos y
+     favoritos al servidor al emparejar.
+   - Descartado: meter el servidor en Go dentro de la tele (34 MB más ffmpeg,
+     no compila directo para Android y poca memoria).
+8. **C++**: para la fluidez no hace falta (lo que frenaba era la GPU). Donde sí
+   ayudaría es la extensión de audio con ffmpeg de Media3, ya hecha: DTS,
+   TrueHD y Dolby en teles que no los traen, sin convertir en el servidor.
+   Antes, mirar su licencia, lo que pesa y que haya una para Media3 1.5.0.
