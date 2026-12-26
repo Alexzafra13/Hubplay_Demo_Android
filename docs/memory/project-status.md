@@ -703,14 +703,15 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
    - **Canal Sur RAW (09) con huecos**: apunta al proveedor. 1002 ms son 47
      tramas AAC justas, y el corte en segmentos del servidor, probado con
      vídeo sintético, no pierde audio y deja pasar igual los huecos que ya
-     vengan. Falta confirmarlo con la URL real:
+     vengan. Sigue igual tras actualizar el servidor (2026-12-26: 16 cortes
+     en 45 s). Falta confirmarlo con la URL real:
      `ffprobe -v error -user_agent "VLC/3.0.20 LibVLC/3.0.20" -read_intervals "%+30" -select_streams a:0 -show_entries packet=pts_time -of csv=p=0 "URL" | tr -d , | awk 'NR>1 && $1-p>0.2{print $1-p} {p=$1}'`
      (si salen ~1.00, ya viene así).
    - **Ficheros sin índice** (Batman Begins): era fallo del servidor, no de
      `/info`: por HLS releía la película desde el principio en cada segmento
      de ~6 s. **Arreglado en el `main` del servidor** (PR #603, 2026-12-25; de
-     2,7 GB a 34 MB leídos por segmento en una prueba); falta actualizar el
-     servidor y probar en la tele: reanudar y saltar en ella.
+     2,7 GB a 34 MB leídos por segmento en una prueba) y **comprobado en la tele** (2026-12-26):
+     reanuda en ~2 s, antes ~10, por HLS. Falta probar a saltar.
      `/info` se queda como está: en directo desde el principio va bien y con
      el audio original. Al convertir (calidad, subtítulos quemados) sigue
      lento; `mkvmerge` al fichero lo quita del todo (fuera de Docker: la
