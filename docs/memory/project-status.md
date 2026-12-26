@@ -331,6 +331,16 @@ Para trabajar en la nube sin Android Studio ver §2 "Sesión en la nube"
 
 ## 0. Próxima sesión: instalar por adb y probar
 
+**Lo de 2026-12-26 (servidor en `main`, PR #605-#608; app en `main`), sin
+probar en casa.** Actualizar los dos y mirar:
+- Registro del servidor, un par de minutos después de arrancar y sin poner
+  nada: «velocidad de conversión medida». Si sale menos de 1080p y el equipo
+  va sobrado, es que la estimación no vale para esa gráfica
+  (`internal/stream/speed.go`).
+- Con gráfica: que arranque un canal convertido y algo online (`forced-idr`).
+- Un canal 1080i convertido: sin rayas. Un 4K HDR en el navegador: buen color.
+- Un canal con la URL mal a propósito: la tele dice el motivo.
+
 Todo está en `main` de los dos repos a 2026-12-22 (servidor: PR #574; app:
 PR #75). La app instalada en la tele es la del 2026-11-29 o anterior, así
 que casi todo es nuevo allí. Lo prueba el usuario con Claude Code en su PC.
@@ -744,10 +754,26 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
    - Cómo: una fuente local detrás de `HomeRepository` (ya es interfaz) y de
      `LiveTvRepository` (habría que sacarle una). Lo que llama a `HubplayApi`
      por su cuenta (14 ficheros la nombran) hay que mirarlo uno a uno.
-   - Orden: (a) probar en la Mi TV qué permiso deja leer un pendrive
-     (`READ_MEDIA_VIDEO`/`READ_EXTERNAL_STORAGE` con MediaStore, que no da los
-     `.srt`; el selector de carpetas puede no existir en una tele);
-     (b) IPTV propia: M3U y Xtream con guía, favoritos y recientes;
+   - **Primer paso, con la tele delante: la prueba del pendrive.** El usuario
+     la hará con Claude Code en su PC; de lo que salga depende el resto.
+     1. En la rama de la prueba, una pantalla provisional en Ajustes que pida
+        el permiso y enseñe qué ve (`READ_MEDIA_VIDEO` desde Android 13,
+        `READ_EXTERNAL_STORAGE` antes; en el manifest no hay ninguno).
+     2. Probar tres caminos y apuntar cuál va: MediaStore por volumen
+        (`MediaStore.getExternalVolumeNames`), las rutas de
+        `StorageManager.storageVolumes` leídas como ficheros, y el selector
+        de carpetas (`ACTION_OPEN_DOCUMENT_TREE`; mirar antes si la tele
+        tiene quien lo abra).
+     3. Para cada uno: si salen los MKV y los MP4, si salen los `.srt` (con
+        MediaStore puede que no), si se ve el nombre de la carpeta (hace falta
+        para las series) y si ExoPlayer lo reproduce y salta bien.
+     4. Con pendrive en FAT32, exFAT y NTFS (los ficheros de más de 4 GB no
+        caben en FAT32), y quitarlo a mitad de una película.
+     5. "Acceso a todos los ficheros" (`MANAGE_EXTERNAL_STORAGE`), solo si lo
+        demás falla: Google Play lo limita mucho.
+     Para ver lo enchufado por adb: `adb shell sm list-volumes all` y
+     `adb shell ls /storage`.
+   - Después: (b) IPTV propia: M3U y Xtream con guía, favoritos y recientes;
      (c) pendrive: reproducir y seguir donde ibas; (d) carátulas, series e
      "Identificar" con TMDb (hace falta clave); (e) NAS o PC de la red.
    - Ojo: el manifest principal no permite `http://`, y muchas listas lo son.
