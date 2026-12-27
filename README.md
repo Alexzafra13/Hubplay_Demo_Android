@@ -18,7 +18,7 @@ Cliente Android nativo para [HubPlay](https://github.com/Alexzafra13/HubPlay_dem
 - **Coil 3.6.3** para imágenes (network engine OkHttp split-out)
 - **kotlinx-coroutines 1.11.0**
 - **OpenAPI Generator 7.28.0** — el cliente Retrofit se autogenera del `openapi-cached.yaml` en cada build
-- **AGP 9.4.1** + **Gradle 9.6.1** (require JDK 17)
+- **AGP 9.3.1** + **Gradle 9.6.1** (require JDK 17)
 
 `minSdk = 26` (Android 8.0+, ~95% de devices) · `compileSdk = 37.1` · `targetSdk = 36` (Android 16) · Java 17.
 

@@ -16,7 +16,7 @@
 
 Versiones en `gradle/libs.versions.toml` con comentarios explicando el porqué. La regla operativa: cuando se sube algo, sube en bloque (AGP + Kotlin + KSP + Retrofit + OkHttp + Compose BOM).
 
-- AGP 9.4.1 (compila Kotlin ella misma, sin el plugin `kotlin-android`) · Kotlin 2.4.21 · KSP 2.3.16
+- AGP 9.3.1 (compila Kotlin ella misma, sin el plugin `kotlin-android`) · Kotlin 2.4.21 · KSP 2.3.16
 - Gradle 9.6.1 · JDK 17 (Temurin en CI) · compileSdk 37.1, targetSdk 36
 - Compose BOM 2026.12.00 · Media3 1.11.2
 - OkHttp 5.5.1 + Retrofit 3.0.0
