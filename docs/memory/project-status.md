@@ -11,6 +11,14 @@
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
 
+## Versiones subidas (2026-12-27)
+
+AGP 9, Kotlin 2.4, Compose 1.13, Media3 1.11 y OkHttp 5, todo junto.
+Las capturas salen iguales que antes y en el emulador (optimizada, con
+`fakeserver.py`) van Inicio, ficha, película con saltos, TV en vivo y buscar.
+**Falta en la Mi TV**: fluidez con `:app:installTv`, un MKV con Dolby o DTS,
+subtítulos y un tráiler.
+
 ## Rendimiento, caché y mando (2026-12-25)
 
 Medido en la Mi TV y recorrido con el mando en el emulador. **Sin probar a
