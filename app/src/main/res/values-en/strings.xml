@@ -70,37 +70,38 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_section_server">Server</string>
-    <string name="settings_section_diagnostics">Diagnostics</string>
+    <string name="settings_section_account">Account</string>
+    <string name="settings_section_account_help">Who uses this TV and which server it connects to</string>
+    <string name="settings_section_home_help">What shows up, and in which order</string>
+    <string name="settings_section_security">Security</string>
+    <string name="settings_section_security_help">Devices and servers you trust</string>
+    <string name="settings_section_about_help">The app on this TV</string>
+    <string name="settings_change_server_help">Forgets this one and goes back to the connection screen</string>
+    <string name="settings_logout_help">%1$s stays saved so you can sign back in</string>
+    <string name="settings_channels_help">Change the order and hide the ones you don\'t watch</string>
+    <string name="settings_devices_help">Where your account is open, so you can sign any of them out</string>
+    <string name="settings_trusted_short">Certificates you accepted by hand</string>
+    <string name="settings_version">Version %1$s</string>
     <string name="settings_section_about">About</string>
-    <string name="settings_label_url">URL</string>
-    <string name="settings_label_version">Version</string>
-    <string name="settings_label_build">Build</string>
-    <string name="settings_label_package">Package</string>
-    <string name="settings_package_value">com.alex.hubplay</string>
     <string name="settings_value_unknown">—</string>
     <string name="settings_action_logout">Sign out</string>
-    <string name="settings_action_change_server">Change server (forget this one)</string>
-    <string name="settings_section_home">Home</string>
-    <string name="settings_home_help">Choose which rails appear on Home and in what order. Saved on the server for this profile.</string>
-    <string name="settings_action_home_layout">Set up Home</string>
-    <string name="home_layout_title">Home rails</string>
-    <string name="home_layout_help">OK shows or hides the rail · Home order is fixed</string>
+    <string name="settings_action_change_server">Switch server</string>
+    <string name="settings_section_home">Home and channels</string>
+    <string name="settings_home_help">Choose which ones show. Saved for this profile</string>
+    <string name="settings_action_home_layout">Home rows</string>
+    <string name="home_layout_title">Home rows</string>
+    <string name="home_layout_help">OK shows or hides the row · the order of Home is fixed</string>
     <string name="home_layout_shown">Shown</string>
     <string name="home_layout_hidden">Hidden</string>
-    <string name="home_layout_show">Show</string>
-    <string name="home_layout_hide">Hide</string>
     <string name="home_layout_group_main">Main</string>
     <string name="home_layout_group_optional">Optional</string>
     <string name="home_layout_group_optional_help">Off by default · saved on this TV for your profile</string>
-    <string name="settings_section_personalization">Personalization</string>
-    <string name="settings_personalization_help">Reorder and hide Live TV channels. Changes apply on this device only.</string>
-    <string name="settings_action_reorder_channels">Reorder channels</string>
-    <string name="settings_diagnostics_help">If the app closes unexpectedly, the stack trace from the last crash is saved here. Copy it when you report an issue.</string>
-    <string name="settings_action_view_logs">View logs</string>
-    <string name="settings_action_clear_logs">Clear logs</string>
-    <string name="settings_crash_dialog_title">Crash logs</string>
-    <string name="settings_crash_dialog_empty">No crashes recorded.</string>
+    <string name="settings_action_reorder_channels">TV channels</string>
+    <string name="settings_diagnostics_help">What happened the last time the app closed by itself</string>
+    <string name="settings_action_view_logs">Error log</string>
+    <string name="settings_action_clear_logs">Clear the log</string>
+    <string name="settings_crash_dialog_title">Error log</string>
+    <string name="settings_crash_dialog_empty">No errors recorded.</string>
 
     <!-- Search -->
     <string name="search_placeholder">Movies, series, episodes…</string>
@@ -253,10 +254,8 @@
     <string name="who_avatar_cd">%1$s\'s avatar</string>
 
     <!-- Settings — multi-profile entry -->
-    <string name="settings_section_profile">Profile</string>
-    <string name="settings_profile_help">Switch to another household member\'s profile without signing out.</string>
-    <string name="settings_action_change_profile">Change profile</string>
-    <string name="settings_label_active_profile">Active</string>
+    <string name="settings_profile_help">Move to someone else\'s without signing out</string>
+    <string name="settings_action_change_profile">Switch profile</string>
 
     <!-- TOFU certificate trust dialog (login + global) -->
     <string name="cert_dialog_title">Trust this server?</string>
@@ -278,8 +277,6 @@
     <string name="cert_dialog_action_cancel">Cancel</string>
 
     <!-- Trusted servers list (Settings → Trusted servers) -->
-    <string name="settings_section_trusted">Trusted servers</string>
-    <string name="settings_action_trusted_servers">Trusted servers…</string>
     <string name="settings_trusted_help">Certificates you accepted manually from the trust dialog. If you remove one, the next connection to that server will prompt again.</string>
     <string name="trusted_screen_title">Trusted servers</string>
     <string name="trusted_screen_empty">You haven\'t manually accepted any certificate yet.</string>
@@ -368,7 +365,6 @@
     <string name="devices_method_password">Username and password</string>
     <string name="devices_last_active">Active: %1$s</string>
     <string name="devices_action_revoke">Sign out</string>
-    <string name="settings_action_devices">Connected devices</string>
     <plurals name="collection_movie_count">
         <item quantity="one">%d movie</item>
         <item quantity="other">%d movies</item>

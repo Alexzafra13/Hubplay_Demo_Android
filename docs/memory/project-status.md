@@ -19,6 +19,19 @@ Las capturas salen iguales que antes y en el emulador (optimizada, con
 **Falta en la Mi TV**: fluidez con `:app:installTv`, un MKV con Dolby o DTS,
 subtítulos y un tráiler.
 
+## Ajustes nuevos, de cristal (2026-12-27)
+
+Apartados a la izquierda y sus filas a la derecha (`SettingsScreen`); las
+subpantallas comparten `SettingsSubscreen`. Dos piezas para reutilizar:
+- `GlassPane` (`ui/components/Glass.kt`): la refracción se calcula una vez,
+  fuera del hilo principal, y queda en una textura. Solo sirve sobre
+  `AuroraBackground`: deforma esa función de color, no lo que haya detrás.
+- `LensColumn` (`LiquidLens.kt`): una sola pastilla de foco que viaja entre
+  filas y se estira. El color del texto se lee al dibujar.
+
+**Falta en la Mi TV**: fluidez al bajar por las filas y al cambiar de
+apartado. Siguiente candidato para el cristal: los botones de la ficha.
+
 ## Rendimiento, caché y mando (2026-12-25)
 
 Medido en la Mi TV y recorrido con el mando en el emulador. **Sin probar a

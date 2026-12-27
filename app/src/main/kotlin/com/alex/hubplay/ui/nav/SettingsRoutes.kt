@@ -50,12 +50,11 @@ private fun NavGraphBuilder.settingsRoute(nav: AppNav) {
             SettingsScreen(
                 viewModel = vm,
                 actions   = SettingsActions(
-                    onBack                = nav::back,
-                    onLogOut              = nav::logOut,
-                    onForgetServer        = forgetServer,
-                    onChangeProfile       = changeProfile,
-                    onReorderChannels     = nav::openChannelOrder,
-                    onOpen                = { target -> nav.navController.navigate(target.route.path) },
+                    onLogOut          = nav::logOut,
+                    onForgetServer    = forgetServer,
+                    onChangeProfile   = changeProfile,
+                    onReorderChannels = nav::openChannelOrder,
+                    onOpen            = { target -> nav.navController.navigate(target.route.path) },
                 ),
             )
         }

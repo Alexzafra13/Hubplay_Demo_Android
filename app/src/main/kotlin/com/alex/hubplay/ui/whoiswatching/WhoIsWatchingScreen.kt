@@ -368,25 +368,18 @@ private fun PinDialog(
 private const val MAX_PIN_LEN = 4
 private const val FOCUSED_SCALE = 1.08f
 
-/**
- * Mirrors `avatarColorFor(seed)` in web/src/utils/avatarColor.ts so the
- * same username paints the same colour across web + Android. FNV-1a
- * 32-bit hash of the seed string, modulo the palette size.
- */
-private fun avatarBackgroundColor(profile: Profile): Color {
-    profile.avatarColor?.let { hex ->
-        val parsed = parseHexColor(hex)
-        if (parsed != null) return parsed
-    }
-    val seed = profile.displayName.ifBlank { profile.id }
-    if (seed.isEmpty()) return AVATAR_PALETTE[0]
+/** El color que manda el servidor o, sin él, el que sale del nombre. */
+private fun avatarBackgroundColor(profile: Profile): Color =
+    profile.avatarColor?.let(::parseHexColor) ?: avatarColorFor(profile.displayName.ifBlank { profile.id })
+
+/** Como `avatarColorFor` en la web (FNV-1a de 32 bits): el mismo nombre, el mismo color. */
+internal fun avatarColorFor(seed: String): Color {
     var h = 0x811c9dc5.toInt()
     for (ch in seed) {
         h = h xor ch.code
         h *= 0x01000193
     }
-    val idx = (h.toLong() and 0xFFFFFFFFL).toInt() % AVATAR_PALETTE.size
-    return AVATAR_PALETTE[idx]
+    return AVATAR_PALETTE[(h.toUInt() % AVATAR_PALETTE.size.toUInt()).toInt()]
 }
 
 private fun parseHexColor(hex: String): Color? {
@@ -400,7 +393,7 @@ private fun parseHexColor(hex: String): Color? {
     }.getOrNull()
 }
 
-private fun initialsOf(name: String): String {
+internal fun initialsOf(name: String): String {
     val trimmed = name.trim()
     if (trimmed.isEmpty()) return "?"
     val parts = trimmed.split(' ', '.', '-').filter { it.isNotBlank() }
