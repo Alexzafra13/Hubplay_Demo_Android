@@ -16,12 +16,12 @@
 
 Versiones en `gradle/libs.versions.toml` con comentarios explicando el porqué. La regla operativa: cuando se sube algo, sube en bloque (AGP + Kotlin + KSP + Retrofit + OkHttp + Compose BOM).
 
-- AGP 8.7.3 · Kotlin 2.0.21 · KSP 2.0.21-1.0.28
-- Gradle 8.10.2 · JDK 17 (Temurin en CI)
-- Compose BOM 2024.12.01 · Media3 1.5.0
-- OkHttp 4.12.0 + Retrofit 2.11.0 (pinneado — 5.x necesita Kotlin 2.2 metadata)
-- Moshi 1.15.2 + KSP codegen · Coil 3.0.4 · kotlinx-coroutines 1.9.0
-- detekt 1.23.7 + ktlint-formatting · ZXing 3.5.3 · gradle-play-publisher 3.12.1
+- AGP 9.4.1 (compila Kotlin ella misma, sin el plugin `kotlin-android`) · Kotlin 2.4.21 · KSP 2.3.16
+- Gradle 9.6.1 · JDK 17 (Temurin en CI) · compileSdk 37.1, targetSdk 36
+- Compose BOM 2026.12.00 · Media3 1.11.2
+- OkHttp 5.5.1 + Retrofit 3.0.0
+- Moshi 1.15.2 + KSP codegen · Coil 3.6.3 · kotlinx-coroutines 1.11.0
+- detekt 1.23.8 + ktlint-formatting (la 2.x sigue en alpha) · ZXing 3.6.0 · gradle-play-publisher 4.1.2
 
 ---
 

@@ -66,7 +66,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10.2"
+          gradle-version: "9.6.1"
           cache-read-only: true
 
       # ── Derive versionCode + versionName from the tag ──────────────────
@@ -134,7 +134,7 @@ jobs:
           VERSION_NAME: ${{ steps.version.outputs.name }}
 
       - name: Run unit tests
-        run: gradle :app:testReleaseUnitTest --no-daemon --stacktrace
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}

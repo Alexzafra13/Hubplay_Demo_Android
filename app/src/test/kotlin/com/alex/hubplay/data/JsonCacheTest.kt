@@ -34,10 +34,10 @@ class JsonCacheTest {
 
     private fun request(path: String) = Request.Builder().url(server.url("/api/v1/$path")).build()
 
-    private fun get(path: String): String? = client.newCall(request(path)).execute().use { it.body?.string() }
+    private fun get(path: String): String? = client.newCall(request(path)).execute().use { it.body.string() }
 
     private fun saved(path: String): String? =
-        client.newCall(JsonCache.savedOnly(request(path))).execute().use { if (it.isSuccessful) it.body?.string() else null }
+        client.newCall(JsonCache.savedOnly(request(path))).execute().use { if (it.isSuccessful) it.body.string() else null }
 
     @Test
     fun `a normal request always goes to the server and leaves its answer saved`() {

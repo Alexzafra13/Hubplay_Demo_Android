@@ -196,7 +196,7 @@ internal fun <T : Content> BaseRail(
                         val id = lastFocusedId
                         val composed = id != null &&
                             listState.layoutInfo.visibleItemsInfo.any { info -> info.key == id }
-                        (if (composed) id?.let { cardRequesters[it] } else null) ?: FocusRequester.Default
+                        (if (composed) cardRequesters[id] else null) ?: FocusRequester.Default
                     }
                 }
                 .focusGroup(),
