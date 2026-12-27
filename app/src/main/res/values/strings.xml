@@ -71,15 +71,8 @@
     <!-- Settings -->
     <string name="settings_title">Ajustes</string>
     <string name="settings_section_account">Cuenta</string>
-    <string name="settings_section_account_help">Quién usa esta tele y a qué servidor se conecta</string>
-    <string name="settings_section_home_help">Qué aparece y en qué orden</string>
     <string name="settings_section_security">Seguridad</string>
-    <string name="settings_section_security_help">Aparatos y servidores en los que confías</string>
-    <string name="settings_section_about_help">La app en esta tele</string>
     <string name="settings_change_server_help">Olvida este y vuelve a la pantalla de conexión</string>
-    <string name="settings_logout_help">%1$s se queda guardado para volver a entrar</string>
-    <string name="settings_channels_help">Cambia el orden y oculta los que no veas</string>
-    <string name="settings_devices_help">Dónde está abierta tu cuenta, para cerrar la que quieras</string>
     <string name="settings_trusted_short">Certificados que aceptaste a mano</string>
     <string name="settings_version">Versión %1$s</string>
     <string name="settings_section_about">Acerca de</string>
@@ -87,7 +80,6 @@
     <string name="settings_action_logout">Cerrar sesión</string>
     <string name="settings_action_change_server">Cambiar de servidor</string>
     <string name="settings_section_home">Inicio y canales</string>
-    <string name="settings_home_help">Elige cuáles salen. Se guarda para este perfil</string>
     <string name="settings_action_home_layout">Filas de Inicio</string>
     <string name="home_layout_title">Filas de Inicio</string>
     <string name="home_layout_help">OK muestra u oculta la fila · el orden de Inicio es fijo</string>
@@ -97,7 +89,6 @@
     <string name="home_layout_group_optional">Opcionales</string>
     <string name="home_layout_group_optional_help">Apagadas por defecto · se guardan en esta tele para tu perfil</string>
     <string name="settings_action_reorder_channels">Canales de TV</string>
-    <string name="settings_diagnostics_help">Lo que pasó la última vez que la app se cerró sola</string>
     <string name="settings_action_view_logs">Registro de errores</string>
     <string name="settings_action_clear_logs">Borrar el registro</string>
     <string name="settings_crash_dialog_title">Registro de errores</string>
@@ -254,7 +245,6 @@
     <string name="who_avatar_cd">Avatar de %1$s</string>
 
     <!-- Settings — multi-profile entry -->
-    <string name="settings_profile_help">Pasa al de otra persona sin cerrar sesión</string>
     <string name="settings_action_change_profile">Cambiar de perfil</string>
 
     <!-- TOFU certificate trust dialog (login + global) -->

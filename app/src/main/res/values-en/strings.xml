@@ -71,15 +71,8 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_section_account">Account</string>
-    <string name="settings_section_account_help">Who uses this TV and which server it connects to</string>
-    <string name="settings_section_home_help">What shows up, and in which order</string>
     <string name="settings_section_security">Security</string>
-    <string name="settings_section_security_help">Devices and servers you trust</string>
-    <string name="settings_section_about_help">The app on this TV</string>
     <string name="settings_change_server_help">Forgets this one and goes back to the connection screen</string>
-    <string name="settings_logout_help">%1$s stays saved so you can sign back in</string>
-    <string name="settings_channels_help">Change the order and hide the ones you don\'t watch</string>
-    <string name="settings_devices_help">Where your account is open, so you can sign any of them out</string>
     <string name="settings_trusted_short">Certificates you accepted by hand</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_section_about">About</string>
@@ -87,7 +80,6 @@
     <string name="settings_action_logout">Sign out</string>
     <string name="settings_action_change_server">Switch server</string>
     <string name="settings_section_home">Home and channels</string>
-    <string name="settings_home_help">Choose which ones show. Saved for this profile</string>
     <string name="settings_action_home_layout">Home rows</string>
     <string name="home_layout_title">Home rows</string>
     <string name="home_layout_help">OK shows or hides the row · the order of Home is fixed</string>
@@ -97,7 +89,6 @@
     <string name="home_layout_group_optional">Optional</string>
     <string name="home_layout_group_optional_help">Off by default · saved on this TV for your profile</string>
     <string name="settings_action_reorder_channels">TV channels</string>
-    <string name="settings_diagnostics_help">What happened the last time the app closed by itself</string>
     <string name="settings_action_view_logs">Error log</string>
     <string name="settings_action_clear_logs">Clear the log</string>
     <string name="settings_crash_dialog_title">Error log</string>
@@ -254,7 +245,6 @@
     <string name="who_avatar_cd">%1$s\'s avatar</string>
 
     <!-- Settings — multi-profile entry -->
-    <string name="settings_profile_help">Move to someone else\'s without signing out</string>
     <string name="settings_action_change_profile">Switch profile</string>
 
     <!-- TOFU certificate trust dialog (login + global) -->

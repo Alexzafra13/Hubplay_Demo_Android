@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -108,15 +108,21 @@ internal fun SettingsContent(ui: SettingsUiState, actions: SettingsActions, log:
     }
 
     AuroraBackground {
+        Text(
+            text       = stringResource(R.string.settings_title),
+            style      = MaterialTheme.typography.displaySmall,
+            color      = Color.White,
+            fontWeight = FontWeight.Bold,
+            modifier   = Modifier.padding(start = 50.dp, top = 36.dp),
+        )
         Row(
-            modifier              = Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 36.dp, bottom = 36.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            modifier              = Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 104.dp, bottom = 36.dp),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
         ) {
             SectionMenu(selected = section, onSelect = { section = it }, entry = menu, detail = detail)
             GlassPane(
                 Modifier
                     .weight(1f)
-                    .fillMaxHeight()
                     .onFocusChanged { inDetail = it.hasFocus }
                     .focusProperties {
                         onExit = {
@@ -144,11 +150,11 @@ internal fun SettingsContent(ui: SettingsUiState, actions: SettingsActions, log:
     }
 }
 
-internal enum class SettingsSection(@StringRes val title: Int, @StringRes val summary: Int, val icon: ImageVector) {
-    Account(R.string.settings_section_account, R.string.settings_section_account_help, Icons.Outlined.Person),
-    Home(R.string.settings_section_home, R.string.settings_section_home_help, Icons.Outlined.Home),
-    Security(R.string.settings_section_security, R.string.settings_section_security_help, Icons.Outlined.Shield),
-    About(R.string.settings_section_about, R.string.settings_section_about_help, Icons.Outlined.Info),
+internal enum class SettingsSection(@StringRes val title: Int, val icon: ImageVector) {
+    Account(R.string.settings_section_account, Icons.Outlined.Person),
+    Home(R.string.settings_section_home, Icons.Outlined.Home),
+    Security(R.string.settings_section_security, Icons.Outlined.Shield),
+    About(R.string.settings_section_about, Icons.Outlined.Info),
 }
 
 @Composable
@@ -160,93 +166,68 @@ private fun SectionMenu(
 ) {
     val lens = remember { LiquidLens() }
     LaunchedEffect(selected) { lens.point(selected) }
-    Column(Modifier.width(MENU_WIDTH)) {
-        Text(
-            text       = stringResource(R.string.settings_title),
-            style      = MaterialTheme.typography.displaySmall,
-            color      = Color.White,
-            fontWeight = FontWeight.Bold,
-            modifier   = Modifier.padding(start = 10.dp, bottom = 18.dp),
-        )
-        GlassPane {
-            LensColumn(
-                lens      = lens,
-                keepsMark = true,
-                modifier  = Modifier
-                    .padding(10.dp)
-                    .focusProperties {
-                        onEnter = { entry.requestFocus() }
-                        onExit = {
-                            when (requestedFocusDirection) {
-                                FocusDirection.Right                   -> detail.requestFocus()
-                                FocusDirection.Up, FocusDirection.Down -> cancelFocusChange()
-                                else                                   -> Unit
-                            }
-                        }
-                    },
-            ) {
-                SettingsSection.entries.forEach { section ->
-                    SettingRow(
-                        lens     = lens,
-                        text     = RowText(stringResource(section.title), icon = section.icon),
-                        onClick  = { detail.requestFocus() },
-                        row      = section,
-                        modifier = Modifier
-                            .then(if (section == selected) Modifier.focusRequester(entry) else Modifier)
-                            .onFocusChanged { if (it.isFocused) onSelect(section) },
-                    )
+    LensColumn(
+        lens      = lens,
+        keepsMark = true,
+        modifier  = Modifier
+            .width(MENU_WIDTH)
+            .padding(top = PANE_PADDING)
+            .focusProperties {
+                onEnter = { entry.requestFocus() }
+                onExit = {
+                    when (requestedFocusDirection) {
+                        FocusDirection.Right                   -> detail.requestFocus()
+                        FocusDirection.Up, FocusDirection.Down -> cancelFocusChange()
+                        else                                   -> Unit
+                    }
                 }
-            }
+            },
+    ) {
+        SettingsSection.entries.forEach { section ->
+            SettingRow(
+                lens     = lens,
+                text     = RowText(stringResource(section.title), icon = section.icon),
+                onClick  = { detail.requestFocus() },
+                row      = section,
+                modifier = Modifier
+                    .then(if (section == selected) Modifier.focusRequester(entry) else Modifier)
+                    .onFocusChanged { if (it.isFocused) onSelect(section) },
+            )
         }
     }
 }
 
-/** Título del apartado y sus filas; al cambiar de apartado entran con un empujón corto. */
+/** Las filas del apartado; al cambiar de apartado entran con un empujón corto. */
 @Composable
 private fun SectionDetail(section: SettingsSection, rows: @Composable ColumnScope.() -> Unit) {
     val enter = remember(section) { Animatable(0f) }
     LaunchedEffect(section) { enter.animateTo(1f, tween(DETAIL_ENTER_MS)) }
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .graphicsLayer {
                 alpha = enter.value
                 translationX = (1f - enter.value) * DETAIL_SLIDE.toPx()
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 24.dp),
-    ) {
-        Text(
-            text       = stringResource(section.title),
-            style      = MaterialTheme.typography.headlineSmall,
-            color      = Color.White,
-            fontWeight = FontWeight.Bold,
-            modifier   = Modifier.padding(horizontal = 18.dp),
-        )
-        Text(
-            text     = stringResource(section.summary),
-            style    = MaterialTheme.typography.bodyMedium,
-            color    = softColor(0f),
-            modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 18.dp),
-        )
-        rows()
-    }
+            .padding(PANE_PADDING),
+        content  = rows,
+    )
 }
 
 @Composable
 private fun AccountSection(ui: SettingsUiState, actions: SettingsActions) {
     val lens = remember { LiquidLens() }
     val server = ui.serverUrl?.substringAfter("://")?.trimEnd('/') ?: stringResource(R.string.settings_value_unknown)
-    ui.activeProfileName?.let { AccountHeader(name = it, server = server) }
+    AccountHeader(name = ui.activeProfileName, server = server)
     LensColumn(lens) {
         if (ui.activeProfileName != null) {
             LinkRow(
                 lens     = lens,
                 text     = RowText(
-                    label  = stringResource(R.string.settings_action_change_profile),
-                    detail = stringResource(R.string.settings_profile_help),
-                    icon   = Icons.Outlined.SwitchAccount,
+                    label = stringResource(R.string.settings_action_change_profile),
+                    icon  = Icons.Outlined.SwitchAccount,
                 ),
                 onClick  = actions.onChangeProfile,
             )
@@ -254,9 +235,8 @@ private fun AccountSection(ui: SettingsUiState, actions: SettingsActions) {
         ConfirmRow(
             lens      = lens,
             text      = RowText(
-                label  = stringResource(R.string.settings_action_logout),
-                detail = stringResource(R.string.settings_logout_help, server),
-                icon   = Icons.AutoMirrored.Filled.Logout,
+                label = stringResource(R.string.settings_action_logout),
+                icon  = Icons.AutoMirrored.Filled.Logout,
             ),
             onConfirm = actions.onLogOut,
         )
@@ -273,17 +253,21 @@ private fun AccountSection(ui: SettingsUiState, actions: SettingsActions) {
 }
 
 @Composable
-private fun AccountHeader(name: String, server: String) {
+private fun AccountHeader(name: String?, server: String) {
     Row(
-        modifier              = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
+        modifier              = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 14.dp),
         verticalAlignment     = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(Modifier.size(64.dp).background(avatarColorFor(name), CircleShape), contentAlignment = Alignment.Center) {
-            Text(initialsOf(name), style = MaterialTheme.typography.titleLarge, color = Color.White)
+        name?.let {
+            Box(Modifier.size(52.dp).background(avatarColorFor(it), CircleShape), contentAlignment = Alignment.Center) {
+                Text(initialsOf(it), style = MaterialTheme.typography.titleMedium, color = Color.White)
+            }
         }
         Column {
-            Text(name, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (name != null) {
+                Text(name, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(server, style = MaterialTheme.typography.bodyMedium, color = softColor(0f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -296,18 +280,16 @@ private fun HomeSection(actions: SettingsActions, links: SettingsLinks) {
         links.Row(
             lens    = lens,
             text    = RowText(
-                label  = stringResource(R.string.settings_action_home_layout),
-                detail = stringResource(R.string.settings_home_help),
-                icon   = Icons.Outlined.ViewAgenda,
+                label = stringResource(R.string.settings_action_home_layout),
+                icon  = Icons.Outlined.ViewAgenda,
             ),
             onClick = { actions.onOpen(SettingsTarget.HomeLayout) },
         )
         links.Row(
             lens    = lens,
             text    = RowText(
-                label  = stringResource(R.string.settings_action_reorder_channels),
-                detail = stringResource(R.string.settings_channels_help),
-                icon   = Icons.Filled.SwapVert,
+                label = stringResource(R.string.settings_action_reorder_channels),
+                icon  = Icons.Filled.SwapVert,
             ),
             onClick = actions.onReorderChannels,
         )
@@ -321,9 +303,8 @@ private fun SecuritySection(actions: SettingsActions, links: SettingsLinks) {
         links.Row(
             lens    = lens,
             text    = RowText(
-                label  = stringResource(R.string.devices_screen_title),
-                detail = stringResource(R.string.settings_devices_help),
-                icon   = Icons.Outlined.Devices,
+                label = stringResource(R.string.devices_screen_title),
+                icon  = Icons.Outlined.Devices,
             ),
             onClick = { actions.onOpen(SettingsTarget.Devices) },
         )
@@ -343,7 +324,7 @@ private fun SecuritySection(actions: SettingsActions, links: SettingsLinks) {
 private fun AboutSection(ui: SettingsUiState, log: CrashLogActions) {
     val lens = remember { LiquidLens() }
     Row(
-        modifier              = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
+        modifier              = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 14.dp),
         verticalAlignment     = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -359,9 +340,8 @@ private fun AboutSection(ui: SettingsUiState, log: CrashLogActions) {
         LinkRow(
             lens    = lens,
             text    = RowText(
-                label  = stringResource(R.string.settings_action_view_logs),
-                detail = stringResource(R.string.settings_diagnostics_help),
-                icon   = Icons.Outlined.BugReport,
+                label = stringResource(R.string.settings_action_view_logs),
+                icon  = Icons.Outlined.BugReport,
             ),
             onClick = log.onView,
         )
@@ -435,6 +415,7 @@ private fun CrashLogDialog(log: String, onDismiss: () -> Unit) {
     )
 }
 
-private val MENU_WIDTH = 256.dp
+private val MENU_WIDTH = 240.dp
+private val PANE_PADDING = 12.dp
 private val DETAIL_SLIDE = 18.dp
 private const val DETAIL_ENTER_MS = 220

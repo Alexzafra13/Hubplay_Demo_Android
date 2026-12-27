@@ -96,10 +96,8 @@ fun AuroraBackground(modifier: Modifier = Modifier, content: @Composable BoxScop
 private class Blob(val x: Float, val y: Float, val radius: Float, val color: Color, val strength: Float)
 
 private val Blobs = listOf(
-    Blob(x = 0.80f, y = 0.05f, radius = 0.42f, color = Color(0xFF2A9CF0), strength = 0.40f),
-    Blob(x = 0.98f, y = 0.85f, radius = 0.38f, color = Color(0xFF6D5BE8), strength = 0.36f),
-    Blob(x = 0.30f, y = 1.02f, radius = 0.36f, color = Color(0xFF14B8A6), strength = 0.26f),
-    Blob(x = 0.22f, y = 0.10f, radius = 0.26f, color = Color(0xFF3B4FD8), strength = 0.28f),
+    Blob(x = 0.82f, y = 0.00f, radius = 0.46f, color = Color(0xFF2A9CF0), strength = 0.20f),
+    Blob(x = 1.00f, y = 0.95f, radius = 0.40f, color = Color(0xFF6D5BE8), strength = 0.16f),
 )
 
 /** Color del fondo en un punto; [out] recibe rojo, verde y azul. */
@@ -196,10 +194,10 @@ val GLASS_PANE_CORNER = 28.dp
 
 private val PaneFallback = Color(0xFF111725)
 private val RimBrush = Brush.linearGradient(
-    0f to Color.White.copy(alpha = 0.42f),
+    0f to Color.White.copy(alpha = 0.28f),
     0.35f to Color.White.copy(alpha = 0.10f),
-    0.7f to Color.White.copy(alpha = 0.06f),
-    1f to Color.White.copy(alpha = 0.22f),
+    0.7f to Color.White.copy(alpha = 0.05f),
+    1f to Color.White.copy(alpha = 0.14f),
 )
 
 private const val RGB = 3
