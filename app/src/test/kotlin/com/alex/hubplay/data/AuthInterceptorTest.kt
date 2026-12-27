@@ -75,7 +75,7 @@ class AuthInterceptorTest {
             override suspend fun refresh(body: RefreshRequest) = refresh()
         }
         val client = OkHttpClient.Builder().addInterceptor(AuthInterceptor(tokens, api)).build()
-        return client.newCall(Request.Builder().url(server.url("/api/v1/me")).build()).execute().use { it.body?.string() }
+        return client.newCall(Request.Builder().url(server.url("/api/v1/me")).build()).execute().use { it.body.string() }
     }
 
     private fun httpError(code: Int) =

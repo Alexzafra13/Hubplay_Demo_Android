@@ -8,19 +8,19 @@ Cliente Android nativo para [HubPlay](https://github.com/Alexzafra13/HubPlay_dem
 
 ## Stack
 
-Última generación **estable comprobada** (un peldaño por debajo de AGP 9, evitando el churn de migración a built-in Kotlin / Variant API estricta):
+Últimas versiones estables que declaran soporte entre sí (diciembre de 2026):
 
-- **Kotlin 2.0.21** + **Jetpack Compose** (Material 3, single-Activity)
-- **Compose BOM 2024.12.01** — alinea todos los artefactos de Compose
-- **Media3 / ExoPlayer 1.5.0** para streaming HLS
-- **Retrofit 2.12.0** + **OkHttp 5.3.2** + **Moshi 1.15.2** (codegen vía KSP 2.0.21-1.0.28)
-- **AndroidX DataStore 1.1.1** para tokens (con backup desactivado)
-- **Coil 3.0.4** para imágenes (network engine OkHttp split-out)
-- **kotlinx-coroutines 1.9.0**
-- **OpenAPI Generator 7.10.0** — el cliente Retrofit se autogenera del `openapi-cached.yaml` en cada build
-- **AGP 8.7.3** + **Gradle 8.10.2** (require JDK 17)
+- **Kotlin 2.4.21** + **Jetpack Compose** (Material 3, single-Activity)
+- **Compose BOM 2026.12.00** — alinea todos los artefactos de Compose
+- **Media3 / ExoPlayer 1.11.2** para streaming HLS
+- **Retrofit 3.0.0** + **OkHttp 5.5.1** + **Moshi 1.15.2** (codegen vía KSP 2.3.16)
+- **AndroidX DataStore 1.3.0** para tokens (con backup desactivado)
+- **Coil 3.6.3** para imágenes (network engine OkHttp split-out)
+- **kotlinx-coroutines 1.11.0**
+- **OpenAPI Generator 7.28.0** — el cliente Retrofit se autogenera del `openapi-cached.yaml` en cada build
+- **AGP 9.3.1** + **Gradle 9.6.1** (require JDK 17)
 
-`minSdk = 26` (Android 8.0+, ~95% de devices) · `compileSdk = 35` (Android 15) · `targetSdk = 35` · Java 17.
+`minSdk = 26` (Android 8.0+, ~95% de devices) · `compileSdk = 37.1` · `targetSdk = 36` (Android 16) · Java 17.
 
 > **Política de versiones**: este set funciona junto, comprobado. Cuando subas algo, sube **el grupo coherente**: AGP + Gradle + Kotlin + KSP + Compose BOM cambian juntos en bumps grandes. Subir una sola pieza suele romper varias otras (lo aprendí por las malas).
 
@@ -139,7 +139,7 @@ finding de forma consciente.
 
 Sube como artefactos: reportes de tests y detekt siempre (también en
 rojo) + APK debug si el build pasa. Usa `gradle/actions/setup-gradle@v4`
-con Gradle 8.10.2 (igual que el wrapper local), así no hace falta tener
+con Gradle 9.6.1 (igual que el wrapper local), así no hace falta tener
 el `gradle-wrapper.jar` commiteado.
 
 ---

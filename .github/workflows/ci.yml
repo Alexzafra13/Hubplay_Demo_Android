@@ -50,7 +50,7 @@ jobs:
         with:
           # Match the version pinned in gradle/wrapper/gradle-wrapper.properties
           # so behaviour locally and in CI stays identical.
-          gradle-version: "8.10.2"
+          gradle-version: "9.6.1"
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       # ── 1. Generate the OpenAPI client up-front ───────────────────────

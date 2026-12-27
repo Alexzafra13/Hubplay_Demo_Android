@@ -93,12 +93,12 @@ class TrickplaySprite internal constructor(
                     val tmp = File(dest.path + ".part")
                     client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
                         check(resp.isSuccessful) { "HTTP ${resp.code}" }
-                        tmp.outputStream().use { out -> resp.body!!.byteStream().copyTo(out) }
+                        tmp.outputStream().use { out -> resp.body.byteStream().copyTo(out) }
                     }
                     check(tmp.renameTo(dest)) { "rename" }
                 }
                 @Suppress("DEPRECATION") // newInstance(String) es API 31; minSdk 26
-                val decoder = BitmapRegionDecoder.newInstance(dest.path, false)!!
+                val decoder = BitmapRegionDecoder.newInstance(dest.path, false)
                 TrickplaySprite(decodeRegion = decoder::decodeRegion, release = decoder::recycle)
             }.getOrNull()
         }

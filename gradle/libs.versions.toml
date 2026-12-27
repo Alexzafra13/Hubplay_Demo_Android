@@ -1,53 +1,42 @@
 [versions]
-# ─── Build tooling ──────────────────────────────────────────────────────────
-# Last conservative-stable generation BEFORE the AGP 9 churn. Everything
-# below is known to play well together — DO NOT bump piecemeal; bump as
-# a coordinated set when the next stable generation lands.
-agp                = "8.7.3"          # Oct 2024, last 8.7.x patch
-kotlin             = "2.0.21"         # paired with Compose Compiler 2.0.21
-ksp                = "2.0.21-1.0.28"  # paired with Kotlin 2.0.21
-openapiGenerator   = "7.10.0"         # paired with Gradle 8.x
-# gradle-play-publisher — uploads signed AABs to the Play Console via
-# Google's API. 3.12.1 is the latest stable that supports AGP 8.7.x
-# without dragging us into AGP 9 / Kotlin 2.1+ territory.
-playPublisher     = "3.12.1"
-# detekt — static analysis. 1.23.7 supports Kotlin 2.0.21 via the
-# `detekt-formatting` plugin's ktlint-1.x dependency. Newer 1.23.8+
-# bumps to Kotlin 2.1 — keep on 7 until the wider stack moves.
-detekt            = "1.23.7"
+# ─── Herramientas de compilación ────────────────────────────────────────────
+# Suben en bloque. Kotlin 2.4.21 es lo último con soporte declarado para esta
+# AGP y para KSP; con 2.5 todavía no lo hay.
+agp                = "9.3.1"
+kotlin             = "2.4.21"
+ksp                = "2.3.16"
+openapiGenerator   = "7.28.0"
+playPublisher      = "4.1.2"
+# La 2.x sigue en alpha.
+detekt             = "1.23.8"
 
 # ─── AndroidX core ──────────────────────────────────────────────────────────
-coreKtx            = "1.15.0"
-activityCompose    = "1.9.3"
-splashscreen       = "1.0.1"          # AndroidX SplashScreen backport library
-lifecycle          = "2.8.7"
-navigationCompose  = "2.8.4"
-datastore          = "1.1.1"
+coreKtx            = "1.20.0"
+activityCompose    = "1.13.1"
+splashscreen       = "1.2.0"          # AndroidX SplashScreen backport library
+lifecycle          = "2.11.1"
+navigationCompose  = "2.10.2"
+datastore          = "1.3.0"
 
 # ─── Compose ────────────────────────────────────────────────────────────────
-composeBom         = "2024.12.01"
+composeBom         = "2026.12.00"
 
 # ─── Material Design (XML resources for the Activity's themes.xml) ─────────
-material           = "1.12.0"
+material           = "1.14.0"
 
 # ─── Networking ─────────────────────────────────────────────────────────────
-# Retrofit 2.12 + OkHttp 5.x were compiled with Kotlin 2.2.x metadata,
-# which is incompatible with our Kotlin 2.0.21 compiler. Pinned to the
-# previous-generation pair which uses Kotlin <2.2 metadata so the build
-# succeeds. Bump as a triple (Kotlin / Retrofit / OkHttp) when we move
-# the whole stack up.
-retrofit           = "2.11.0"
-okhttp             = "4.12.0"
+retrofit           = "3.0.0"
+okhttp             = "5.5.1"
 moshi              = "1.15.2"
 
 # ─── Media playback ─────────────────────────────────────────────────────────
-media3             = "1.5.0"          # Compatible with compileSdk 35
+media3             = "1.11.2"
 
 # ─── Concurrency ────────────────────────────────────────────────────────────
-coroutines         = "1.9.0"
+coroutines         = "1.11.0"
 
 # ─── Image loading ──────────────────────────────────────────────────────────
-coil               = "3.0.4"          # Coil 3 stable (group is io.coil-kt.coil3)
+coil               = "3.6.3"          # Coil 3 stable (group is io.coil-kt.coil3)
 
 # ─── YouTube embed (trailer in series hero) ─────────────────────────────────
 # Dropped the android-youtube-player wrapper in favour of a plain WebView
@@ -60,19 +49,19 @@ coil               = "3.0.4"          # Coil 3 stable (group is io.coil-kt.coil3
 # zxing-core es pure-Java (~530 KB) y se mantiene activamente. Solo
 # generamos QR — no escaneamos — así que NO necesitamos `zxing-android-embedded`
 # ni CameraX.
-zxing              = "3.5.3"
+zxing              = "3.6.0"
 
 # ─── Tests ──────────────────────────────────────────────────────────────────
 junit              = "4.13.2"
-androidxTestExt    = "1.2.1"
-espresso           = "3.6.1"
-truth              = "1.4.4"
-turbine            = "1.2.0"
-mockwebserver      = "4.12.0"   # match okhttp version exactly
+androidxTestExt    = "1.3.0"
+espresso           = "3.7.0"
+truth              = "1.4.5"
+turbine            = "1.2.1"
+mockwebserver      = "5.5.1"   # match okhttp version exactly
 # Capturas de pantalla en la JVM (tests de screenshot, ver
 # app/src/test/kotlin/com/alex/hubplay/screenshots/). 4.14.x es la primera
 # con SDK 35 y graphics nativos estables.
-robolectric        = "4.14.1"
+robolectric        = "4.18.1"
 
 [libraries]
 # AndroidX core
@@ -129,6 +118,9 @@ coil-network-okhttp            = { group = "io.coil-kt.coil3",         name = "c
 # QR generation
 zxing-core                     = { group = "com.google.zxing",         name = "core",                 version.ref = "zxing" }
 
+# AGP trae su propio Kotlin; con esto usa el nuestro
+kotlin-gradle-plugin           = { group = "org.jetbrains.kotlin",      name = "kotlin-gradle-plugin", version.ref = "kotlin" }
+
 # Tests
 junit                          = { group = "junit",                    name = "junit",                version.ref = "junit" }
 androidx-test-ext-junit        = { group = "androidx.test.ext",        name = "junit",                version.ref = "androidxTestExt" }
@@ -149,7 +141,6 @@ detekt-formatting              = { group = "io.gitlab.arturbosch.detekt", name =
 
 [plugins]
 android-application = { id = "com.android.application",       version.ref = "agp" }
-kotlin-android      = { id = "org.jetbrains.kotlin.android",  version.ref = "kotlin" }
 kotlin-compose      = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp                 = { id = "com.google.devtools.ksp",       version.ref = "ksp" }
 openapi-generator   = { id = "org.openapi.generator",         version.ref = "openapiGenerator" }

@@ -11,6 +11,14 @@
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
 
+## Versiones subidas (2026-12-27)
+
+AGP 9, Kotlin 2.4, Compose 1.13, Media3 1.11 y OkHttp 5, todo junto.
+Las capturas salen iguales que antes y en el emulador (optimizada, con
+`fakeserver.py`) van Inicio, ficha, película con saltos, TV en vivo y buscar.
+**Falta en la Mi TV**: fluidez con `:app:installTv`, un MKV con Dolby o DTS,
+subtítulos y un tráiler.
+
 ## Rendimiento, caché y mando (2026-12-25)
 
 Medido en la Mi TV y recorrido con el mando en el emulador. **Sin probar a
@@ -472,10 +480,9 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   al desmontar (así salió el de `focusRestorer`). **Corren en CI** (paso
   "Compose UI") y los PNG quedan en el artefacto `screenshots` del run.
 - **Sesión en la nube (sin Android Studio)**: SDK con
-  `commandlinetools-linux-*` → `sdkmanager "platforms;android-35"
-  "build-tools;35.0.0"` y `local.properties` con `sdk.dir`; Gradle 8.14
-  sirve (8.10.2 también: zip de services.gradle.org; probado 2026-12-10,
-  `detekt + testDebugUnitTest + assembleDebug` y capturas en verde). Maven Central da 429: init script en `~/.gradle/init.d/` que
+  `commandlinetools-linux-*` → `sdkmanager "platforms;android-37.1"
+  "build-tools;36.0.0"` y `local.properties` con `sdk.dir`; hace falta
+  Gradle 9.6 o más (zip de services.gradle.org). Maven Central da 429: init script en `~/.gradle/init.d/` que
   cambia `repo.maven.apache.org` por
   `https://maven-central.storage-download.googleapis.com/maven2/`, y
   `ROBOLECTRIC_REPO_URL` con esa misma URL para las capturas.
@@ -785,4 +792,4 @@ a 28): `archive/project-status-detalle-2026-11-28.md`.
 8. **C++**: para la fluidez no hace falta (lo que frenaba era la GPU). Donde sí
    ayudaría es la extensión de audio con ffmpeg de Media3, ya hecha: DTS,
    TrueHD y Dolby en teles que no los traen, sin convertir en el servidor.
-   Antes, mirar su licencia, lo que pesa y que haya una para Media3 1.5.0.
+   Antes, mirar su licencia, lo que pesa y que haya una para Media3 1.11.2.

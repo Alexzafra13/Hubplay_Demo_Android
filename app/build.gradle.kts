@@ -2,7 +2,6 @@ import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.openapi.generator)
@@ -75,12 +74,13 @@ val hasReleaseKeystore  = releaseKeystorePath.isNotBlank() && file(releaseKeysto
 
 android {
     namespace = "com.alex.hubplay"
-    compileSdk = 35
+    // Compose 1.13 pide la 37.1.
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId    = "com.alex.hubplay"
         minSdk           = 26   // Android 8.0 — covers ~95% of devices and unlocks Media3
-        targetSdk        = 35
+        targetSdk        = 36
         versionCode      = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 3
         versionName      = System.getenv("VERSION_NAME") ?: "0.2.0"
 
@@ -140,10 +140,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose    = true
         buildConfig = true
@@ -155,22 +151,8 @@ android {
         }
     }
 
-    // Pull the OpenAPI-generated sources into the main source set so the IDE
-    // resolves them and the compiler picks them up. AGP 8.x accepts a
-    // Provider<Directory> here without complaining (the strictness
-    // landed in AGP 9). The Variant API equivalent
-    // (`androidComponents.onVariants { variant.sources.kotlin.add… }`)
-    // is more portable across AGP versions but needs an extra wrapper
-    // task because openapi-generator's output is `Property<String>`,
-    // not `DirectoryProperty`. Sticking with the simple form for now.
-    sourceSets["main"].kotlin.srcDirs(
-        layout.buildDirectory.dir("generated/openapi/src/main/kotlin"),
-    )
-
-    // Tests live in src/test/kotlin rather than the default
-    // src/test/java — Kotlin's plugin picks it up automatically with
-    // modern AGP, but declaring it explicitly removes any IDE doubt.
-    sourceSets["test"].kotlin.srcDirs("src/test/kotlin")
+    // El cliente que genera openApiGenerate se compila con el resto.
+    sourceSets.getByName("main").kotlin.directories.add("build/generated/openapi/src/main/kotlin")
 
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -251,11 +233,9 @@ tasks.register("refreshOpenApiSpec") {
     }
 }
 
-// Make the Kotlin compiler depend on the generated client so a clean build
-// produces a working APK in one shot.
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    dependsOn("openApiGenerate")
-}
+// Kotlin y KSP leen el cliente generado: antes hay que generarlo.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach { dependsOn("openApiGenerate") }
+tasks.withType<com.google.devtools.ksp.gradle.KspAATask>().configureEach { dependsOn("openApiGenerate") }
 
 dependencies {
     // ── AndroidX core

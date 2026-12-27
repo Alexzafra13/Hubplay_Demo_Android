@@ -118,7 +118,7 @@ class LanProbe(
         val request = Request.Builder().url("$url/api/v1/health").get().build()
         return runCatching {
             httpClient.newCall(request).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
+                val body = resp.body.string()
                 if (resp.isSuccessful && looksLikeHubplayHealth(body)) {
                     LanServer(displayName = "HubPlay · $host:$port", url = url, serverId = healthServerId(body))
                 } else {
