@@ -7,11 +7,14 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import com.alex.hubplay.data.CertPinStore
+import com.alex.hubplay.data.OPTIONAL_HOME_RAILS
 import com.alex.hubplay.data.api.dto.HomeSectionDto
+import com.alex.hubplay.data.homeRailTitle
 import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.settings.CrashLogActions
 import com.alex.hubplay.ui.settings.Device
@@ -116,6 +119,13 @@ class SettingsScreenshots : ScreenshotTest() {
         focusText("Continuar viendo")
         press(KEYCODE_DPAD_DOWN)
         snap("settings_07_home_rows")
+
+        // Hasta la última, que empieza fuera de la vista.
+        press(KEYCODE_DPAD_DOWN, times = 12, settleMs = 300)
+        val last = homeRailTitle(OPTIONAL_HOME_RAILS.last(), null)
+        assertFocus(last)
+        compose.onNode(hasText(last) and hasClickAction()).assertIsDisplayed()
+        snap("settings_10_home_rows_end")
     }
 
     @Test
