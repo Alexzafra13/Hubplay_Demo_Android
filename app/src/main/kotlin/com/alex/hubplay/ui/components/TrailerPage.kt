@@ -67,11 +67,19 @@ private const val TRAILER_SCRIPT = """
   var primed        = false;
   var lastState     = -1;
   var resumes       = 0;
+  var captionsOff   = 0;
   function parse(d){ try { return (typeof d==='string')?JSON.parse(d):d; } catch(e){ return null; } }
   function send(cmd, args){
     if (f.contentWindow) {
       f.contentWindow.postMessage(JSON.stringify({event:'command',func:cmd,args:args||''}), '*');
     }
+  }
+  // Sin subtítulos automáticos: el tráiler es fondo ambiental.
+  // unloadModule es la única vía fiable (cc_load_policy solo sabe
+  // forzarlos a ON).
+  function noCaptions(){
+    send('unloadModule', ['captions']);
+    send('unloadModule', ['cc']);
   }
   // El sonido se va con la imagen.
   function fadeSound(){
@@ -93,7 +101,13 @@ private const val TRAILER_SCRIPT = """
   }
   window.addEventListener('message', function(e){
     if (ended) return;
-    var d = parse(e.data); if (!d || d.event !== 'infoDelivery' || !d.info) return;
+    var d = parse(e.data); if (!d) return;
+    // El módulo de subtítulos acaba de cargar: fuera antes de que pinte nada.
+    if (d.event === 'apiInfoDelivery' && d.info && d.info.captions && captionsOff < 4) {
+      captionsOff++;
+      noCaptions();
+    }
+    if (d.event !== 'infoDelivery' || !d.info) return;
     var info  = d.info;
     var state = (typeof info.playerState === 'number') ? info.playerState : null;
     if (state !== null) lastState = state;
@@ -125,13 +139,7 @@ private const val TRAILER_SCRIPT = """
       send('unMute');
       send('setVolume', [80]);
     }
-    if (state === 1) {
-      // Sin subtítulos automáticos: el trailer es fondo
-      // ambiental. unloadModule es la única vía fiable
-      // (cc_load_policy solo sabe forzarlos a ON).
-      send('unloadModule', ['captions']);
-      send('unloadModule', ['cc']);
-    }
+    if (state === 1) noCaptions();
     if (typeof info.currentTime !== 'number') return;
     var t = info.currentTime;
     if (duration > 0 && t >= duration - END_LEAD_SEC) { fireEnded(true); return; }

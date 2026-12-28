@@ -7,7 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -21,6 +20,8 @@ import coil3.compose.AsyncImage
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.LocalTrailerHost
 import com.alex.hubplay.ui.theme.BgBase
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 
 // ─── Backdrop ───────────────────────────────────────────────────────────────
 
@@ -39,20 +40,22 @@ internal fun HeroBackdrop(item: Content, trailerResumeSec: Long, previewProgress
     val trailerRevealed = trailerHost.revealed.value &&
         trailerHost.current.value?.itemId == item.id
 
-    DisposableEffect(item.id, trailerKey, trailerSite, trailerResumeSec) {
-        // trailerResumeSec solo se usa si la key es NUEVA; con la misma key
-        // (continuidad desde Inicio) el WebView ni se entera.
-        val token = if (trailerKey != null && trailerSite != null) {
-            trailerHost.activate(
-                itemId     = item.id,
-                videoKey   = trailerKey,
-                site       = trailerSite,
-                startAtSec = trailerResumeSec,
-            )
-        } else {
-            null
+    LaunchedEffect(item.id, trailerKey, trailerSite, trailerResumeSec) {
+        if (trailerKey == null || trailerSite == null) return@LaunchedEffect
+        // Si ya suena (se viene de Inicio) sigue sin cortarse; si no, primero se
+        // asienta la ficha: arrancar YouTube a la vez la dejaba clavada al abrir.
+        if (trailerHost.current.value?.itemId != item.id) delay(TRAILER_SETTLE_MS)
+        val token = trailerHost.activate(
+            itemId     = item.id,
+            videoKey   = trailerKey,
+            site       = trailerSite,
+            startAtSec = trailerResumeSec,
+        )
+        try {
+            awaitCancellation()
+        } finally {
+            trailerHost.deactivate(token)
         }
-        onDispose { token?.let { trailerHost.deactivate(it) } }
     }
 
     val backdropAlpha = animateFloatAsState(
@@ -87,7 +90,7 @@ internal fun HeroBackdrop(item: Content, trailerResumeSec: Long, previewProgress
     }
 }
 
-private fun Modifier.detailScrim(alpha: () -> Float): Modifier = bakedScrim(alpha = alpha) {
+private fun Modifier.detailScrim(alpha: () -> Float): Modifier = bakedScrim(key = "detail", alpha = alpha) {
     drawRect(
         Brush.horizontalGradient(
             0f                 to BgBase.copy(alpha = LEFT_FADE_START_ALPHA),
@@ -108,6 +111,9 @@ private const val LEFT_FADE_START_ALPHA = 0.96f
 private const val LEFT_FADE_MID_STOP = 0.6f
 private const val LEFT_FADE_MID_ALPHA = 0.72f
 private const val BOTTOM_FADE_ALPHA = 0.85f
+
+/** Lo que se espera a que la ficha esté puesta antes de pedir su tráiler. */
+private const val TRAILER_SETTLE_MS = 700L
 
 /** Zoom de llegada del fondo de la ficha. */
 private const val BACKDROP_ENTRY_SCALE = 1.06f

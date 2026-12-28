@@ -23,6 +23,19 @@ Al acabar, el fondo vuelve en 1,6 s (`TRAILER_END_FADE_MS`) sobre el vídeo
 entero, y el sonido baja a la vez; la página avisa 2 s antes del final.
 En la vista previa de la ficha el logo baja a la esquina y el velo se quita.
 
+## Ficha: filas y vuelta atrás (2026-12-28)
+
+- Reparto, saga y "Más como esto" usan `BaseRail`, el de Inicio (antes
+  heredaban el scroll vertical de la ficha y avanzaban a saltos).
+- Al volver de otra pantalla el foco va a la tarjeta que se abrió
+  (`RailReturn`); persona, estudio y saga comparten `PosterGrid`, igual.
+- `bakedScrim` guarda sus texturas por `key`: se repintaban en cada pantalla.
+- El tráiler se pide 700 ms después de abrir la ficha si no sonaba ya, y el de
+  otro título se quita al empezar a cargar.
+- **Falta en la Mi TV**: medir abrir otra película y volver. Antes de los dos
+  últimos puntos había un fotograma suelto de 300-700 ms. La compilación `tv`
+  ya se deja perfilar (`tools/tvperf`).
+
 ## Versiones subidas (2026-12-27)
 
 AGP 9, Kotlin 2.4, Compose 1.13, Media3 1.11 y OkHttp 5, todo junto.

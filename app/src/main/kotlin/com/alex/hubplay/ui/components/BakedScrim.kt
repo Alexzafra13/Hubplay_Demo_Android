@@ -17,17 +17,24 @@ import kotlin.math.ceil
  * relleno: cada degradado suelto es otra pasada con mezcla sobre toda la
  * pantalla en CADA fotograma, y con dos o tres Inicio no llegaba a 60.
  *
+ * Se guardan por [key]: pintarlos es cosa del procesador y cada pantalla que se
+ * abría los repetía, iguales, justo en su primer fotograma.
+ *
  * [heightFraction] deja sin pintar lo de abajo cuando ya se sabe que ahí no
  * hay nada que oscurecer. Como [alpha], se lee al dibujar.
  */
 internal fun Modifier.bakedScrim(
+    key:            String,
     heightFraction: () -> Float = { 1f },
     alpha:          () -> Float = { 1f },
     paint:          DrawScope.() -> Unit,
 ): Modifier = drawWithCache {
     val small = IntSize(shrink(size.width), shrink(size.height))
-    val texture = ImageBitmap(small.width, small.height)
-    CanvasDrawScope().draw(this, layoutDirection, Canvas(texture), Size(small.width.toFloat(), small.height.toFloat()), paint)
+    val texture = baked.getOrPut(key to small) {
+        ImageBitmap(small.width, small.height).also {
+            CanvasDrawScope().draw(this, layoutDirection, Canvas(it), Size(small.width.toFloat(), small.height.toFloat()), paint)
+        }
+    }
     onDrawBehind {
         val fraction = heightFraction()
         drawImage(
@@ -39,6 +46,9 @@ internal fun Modifier.bakedScrim(
         )
     }
 }
+
+/** Unos 130 KB cada uno, y hay un puñado. Solo se toca al dibujar, en el hilo principal. */
+private val baked = mutableMapOf<Pair<String, IntSize>, ImageBitmap>()
 
 private fun shrink(length: Float): Int = ceil(length / SHRINK).toInt().coerceAtLeast(1)
 
