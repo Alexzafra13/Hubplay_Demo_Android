@@ -94,10 +94,15 @@
     <string name="settings_crash_dialog_empty">No errors recorded.</string>
 
     <!-- Search -->
-    <string name="search_placeholder">Movies, series, episodes…</string>
-    <string name="search_empty_hint">Start typing to search your library</string>
+    <string name="search_placeholder">Movies, series, channels…</string>
+    <string name="search_channels">Channels</string>
+    <string name="search_origin_online">Online</string>
+    <string name="search_key_space">Space</string>
+    <string name="search_key_delete">Delete letter</string>
+    <string name="search_failed">The search failed. Try again in a while.</string>
+    <string name="search_placeholder_online">Online movies and series…</string>
+    <string name="search_empty_hint">Type to search your library, the internet and the channels</string>
     <string name="search_no_results">No results for \"%1$s\"</string>
-    <string name="search_no_results_hint">Try another keyword or check the spelling.</string>
 
     <!-- Detail -->
     <string name="detail_resume_format">Resume %1$d:%2$02d</string>
@@ -306,7 +311,6 @@
     <string name="shared_not_found">This title is no longer available</string>
     <string name="shared_movie">Movie</string>
     <string name="shared_series">Series</string>
-    <string name="search_shared_section">From your friends</string>
     <string name="action_cancel">Cancel</string>
     <string name="continue_remove_title">Remove from Continue watching?</string>
     <string name="continue_remove_body">“%1$s” will no longer show up in Continue watching. It is not marked as watched.</string>
@@ -363,13 +367,10 @@
     <!-- Explorar / online (add-ons del servidor) -->
     <string name="nav_tab_explore">Explore</string>
     <string name="explore_title">Explore</string>
-    <string name="explore_search_placeholder">Search movies and shows…</string>
     <string name="explore_continue">Continue watching</string>
     <string name="explore_rail_trending">Trending</string>
     <string name="explore_rail_new">New</string>
     <string name="explore_rail_top">Most watched</string>
-    <string name="explore_results">Results for “%1$s”</string>
-    <string name="explore_no_results">No catalogue has that title. Try another one.</string>
     <string name="explore_empty">This server has no online sources, or this profile can\'t see them.</string>
     <string name="explore_error">The catalogues aren\'t responding. Try again later.</string>
     <string name="explore_see_all">See all</string>

@@ -19,6 +19,7 @@ import com.alex.hubplay.ui.home.HomeScreen
 import com.alex.hubplay.ui.home.HomeViewModel
 import com.alex.hubplay.ui.home.components.Tab
 import com.alex.hubplay.ui.search.SearchScreen
+import com.alex.hubplay.ui.search.SearchSources
 import com.alex.hubplay.ui.search.SearchViewModel
 
 /** Lo que se abre desde el menú lateral, salvo TV y lo online. */
@@ -110,17 +111,24 @@ private fun NavGraphBuilder.collectionsRoute(nav: AppNav) {
 private fun NavGraphBuilder.searchRoute(nav: AppNav) {
     composable(Route.Search.path) {
         val vm = viewModel<SearchViewModel>(
-            factory = SearchViewModel.factory(nav.container.homeRepository, nav.container.peersRepository),
+            factory = SearchViewModel.factory(nav.searchSources()),
         )
         SearchScreen(
             viewModel     = vm,
             onTabSelected = nav::navigateToTab,
-            onOpenItem    = nav::openItem,
+            onOpen        = nav::openHit,
             onSettings    = nav::openSettings,
-            onOpenShared  = nav::openShared,
         )
     }
 }
+
+private fun AppNav.searchSources() = SearchSources(
+    library  = { container.homeRepository.searchItems(it) },
+    online   = container.onlineRepository::search,
+    friends  = container.peersRepository::search,
+    channels = { with(container.liveTvRepository) { fetchHubTvChannels() + fetchAllChannels() } },
+    popular  = { container.onlineRepository.home().rails },
+)
 
 /** Películas o Series: la misma rejilla con otra fuente. */
 private fun NavGraphBuilder.catalogRoute(nav: AppNav, route: Route, tab: Tab, title: String, source: CatalogViewModel.Source) {

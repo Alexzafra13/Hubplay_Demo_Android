@@ -80,6 +80,8 @@ class ExploreActions(
     val onResume:      (OnlineProgress) -> Unit,
     /** "Ver todo" de una lista. */
     val onOpenList:    (OnlineList) -> Unit,
+    /** Buscar solo en lo online. */
+    val onSearch:      () -> Unit,
     val onTabSelected: (Tab) -> Unit,
     val onSettings:    () -> Unit,
 )

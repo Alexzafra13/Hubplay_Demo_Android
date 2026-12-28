@@ -94,10 +94,15 @@
     <string name="settings_crash_dialog_empty">No hay ningún error registrado.</string>
 
     <!-- Search -->
-    <string name="search_placeholder">Películas, series, episodios…</string>
-    <string name="search_empty_hint">Empieza a escribir para buscar en tu biblioteca</string>
+    <string name="search_placeholder">Películas, series, canales…</string>
+    <string name="search_channels">Canales</string>
+    <string name="search_origin_online">Online</string>
+    <string name="search_key_space">Espacio</string>
+    <string name="search_key_delete">Borrar letra</string>
+    <string name="search_failed">No se ha podido buscar. Prueba en un rato.</string>
+    <string name="search_placeholder_online">Películas y series online…</string>
+    <string name="search_empty_hint">Escribe para buscar en tu biblioteca, en internet y en los canales</string>
     <string name="search_no_results">Sin resultados para \"%1$s\"</string>
-    <string name="search_no_results_hint">Prueba con otra palabra clave o revisa la ortografía.</string>
 
     <!-- Detail -->
     <string name="detail_resume_format">Reanudar %1$d:%2$02d</string>
@@ -306,7 +311,6 @@
     <string name="shared_not_found">Este título ya no está disponible</string>
     <string name="shared_movie">Película</string>
     <string name="shared_series">Serie</string>
-    <string name="search_shared_section">De tus amigos</string>
     <string name="action_cancel">Cancelar</string>
     <string name="continue_remove_title">¿Quitar de Continuar viendo?</string>
     <string name="continue_remove_body">«%1$s» dejará de salir en Continuar viendo. No se marca como visto.</string>
@@ -363,13 +367,10 @@
     <!-- Explorar / online (add-ons del servidor) -->
     <string name="nav_tab_explore">Explorar</string>
     <string name="explore_title">Explorar</string>
-    <string name="explore_search_placeholder">Buscar películas y series…</string>
     <string name="explore_continue">Seguir viendo</string>
     <string name="explore_rail_trending">Tendencias</string>
     <string name="explore_rail_new">Nuevos</string>
     <string name="explore_rail_top">Lo más visto</string>
-    <string name="explore_results">Resultados para «%1$s»</string>
-    <string name="explore_no_results">Ningún catálogo tiene ese título. Prueba con otro.</string>
     <string name="explore_empty">No hay fuentes online en este servidor, o este perfil no puede verlas.</string>
     <string name="explore_error">Los catálogos no responden. Prueba en un rato.</string>
     <string name="explore_see_all">Ver todo</string>

@@ -11,6 +11,17 @@
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
 
+## Un solo buscador (2026-12-28)
+
+- `SearchScreen` busca a la vez en biblioteca, online, amigos y canales
+  (`SearchSources`); cada parte sale según llega y la que falla no estorba.
+  Carpeta o globo en la carátula: tuyo u online. Los canales se filtran en la app.
+- Teclado propio (`SearchKeyboard`), abajo; se esconde al subir a los resultados.
+  Con OK en el campo sale el del sistema, para dictar.
+- Explorar no tiene buscador propio: el botón junto al título abre el mismo,
+  solo con lo online (`Route.OnlineSearch`).
+- **Falta en la Mi TV**: verlo con la biblioteca y las fuentes de verdad.
+
 ## Reproductor, botones y sagas de cristal (2026-12-28)
 
 - Reproductor: iconos sueltos desde la esquina izquierda (primero los que mueven

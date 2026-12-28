@@ -1,16 +1,23 @@
 package com.alex.hubplay.ui.explore
 
 import android.util.Log
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -22,6 +29,8 @@ import com.alex.hubplay.R
 import com.alex.hubplay.data.OnlineList
 import com.alex.hubplay.data.OnlineRepository
 import com.alex.hubplay.data.OnlineTitle
+import com.alex.hubplay.ui.home.components.CardStyle
+import com.alex.hubplay.ui.home.components.MediaCard
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,6 +89,29 @@ data class OnlineListUiState(
     val isLoading:     Boolean = false,
     val isLoadingMore: Boolean = false,
 )
+
+@Composable
+private fun TitleGrid(items: List<OnlineTitle>, onOpen: (OnlineTitle) -> Unit, onNearEnd: () -> Unit) {
+    val local = stringResource(R.string.online_badge_local)
+    val other = stringResource(R.string.online_badge_other_lang)
+    val cards = remember(items, local, other) {
+        items.distinctBy { it.key }.map { it to it.toContent(badgeOf(it, local, other)) }
+    }
+    LazyVerticalGrid(
+        columns               = GridCells.Adaptive(minSize = 150.dp),
+        contentPadding        = PaddingValues(start = 32.dp, end = 32.dp, top = 8.dp, bottom = 40.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement   = Arrangement.spacedBy(14.dp),
+        modifier              = Modifier.fillMaxSize(),
+    ) {
+        items(cards, key = { it.first.key }) { (title, card) ->
+            if (title.key == cards.lastOrNull()?.first?.key) {
+                LaunchedEffect(title.key) { onNearEnd() }
+            }
+            MediaCard(item = card, style = CardStyle.Portrait, onFocused = {}, onClick = { onOpen(title) })
+        }
+    }
+}
 
 @Composable
 fun OnlineListScreen(viewModel: OnlineListViewModel, onOpenTitle: (OnlineTitle) -> Unit) {

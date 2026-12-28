@@ -265,7 +265,7 @@ private fun SeeAllCard(onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val progress by animateFloatAsState(
         targetValue   = if (focused) 1f else 0f,
-        animationSpec = tween(SEARCH_FOCUS_MS, easing = FastOutSlowInEasing),
+        animationSpec = tween(SEE_ALL_FOCUS_MS, easing = FastOutSlowInEasing),
         label         = "see-all-focus",
     )
     val shape = RoundedCornerShape(8.dp)
@@ -281,7 +281,7 @@ private fun SeeAllCard(onClick: () -> Unit) {
                 scaleX = scale
                 scaleY = scale
             }
-            .background(Color.White.copy(alpha = SEARCH_BG_IDLE + (SEARCH_BG_FOCUS - SEARCH_BG_IDLE) * progress), shape)
+            .background(Color.White.copy(alpha = SEE_ALL_BG_IDLE + (SEE_ALL_BG_FOCUS - SEE_ALL_BG_IDLE) * progress), shape)
             .border(3.dp, Color.White.copy(alpha = progress), shape)
             .onFocusChanged { focused = it.isFocused }
             .clickable(
@@ -386,6 +386,9 @@ internal fun badgeOf(title: OnlineTitle, local: String, other: String): String? 
 private val PeekFadeHeight = 56.dp
 
 private const val SEE_ALL_SCALE = 1.07f
+private const val SEE_ALL_FOCUS_MS = 180
+private const val SEE_ALL_BG_IDLE = 0.12f
+private const val SEE_ALL_BG_FOCUS = 0.16f
 private const val SKELETON_CARDS = 9
 private const val SKELETON_PULSE_MS = 900
 private const val SKELETON_ALPHA_MIN = 0.04f

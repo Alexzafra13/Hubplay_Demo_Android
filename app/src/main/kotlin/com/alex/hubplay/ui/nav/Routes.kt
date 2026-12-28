@@ -16,6 +16,9 @@ sealed class Route(val path: String) {
     data object SeriesList : Route("series-list")
     data object LiveTv  : Route("live-tv")
     data object Search  : Route("search")
+
+    /** El mismo buscador, abierto desde Explorar: solo lo online. */
+    data object OnlineSearch : Route("online-search")
     data object Settings: Route("settings")
     data object ChannelOrder: Route("channel-order")
     data object HomeLayout : Route("home-layout")

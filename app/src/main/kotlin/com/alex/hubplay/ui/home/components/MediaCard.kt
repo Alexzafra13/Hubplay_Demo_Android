@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -119,7 +121,7 @@ fun MediaCard(
     onClick:      (Content) -> Unit,
     style:        CardStyle = CardStyle.Landscape,
     slotWidth:    Dp        = style.defaultWidth,
-    caption:      String?   = null,
+    extras:       CardExtras = NoCardExtras,
     modifier:     Modifier  = Modifier,
 ) {
     // Solo Movie + Episode (Resumable) llevan progreso; series y canales no.
@@ -196,17 +198,39 @@ fun MediaCard(
             }
             WatchState(watched = (item as? Content.Episode)?.watched == true, progressPct = progressPct)
             (item as? Content.Collection)?.subtitle?.let { CountBadge(text = it) }
+            extras.mark?.let { OriginMark(it) }
             if (LocalSharedBadge.current) {
                 (item as? Content.Shared)?.peerName?.takeIf { it.isNotBlank() }?.let { SharedBadge(peerName = it) }
             }
         }
 
         CardCaption(
-            title   = caption ?: item.displayTitle,
-            code    = if (caption == null) captionCode(item) else null,
+            title   = extras.caption ?: item.displayTitle,
+            code    = if (extras.caption == null) captionCode(item) else null,
             focused = focused,
         )
     }
+}
+
+/** Lo que solo llevan algunas tarjetas: otro texto debajo, o de dónde viene (en Buscar). */
+@Immutable
+class CardExtras(val caption: String? = null, val mark: CardMark? = null)
+
+@Immutable
+class CardMark(val icon: ImageVector, val tint: Color, val label: String)
+
+private val NoCardExtras = CardExtras()
+
+@Composable
+private fun BoxScope.OriginMark(mark: CardMark) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier         = Modifier
+            .align(Alignment.TopStart)
+            .padding(6.dp)
+            .size(20.dp)
+            .background(Color.Black.copy(alpha = 0.6f), CircleShape),
+    ) { Icon(mark.icon, contentDescription = mark.label, tint = mark.tint, modifier = Modifier.size(12.dp)) }
 }
 
 /** Borde blanco de foco que entra con la escala (alpha = progreso 0..1). */

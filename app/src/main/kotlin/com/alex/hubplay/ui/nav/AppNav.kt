@@ -11,6 +11,7 @@ import com.alex.hubplay.data.OnlinePlayRequest
 import com.alex.hubplay.data.OnlineTitle
 import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.home.components.Tab
+import com.alex.hubplay.ui.search.SearchHit
 
 /**
  * Lo que comparten todas las rutas: a dónde se va desde cada sitio y el menú
@@ -65,6 +66,17 @@ internal class AppNav(
             openItem(local, if (title.isSeries) MediaKind.Series else MediaKind.Movie)
         } else {
             navController.navigate(Route.OnlineDetail.route(title.type, title.id))
+        }
+    }
+
+    /** Un resultado de Buscar. */
+    fun openHit(hit: SearchHit) {
+        val content = hit.content
+        when {
+            hit.online != null             -> openTitle(hit.online)
+            content is Content.Shared      -> openShared(content)
+            content is Content.LiveChannel -> playChannel(content.id)
+            else                           -> openItem(content.id, content.kind)
         }
     }
 

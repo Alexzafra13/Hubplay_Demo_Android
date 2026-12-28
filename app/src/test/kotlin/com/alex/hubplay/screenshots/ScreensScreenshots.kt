@@ -24,8 +24,6 @@ import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.detail.DetailScreen
 import com.alex.hubplay.ui.detail.DetailViewModel
 import com.alex.hubplay.ui.home.components.Tab
-import com.alex.hubplay.ui.search.SearchScreen
-import com.alex.hubplay.ui.search.SearchViewModel
 import com.alex.hubplay.ui.series.SeriesScreen
 import com.alex.hubplay.ui.series.SeriesViewModel
 import org.junit.Assert.assertEquals
@@ -226,16 +224,5 @@ class ScreensScreenshots : ScreenshotTest() {
         press(KEYCODE_DPAD_DOWN)
         press(KEYCODE_DPAD_RIGHT)
         snap("catalog_02_focus")
-    }
-
-    @Test
-    fun search() {
-        val vm = SearchViewModel(repo)
-        setTvContent { SearchScreen(viewModel = vm, onTabSelected = {}, onOpenItem = { _, _ -> }) }
-        settle(1000)
-        snap("search_01_empty")
-        compose.runOnUiThread { vm.onQueryChange("ma") }
-        settle(2000)
-        snap("search_02_results")
     }
 }

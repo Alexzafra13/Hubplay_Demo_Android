@@ -17,6 +17,9 @@ import com.alex.hubplay.ui.home.components.Tab
 import com.alex.hubplay.ui.player.PlayerRequest
 import com.alex.hubplay.ui.player.PlayerScreen
 import com.alex.hubplay.ui.player.PlayerViewModel
+import com.alex.hubplay.ui.search.SearchScreen
+import com.alex.hubplay.ui.search.SearchSources
+import com.alex.hubplay.ui.search.SearchViewModel
 
 /** Explorar, "Ver todo", la ficha online y su reproductor. */
 internal fun NavGraphBuilder.onlineRoutes(nav: AppNav) {
@@ -30,9 +33,21 @@ internal fun NavGraphBuilder.onlineRoutes(nav: AppNav) {
                 onOpenTitle   = nav::openTitle,
                 onResume      = { progress -> nav.playOnline(progress.playRequest()) },
                 onOpenList    = { list -> nav.navController.navigate(Route.OnlineList.route(list.key)) },
+                onSearch      = { nav.navController.navigate(Route.OnlineSearch.path) },
                 onTabSelected = nav::navigateToTab,
                 onSettings    = nav::openSettings,
             ),
+        )
+    }
+
+    composable(Route.OnlineSearch.path) {
+        val sources = SearchSources(online = repo::search, popular = { repo.home().rails })
+        SearchScreen(
+            viewModel     = viewModel<SearchViewModel>(factory = SearchViewModel.factory(sources)),
+            tab           = Tab.Explore,
+            onTabSelected = nav::navigateToTab,
+            onOpen        = nav::openHit,
+            onSettings    = nav::openSettings,
         )
     }
 
