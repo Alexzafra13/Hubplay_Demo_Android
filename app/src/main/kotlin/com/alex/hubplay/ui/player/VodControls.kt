@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Forward30
@@ -73,11 +75,13 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.alex.hubplay.R
 import com.alex.hubplay.player.PlayerState
+import com.alex.hubplay.ui.components.GLASS_CORNER
 import com.alex.hubplay.ui.components.GlassAction
-import com.alex.hubplay.ui.components.GlassCapsule
 import com.alex.hubplay.ui.components.GlassIcon
 import com.alex.hubplay.ui.components.HeroGlassButton
+import com.alex.hubplay.ui.components.LensRow
 import com.alex.hubplay.ui.components.LiquidLens
+import com.alex.hubplay.ui.components.glassBar
 import com.alex.hubplay.ui.components.liquidBar
 import com.alex.hubplay.ui.theme.AccentGlow
 import com.alex.hubplay.ui.theme.TextPrimary
@@ -169,81 +173,34 @@ internal fun ControlsBlock(
                 playhead.read(clock)
             },
         )
-        Spacer(Modifier.height(10.dp))
-        Box(Modifier.fillMaxWidth()) {
-            TimeInfo(playhead, Modifier.align(Alignment.CenterStart))
-            Transport(info.hasNext, playerState.isPlaying, playFocus, actions, callbacks, Modifier.align(Alignment.Center))
-            TrackButtons(state.sheetOpen, actions, callbacks.onInteract, Modifier.align(Alignment.CenterEnd))
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ControlIcons(
+                playing   = playerState.isPlaying,
+                hasNext   = info.hasNext,
+                sheetOpen = state.sheetOpen,
+                playFocus = playFocus,
+                actions   = actions,
+                callbacks = callbacks,
+            )
+            Spacer(Modifier.weight(1f))
+            TimeInfo(playhead)
         }
     }
 }
 
-/** Al centro, lo que mueve la película: −30, play, +30 y el siguiente episodio. */
+/**
+ * Los controles, sueltos y desde la esquina izquierda: primero lo que mueve la
+ * película y, tras un hueco, lo que se elige (audio, subtítulos y opciones).
+ */
 @Composable
-private fun Transport(
-    hasNext:   Boolean,
+private fun ControlIcons(
     playing:   Boolean,
+    hasNext:   Boolean,
+    sheetOpen: Boolean,
     playFocus: FocusRequester,
     actions:   VodChromeActions,
     callbacks: ControlsCallbacks,
-    modifier:  Modifier = Modifier,
-) {
-    val lens = remember { LiquidLens(horizontal = true) }
-    val touch = Modifier.onFocusChanged { if (it.isFocused) callbacks.onInteract() }
-    GlassCapsule(lens, modifier) {
-        GlassIcon(
-            lens     = lens,
-            action   = GlassAction(
-                id      = "back",
-                icon    = Icons.Filled.Replay30,
-                label   = stringResource(R.string.player_rewind_30),
-                onClick = { callbacks.onSeek(-SEEK_STEP_MS) },
-            ),
-            modifier = touch,
-        )
-        GlassIcon(
-            lens     = lens,
-            action   = GlassAction(
-                id      = "play",
-                icon    = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                label   = stringResource(if (playing) R.string.player_pause else R.string.player_play),
-                onClick = callbacks.onTogglePlay,
-            ),
-            modifier = touch.focusRequester(playFocus),
-            size     = PLAY_SIZE,
-        )
-        GlassIcon(
-            lens     = lens,
-            action   = GlassAction(
-                id      = "forward",
-                icon    = Icons.Filled.Forward30,
-                label   = stringResource(R.string.player_forward_30),
-                onClick = { callbacks.onSeek(SEEK_STEP_MS) },
-            ),
-            modifier = touch,
-        )
-        if (hasNext) {
-            GlassIcon(
-                lens     = lens,
-                action   = GlassAction(
-                    id      = "next",
-                    icon    = Icons.Filled.SkipNext,
-                    label   = stringResource(R.string.player_next_episode_label),
-                    onClick = actions.onNextEpisode,
-                ),
-                modifier = touch,
-            )
-        }
-    }
-}
-
-/** A la derecha, lo que se elige: audio, subtítulos y opciones. */
-@Composable
-private fun TrackButtons(
-    sheetOpen:  Boolean,
-    actions:    VodChromeActions,
-    onInteract: () -> Unit,
-    modifier:   Modifier = Modifier,
 ) {
     val lens = remember { LiquidLens(horizontal = true) }
     // Al cerrar la hoja, el foco vuelve al icono que la abrió, no a Play: así
@@ -252,34 +209,57 @@ private fun TrackButtons(
     LaunchedEffect(sheetOpen) {
         if (!sheetOpen) opener?.let { runCatching { it.requestFocus() } }
     }
-    GlassCapsule(lens, modifier) {
-        listOf(
-            Triple(Icons.Outlined.Audiotrack, R.string.player_section_audio, actions.onOpenAudio),
-            Triple(Icons.Outlined.Subtitles, R.string.player_section_subtitles, actions.onOpenSubtitles),
-            Triple(Icons.Outlined.Settings, R.string.player_options, actions.onOpenOptions),
-        ).forEach { (icon, label, open) ->
-            val focus = remember { FocusRequester() }
-            GlassIcon(
-                lens     = lens,
-                action   = GlassAction(
-                    id      = icon.name,
-                    icon    = icon,
-                    label   = stringResource(label),
-                    onClick = {
-                        opener = focus
-                        open()
-                    },
-                ),
-                modifier = Modifier.focusRequester(focus).onFocusChanged { if (it.isFocused) onInteract() },
+    val touch = Modifier.onFocusChanged { if (it.isFocused) callbacks.onInteract() }
+    // El dibujo de Play, y no su caja, a ras de la barra.
+    LensRow(lens, corner = GLASS_CORNER, modifier = Modifier.offset(x = -ICON_OVERHANG), keepsMark = false) {
+        GlassIcon(lens, playAction(playing, callbacks.onTogglePlay), touch.focusRequester(playFocus), PLAY_SIZE)
+        seekActions(callbacks.onSeek).forEach { GlassIcon(lens, it, touch) }
+        if (hasNext) {
+            val next = GlassAction(
+                id      = "next",
+                icon    = Icons.Filled.SkipNext,
+                label   = stringResource(R.string.player_next_episode_label),
+                onClick = actions.onNextEpisode,
             )
+            GlassIcon(lens, next, touch)
+        }
+        Spacer(Modifier.width(GROUP_GAP))
+        trackActions(actions).forEach { action ->
+            val focus = remember { FocusRequester() }
+            val opening = GlassAction(action.id, action.icon, action.label) {
+                opener = focus
+                action.onClick()
+            }
+            GlassIcon(lens, opening, touch.focusRequester(focus))
         }
     }
 }
 
+@Composable
+private fun playAction(playing: Boolean, toggle: () -> Unit) = GlassAction(
+    id      = "play",
+    icon    = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+    label   = stringResource(if (playing) R.string.player_pause else R.string.player_play),
+    onClick = toggle,
+)
+
+@Composable
+private fun seekActions(onSeek: (Long) -> Unit) = listOf(
+    GlassAction("back", Icons.Filled.Replay30, stringResource(R.string.player_rewind_30)) { onSeek(-SEEK_STEP_MS) },
+    GlassAction("forward", Icons.Filled.Forward30, stringResource(R.string.player_forward_30)) { onSeek(SEEK_STEP_MS) },
+)
+
+@Composable
+private fun trackActions(actions: VodChromeActions) = listOf(
+    GlassAction("audio", Icons.Outlined.Audiotrack, stringResource(R.string.player_section_audio), onClick = actions.onOpenAudio),
+    GlassAction("subs", Icons.Outlined.Subtitles, stringResource(R.string.player_section_subtitles), onClick = actions.onOpenSubtitles),
+    GlassAction("options", Icons.Outlined.Settings, stringResource(R.string.player_options), onClick = actions.onOpenOptions),
+)
+
 /**
  * "Saltar intro" flotando abajo a la derecha con el chrome oculto (OK lo
- * pulsa: lo intercepta la capa). Con el chrome visible el botón va en la
- * fila de controles y este se oculta.
+ * pulsa: lo intercepta la capa). Con el chrome visible el botón va sobre la
+ * barra y este se oculta.
  */
 @Composable
 internal fun BoxScope.SkipPill(segment: SkipSegment?) {
@@ -297,19 +277,19 @@ internal fun BoxScope.SkipPill(segment: SkipSegment?) {
                 verticalAlignment     = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier              = Modifier
-                    .background(Color.White, CircleShape)
+                    .glassBar(RoundedCornerShape(GLASS_CORNER))
                     .padding(horizontal = 18.dp, vertical = 12.dp),
             ) {
-                Icon(Icons.Filled.FastForward, contentDescription = null, tint = Color.Black)
+                Icon(Icons.Filled.FastForward, contentDescription = null, tint = Color.White)
                 Text(
                     text       = stringResource(seg.kind.labelRes),
-                    color      = Color.Black,
+                    color      = Color.White,
                     style      = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text  = "OK",
-                    color = Color.Black.copy(alpha = OK_HINT_ALPHA),
+                    color = Color.White.copy(alpha = OK_HINT_ALPHA),
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
@@ -419,7 +399,7 @@ private fun DrawScope.drawSeek(playhead: Playhead, shown: Float, grow: Float) {
 
 /** `55:36 / 1:39:25` y, debajo, `Termina 1:52`. */
 @Composable
-private fun TimeInfo(playhead: Playhead, modifier: Modifier = Modifier) {
+private fun TimeInfo(playhead: Playhead) {
     // La posición se sondea dos veces por segundo; el texto cambia una como mucho.
     val elapsed by remember(playhead) {
         derivedStateOf {
@@ -433,7 +413,7 @@ private fun TimeInfo(playhead: Playhead, modifier: Modifier = Modifier) {
             if (playhead.durationMs > 0) LocalTime.now().plusSeconds(remaining / MS_PER_SECOND).format(END_TIME_FORMAT) else null
         }
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(text = elapsed, color = TextPrimary, style = MaterialTheme.typography.titleSmall)
         endsAt?.let {
             Text(
@@ -486,6 +466,8 @@ private val CHROME_TOP = 24.dp
 private val CHROME_BOTTOM = 28.dp
 private val CONTROLS_TOP_FADE = 72.dp
 private val PLAY_SIZE = 52.dp
+private val ICON_OVERHANG = 14.dp
+private val GROUP_GAP = 20.dp
 private val SKIP_PILL_BOTTOM = 40.dp
 
 private const val OK_HINT_ALPHA = 0.55f

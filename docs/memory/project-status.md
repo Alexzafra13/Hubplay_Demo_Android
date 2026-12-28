@@ -13,10 +13,12 @@
 
 ## Reproductor, botones y sagas de cristal (2026-12-28)
 
-- Reproductor: al centro lo que mueve la película, a la derecha audio,
-  subtítulos y opciones, a la izquierda el tiempo. "Saltar intro", sobre la barra.
-- Piezas: `GlassCapsule` + `GlassIcon` (iconos con la gota), `HeroGlassButton`
-  (único botón de píldora; `primary`, teñido) y `liquidBar` (toda barra de lo visto).
+- Reproductor: iconos sueltos desde la esquina izquierda (primero los que mueven
+  la película, luego audio, subtítulos y opciones) y el tiempo a la derecha.
+  Probado en cápsulas centradas: al usuario no le gusta, ni las píldoras.
+- Piezas: `GlassIcon` en un `LensRow` (iconos con la gota), `GlassButton` y
+  `HeroGlassButton` (cristal que con foco se enciende sin cambiar de color;
+  `primary`, teñido) y `liquidBar` (toda barra de lo visto).
 - Saga: `FocusStage`, la misma escena que los episodios. Antes pintaba una capa
   y un degradado a pantalla completa en cada fotograma.
 - `/collections/{id}` manda `played` y `position_ticks` fuera de `user_data`.

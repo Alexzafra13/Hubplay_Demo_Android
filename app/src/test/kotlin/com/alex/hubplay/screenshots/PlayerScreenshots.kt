@@ -102,7 +102,7 @@ class PlayerScreenshots : ScreenshotTest() {
         // Bajar de la barra vuelve a Play, y la derecha del todo son las opciones.
         press(KEYCODE_DPAD_DOWN, settleMs = 400)
         compose.onNode(isFocused()).assertContentDescriptionEquals("Reproducir")
-        press(KEYCODE_DPAD_RIGHT, times = 5, settleMs = 400)
+        press(KEYCODE_DPAD_RIGHT, times = 6, settleMs = 400)
         compose.onNode(isFocused()).assertContentDescriptionEquals("Opciones")
         snap("player_09_options_focused")
     }

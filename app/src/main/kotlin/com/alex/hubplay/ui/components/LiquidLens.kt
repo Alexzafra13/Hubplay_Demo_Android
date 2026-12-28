@@ -49,9 +49,6 @@ class LiquidLens(private val horizontal: Boolean = false) {
     var focused by mutableStateOf(false)
         private set
 
-    /** La fila que tiene el foco ahora, si lo tiene alguna. */
-    val focusedRow: Any? get() = target.takeIf { focused }
-
     internal val rect: Rect? get() = target?.let { rows[it] }
     internal val start = Animatable(0f)
     internal val end = Animatable(0f)

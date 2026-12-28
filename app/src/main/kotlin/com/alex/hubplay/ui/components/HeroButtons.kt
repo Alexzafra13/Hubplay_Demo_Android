@@ -46,11 +46,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.Content
+import com.alex.hubplay.ui.theme.AccentLight
 
 /**
  * Botones en fila, estilo cristal: Reproducir/Reanudar (con barra de lo
  * visto), la acción secundaria (Desde el principio / Episodios) y el resto
- * en una cápsula.
+ * solo con icono.
  */
 @Composable
 internal fun ActionsRow(config: HeroDetailConfig, focus: HeroFocus, modifier: Modifier = Modifier) {
@@ -117,25 +118,37 @@ internal fun MoreLink(expanded: Boolean, onClick: () -> Unit, modifier: Modifier
 }
 
 /**
- * El resto, en una cápsula: favorito, visto (si procede), el estudio (abre su
+ * El resto, solo con icono: favorito, visto (si procede), el estudio (abre su
  * página) y, con permiso de metadatos en películas y series, el lápiz que abre
- * Identificar. Debajo, el nombre de la que tiene el foco.
+ * Identificar. Debajo, el nombre del que tiene el foco.
  */
 @Composable
 private fun QuickActions(config: HeroDetailConfig, identifyFocus: FocusRequester) {
     val actions = quickActions(config)
-    if (actions.isEmpty()) return
-    val lens = remember { LiquidLens(horizontal = true) }
+    var focusedId by remember { mutableStateOf<String?>(null) }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        GlassCapsule(lens) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             actions.forEach { action ->
-                val target = if (action.id == IDENTIFY) Modifier.focusRequester(identifyFocus) else Modifier
-                GlassIcon(lens, action, target)
+                GlassButton(
+                    onClick  = action.onClick,
+                    modifier = Modifier
+                        .then(if (action.id == IDENTIFY) Modifier.focusRequester(identifyFocus) else Modifier)
+                        .onFocusChanged {
+                            if (it.isFocused) focusedId = action.id else if (focusedId == action.id) focusedId = null
+                        },
+                ) {
+                    Icon(
+                        imageVector        = action.icon,
+                        contentDescription = action.label,
+                        tint               = if (action.active) AccentLight else Color.White,
+                        modifier           = Modifier.size(24.dp),
+                    )
+                }
             }
         }
         Box(Modifier.height(ACTION_LABEL_HEIGHT), contentAlignment = Alignment.BottomCenter) {
             Text(
-                text     = actions.firstOrNull { it.id == lens.focusedRow }?.label.orEmpty(),
+                text     = actions.firstOrNull { it.id == focusedId }?.label.orEmpty(),
                 style    = MaterialTheme.typography.labelMedium,
                 color    = Color.White,
                 maxLines = 1,
