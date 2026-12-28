@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.stateIn
  *
  * Currently exposes:
  *   - The paired server URL (read-only label).
- *   - The app version + build flavor for support contexts.
+ *   - The app version for support contexts.
  *   - Two distinct exit doors:
  *       · Log out  → drop tokens, keep the server URL so the user can
  *                    re-pair into the same instance without retyping it.
@@ -42,7 +42,6 @@ class SettingsViewModel(
     private fun AuthState.toUi() = SettingsUiState(
         serverUrl          = serverUrl,
         appVersion         = BuildConfig.VERSION_NAME,
-        buildFlavor        = if (BuildConfig.DEBUG) "debug" else "release",
         activeProfileName  = activeProfileName,
     )
 
@@ -67,6 +66,5 @@ class SettingsViewModel(
 data class SettingsUiState(
     val serverUrl:          String? = null,
     val appVersion:         String  = "",
-    val buildFlavor:        String  = "",
     val activeProfileName:  String? = null,
 )

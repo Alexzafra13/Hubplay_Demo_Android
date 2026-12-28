@@ -125,7 +125,6 @@ fun NavSidebar(
     onNavigateToTab:  (Tab) -> Unit,
     onOpenSettings:   () -> Unit,
     visibleTabs:      Set<Tab>,
-    settingsSelected: Boolean = false,
     onExpandedChange: (Boolean) -> Unit = {},
     modifier:         Modifier = Modifier,
 ) {
@@ -194,7 +193,7 @@ fun NavSidebar(
             // simplemente no aparece y no descoloca al resto.
             // Si ninguna fila es la activa (pantalla sin Tab, p.ej. detalle),
             // el requester cae en Inicio para que `enter` siempre resuelva.
-            val fallbackIsHome = selectedTab == null && !settingsSelected
+            val fallbackIsHome = selectedTab == null
             Tab.entries.filter { it in visibleTabs }.forEach { tab ->
                 val active = tab == selectedTab
                 SidebarRow(
@@ -217,11 +216,10 @@ fun NavSidebar(
             SidebarRow(
                 icon     = Icons.Default.Settings,
                 label    = stringResource(R.string.home_sidebar_settings),
-                active   = settingsSelected,
+                active   = false,
                 expanded = expanded,
                 onClick  = onOpenSettings,
                 onFocusedChange = { f -> rowsFocused[Tab.entries.size] = f },
-                modifier = if (settingsSelected) Modifier.focusRequester(activeRequester) else Modifier,
             )
             Spacer(Modifier.height(16.dp))
         }

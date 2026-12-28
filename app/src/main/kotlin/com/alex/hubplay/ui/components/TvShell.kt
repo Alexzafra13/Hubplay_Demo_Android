@@ -55,7 +55,6 @@ fun TvShell(
     onNavigateToTab:  (Tab) -> Unit,
     onOpenSettings:   () -> Unit,
     padContent:       Boolean = true,
-    settingsSelected: Boolean = false,
     content:          @Composable BoxScope.() -> Unit,
 ) {
     val chrome = remember { ShellChrome() }
@@ -82,7 +81,6 @@ fun TvShell(
             selectedTab      = selectedTab,
             onNavigateToTab  = onNavigateToTab,
             onOpenSettings   = onOpenSettings,
-            settingsSelected = settingsSelected,
         )
     }
 }
@@ -99,7 +97,6 @@ private fun BoxScope.ShellSidebarLayer(
     selectedTab:      Tab?,
     onNavigateToTab:  (Tab) -> Unit,
     onOpenSettings:   () -> Unit,
-    settingsSelected: Boolean,
 ) {
     val visibleTabs = LocalVisibleTabs.current
     var expanded by remember { mutableStateOf(false) }
@@ -141,7 +138,6 @@ private fun BoxScope.ShellSidebarLayer(
             onNavigateToTab  = onNavigateToTab,
             onOpenSettings   = onOpenSettings,
             visibleTabs      = visibleTabs,
-            settingsSelected = settingsSelected,
             onExpandedChange = {
                 expanded = it
                 chrome.sidebarExpanded = it

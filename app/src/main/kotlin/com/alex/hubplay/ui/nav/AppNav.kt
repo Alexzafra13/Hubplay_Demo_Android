@@ -71,20 +71,7 @@ internal class AppNav(
     fun playOnline(request: OnlinePlayRequest) =
         navController.navigate(Route.OnlinePlayer.route(container.onlineRepository.stage(request)))
 
-    /**
-     * Cambio de sección del menú: volver a una conserva por dónde ibas y no
-     * se apilan copias en la pila de Atrás.
-     */
-    fun navigateToTab(tab: Tab) {
-        navController.navigate(tab.routePath) {
-            popUpTo(Route.Home.path) {
-                saveState = true
-                inclusive = false
-            }
-            launchSingleTop = true
-            restoreState    = true
-        }
-    }
+    fun navigateToTab(tab: Tab) = navController.switchTo(tab)
 
     /** Cierra la sesión conservando la dirección del servidor. */
     fun logOut() {
@@ -96,18 +83,38 @@ internal class AppNav(
     }
 
     /**
-     * Menú lateral en TODAS las pantallas tras el login, no solo en las de
-     * primer nivel. Volver sigue siendo la tecla Atrás.
+     * Menú lateral en todas las pantallas tras el login menos Ajustes, que
+     * trae el suyo. Volver sigue siendo la tecla Atrás.
      */
     @Composable
-    fun Shell(tab: Tab?, padContent: Boolean = true, settings: Boolean = false, content: @Composable () -> Unit) {
+    fun Shell(tab: Tab?, padContent: Boolean = true, content: @Composable () -> Unit) {
         TvShell(
-            selectedTab      = tab,
-            onNavigateToTab  = ::navigateToTab,
-            onOpenSettings   = ::openSettings,
-            padContent       = padContent,
-            settingsSelected = settings,
+            selectedTab     = tab,
+            onNavigateToTab = ::navigateToTab,
+            onOpenSettings  = ::openSettings,
+            padContent      = padContent,
         ) { content() }
+    }
+}
+
+/**
+ * Cambio de sección del menú: volver a una conserva por dónde ibas y no
+ * se apilan copias en la pila de Atrás.
+ */
+internal fun NavHostController.switchTo(tab: Tab) {
+    if (tab == Tab.Home) {
+        // Inicio está siempre debajo: basta con volver. Con navigate() se
+        // restauraba lo que había encima y la app no se movía de Ajustes.
+        popBackStack(Route.Home.path, inclusive = false, saveState = true)
+        return
+    }
+    navigate(tab.routePath) {
+        popUpTo(Route.Home.path) {
+            saveState = true
+            inclusive = false
+        }
+        launchSingleTop = true
+        restoreState    = true
     }
 }
 
