@@ -7,6 +7,8 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -20,10 +22,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.boundsInParent
@@ -36,10 +36,11 @@ import kotlinx.coroutines.launch
 /**
  * La selección de una lista: una sola pastilla que viaja de fila en fila en
  * vez de encenderse y apagarse en cada una. El borde de delante llega antes que
- * el de atrás, así que por el camino se estira como una gota.
+ * el de atrás, así que por el camino se estira como una gota. [horizontal]: va
+ * por un [LensRow] en vez de por una columna.
  */
 @Stable
-class LiquidLens {
+class LiquidLens(private val horizontal: Boolean = false) {
     private val rows = mutableStateMapOf<Any, Rect>()
     private var target by mutableStateOf<Any?>(null)
 
@@ -48,8 +49,8 @@ class LiquidLens {
         private set
 
     internal val rect: Rect? get() = target?.let { rows[it] }
-    internal val top = Animatable(0f)
-    internal val bottom = Animatable(0f)
+    internal val start = Animatable(0f)
+    internal val end = Animatable(0f)
     internal val light = Animatable(0f)
 
     /**
@@ -58,12 +59,23 @@ class LiquidLens {
      */
     fun cover(row: Any): Float {
         val bounds = rows[row] ?: return 0f
-        val overlap = minOf(bottom.value, bounds.bottom) - maxOf(top.value, bounds.top)
-        return (overlap / bounds.height).coerceIn(0f, 1f) * light.value
+        val overlap = minOf(end.value, to(bounds)) - maxOf(start.value, from(bounds))
+        return (overlap / (to(bounds) - from(bounds))).coerceIn(0f, 1f) * light.value
     }
 
     /** Señala una fila sin darle el foco (el apartado abierto), o ninguna. */
     fun point(row: Any?) { target = row }
+
+    internal fun from(r: Rect): Float = if (horizontal) r.left else r.top
+    internal fun to(r: Rect): Float = if (horizontal) r.right else r.bottom
+
+    /** La gota ahora mismo, con los cantos de los lados metidos [pinch]. */
+    internal fun drop(resting: Rect, pinch: Float): Rect =
+        if (horizontal) {
+            Rect(start.value, resting.top + pinch, end.value, resting.bottom - pinch)
+        } else {
+            Rect(resting.left + pinch, start.value, resting.right - pinch, end.value)
+        }
 
     internal fun place(row: Any, bounds: Rect) { rows[row] = bounds }
 
@@ -82,35 +94,45 @@ fun LensColumn(
     corner:    Dp = LENS_CORNER,
     content:   @Composable ColumnScope.() -> Unit,
 ) {
-    val rect = lens.rect
-    LaunchedEffect(rect) {
-        if (rect == null) return@LaunchedEffect
-        if (lens.bottom.value == 0f) {
-            lens.top.snapTo(rect.top)
-            lens.bottom.snapTo(rect.bottom)
-        } else {
-            val down = rect.top > lens.top.value
-            launch { lens.top.animateTo(rect.top, if (down) Trailing else Leading) }
-            launch { lens.bottom.animateTo(rect.bottom, if (down) Leading else Trailing) }
-        }
-    }
-    LaunchedEffect(lens.focused) {
-        lens.light.animateTo(if (lens.focused) 1f else 0f, spring(stiffness = Spring.StiffnessMedium))
-    }
+    LensMotion(lens)
     Column(
-        modifier            = modifier
-            .drawBehind {
-                val resting = lens.rect ?: return@drawBehind
-                val drop = Rect(resting.left, lens.top.value, resting.right, lens.bottom.value)
-                drawLens(drop, resting.height, lens.light.value, keepsMark, corner)
-            }
-            .focusGroup(),
+        modifier            = modifier.lensDrop(lens, keepsMark, corner).focusGroup(),
         verticalArrangement = Arrangement.spacedBy(ROW_GAP),
         content             = content,
     )
 }
 
-/** Fila de un [LensColumn]. Tiene que ser hija directa: la posición es la de su padre. */
+/** [LensColumn] tumbada, para pestañas. Sin foco, la elegida sigue marcada. */
+@Composable
+fun LensRow(lens: LiquidLens, corner: Dp, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    LensMotion(lens)
+    Row(
+        modifier              = modifier.lensDrop(lens, keepsMark = true, corner).focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ROW_GAP),
+        content               = content,
+    )
+}
+
+@Composable
+private fun LensMotion(lens: LiquidLens) {
+    val rect = lens.rect
+    LaunchedEffect(rect) {
+        if (rect == null) return@LaunchedEffect
+        if (lens.end.value == 0f) {
+            lens.start.snapTo(lens.from(rect))
+            lens.end.snapTo(lens.to(rect))
+        } else {
+            val ahead = lens.from(rect) > lens.start.value
+            launch { lens.start.animateTo(lens.from(rect), if (ahead) Trailing else Leading) }
+            launch { lens.end.animateTo(lens.to(rect), if (ahead) Leading else Trailing) }
+        }
+    }
+    LaunchedEffect(lens.focused) {
+        lens.light.animateTo(if (lens.focused) 1f else 0f, spring(stiffness = Spring.StiffnessMedium))
+    }
+}
+
+/** Fila de un [LensColumn] o [LensRow]. Tiene que ser hija directa: la posición es la de su padre. */
 fun Modifier.lensRow(lens: LiquidLens, row: Any): Modifier = this
     .onPlaced { lens.place(row, it.boundsInParent()) }
     .lensFocus(lens, row)
@@ -124,16 +146,20 @@ fun Modifier.lensShape(lens: LiquidLens, row: Any): Modifier = onPlaced {
     lens.place(row, it.boundsInParent().translate(origin))
 }
 
-private fun DrawScope.drawLens(drop: Rect, resting: Float, focus: Float, keepsMark: Boolean, corner: Dp) {
+private fun Modifier.lensDrop(lens: LiquidLens, keepsMark: Boolean, corner: Dp): Modifier = drawBehind {
+    val resting = lens.rect ?: return@drawBehind
+    val focus = lens.light.value
     val alpha = if (keepsMark) IDLE_ALPHA + (1f - IDLE_ALPHA) * focus else focus
-    if (alpha <= 0f || drop.height <= 0f) return
+    val stretch = lens.end.value - lens.start.value - (lens.to(resting) - lens.from(resting))
     // Al estirarse adelgaza: el volumen de la gota no cambia.
-    val pinch = ((drop.height - resting) / PINCH).coerceIn(0f, MAX_PINCH.toPx())
-    val origin = Offset(drop.left + pinch, drop.top)
-    val area = Size(drop.width - pinch * 2, drop.height)
+    val drop = lens.drop(resting, pinch = (stretch / PINCH).coerceIn(0f, MAX_PINCH.toPx()))
+    if (alpha <= 0f || drop.isEmpty) return@drawBehind
     val radius = CornerRadius(corner.toPx())
-    drawRoundRect(lerp(Color.White, FocusFill, focus), origin, area, radius, alpha = alpha)
-    drawRoundRect(EdgeBrush, origin, area, radius, style = Stroke(1.dp.toPx()), alpha = if (keepsMark) 1f - focus else 0f)
+    drawRoundRect(lerp(Color.White, FocusFill, focus), drop.topLeft, drop.size, radius, alpha = alpha)
+    drawRoundRect(
+        EdgeBrush, drop.topLeft, drop.size, radius,
+        style = Stroke(1.dp.toPx()), alpha = if (keepsMark) 1f - focus else 0f,
+    )
 }
 
 private val Leading = spring<Float>(dampingRatio = 0.82f, stiffness = 900f)

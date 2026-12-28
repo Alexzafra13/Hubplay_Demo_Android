@@ -129,7 +129,7 @@ private val NoExtras = RailExtras()
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun <T : RailItem> BaseRail(
-    title:                String,
+    title:                String?,
     items:                List<T>,
     onFocused:            (T) -> Unit,
     modifier:             Modifier = Modifier,
@@ -188,7 +188,7 @@ internal fun <T : RailItem> BaseRail(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        RailTitle(title = title, badge = extras.badge)
+        if (title != null) RailTitle(title = title, badge = extras.badge)
 
         // El desplazamiento lo lleva el efecto de arriba, no el foco de cada tarjeta.
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoBringIntoView) {

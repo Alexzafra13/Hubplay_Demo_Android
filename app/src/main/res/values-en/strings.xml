@@ -140,7 +140,8 @@
     <string name="series_season_format">Season %1$d</string>
     <string name="series_episode_label">Episode %1$s</string>
     <string name="series_episode_watched">Watched</string>
-    <string name="series_episode_duration_short">(%1$dm)</string>
+    <string name="series_episode_duration_short">%1$d min</string>
+    <string name="series_episode_left">%1$d min left</string>
 
     <!-- Live TV -->
     <string name="livetv_empty_title">No IPTV channels</string>

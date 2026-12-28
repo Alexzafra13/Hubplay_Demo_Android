@@ -207,11 +207,10 @@ private fun SeriesHero(
  * season?) and "episodios" when it's a one-season series (where the
  * count IS meaningful).
  *
- * Sin géneros: en la ficha van en su propia línea y en el panel estrecho de
- * episodios no caben.
+ * Sin géneros: en la ficha van en su propia línea.
  */
 @Composable
-internal fun SeriesMetaRow(
+private fun SeriesMetaRow(
     item:         Content.Series?,
     seasonsCount: Int,
     episodeCount: Int,

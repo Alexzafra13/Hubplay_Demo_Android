@@ -3,7 +3,9 @@ package com.alex.hubplay.screenshots
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -153,17 +155,25 @@ class ScreensScreenshots : ScreenshotTest() {
         snap("series_05_down4")
     }
 
-    /** Panel de temporadas: el foco nace en la temporada abierta y nada queda bajo el menú lateral. */
+    /** El panel se abre en el episodio que toca; arriba, las temporadas cambian la fila al pasar. */
     @Test
     fun seriesEpisodes() {
         val vm = SeriesViewModel(repo, "s1")
         setTvContent { inShell(Tab.Series) { SeriesScreen(viewModel = vm, onPlayEpisode = { _, _ -> }, onBack = {}) } }
         settle(2500)
         focusText("Episodios")
+        press(KEYCODE_DPAD_RIGHT)
         press(KEYCODE_DPAD_CENTER, settleMs = 1500)
         snap("series_06_episodes")
-        press(KEYCODE_DPAD_RIGHT, settleMs = 1200)
-        snap("series_07_episode_focus")
+        assertFocusedCard("4. ")
+        press(KEYCODE_DPAD_UP, settleMs = 1200)
+        assertFocusedCard("Temporada 2")
+        press(KEYCODE_DPAD_LEFT, settleMs = 1200)
+        assertFocusedCard("Temporada 1")
+        snap("series_07_season")
+        press(KEYCODE_DPAD_DOWN, settleMs = 1200)
+        assertFocusedCard("1. ")
+        snap("series_08_other_season")
     }
 
     @Test

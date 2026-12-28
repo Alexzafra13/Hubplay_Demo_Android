@@ -1,6 +1,7 @@
 package com.alex.hubplay.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -20,6 +21,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -74,6 +76,15 @@ fun GlassPane(
         content = content,
     )
 }
+
+/**
+ * Cristal sobre una foto: no hay fondo conocido que refractar, así que solo
+ * velo y canto con luz. Una pasada pequeña; sin desenfoque.
+ */
+fun Modifier.glassBar(shape: Shape): Modifier = this
+    .clip(shape)
+    .background(BarFill)
+    .border(1.dp, RimBrush, shape)
 
 /** Fondo con manchas de color muy apagadas: lo que el cristal deforma. */
 @Composable
@@ -193,6 +204,9 @@ private fun pack(r: Float, g: Float, b: Float): Int =
 val GLASS_PANE_CORNER = 28.dp
 
 private val PaneFallback = Color(0xFF111725)
+private val BarFill = Brush.verticalGradient(
+    listOf(Color(0xFF3A4256).copy(alpha = 0.62f), Color(0xFF141926).copy(alpha = 0.62f)),
+)
 private val RimBrush = Brush.linearGradient(
     0f to Color.White.copy(alpha = 0.28f),
     0.35f to Color.White.copy(alpha = 0.10f),
