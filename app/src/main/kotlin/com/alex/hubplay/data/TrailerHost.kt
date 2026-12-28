@@ -101,7 +101,9 @@ class TrailerHost(private val scope: CoroutineScope) {
      */
     @Synchronized
     fun release(token: UUID) {
-        deactivate(token)
+        claims.remove(token)
+        // Si está acabando, que le dé tiempo a fundirse.
+        recompute(seedTimeSec = 0L, hideAfterMs = if (_fadeOutOnHide.value) TRAILER_END_FADE_MS.toLong() else HIDE_DEBOUNCE_MS)
         if (claims.isEmpty() && !_fadeOutOnHide.value) hideNow()
     }
 
@@ -147,7 +149,7 @@ class TrailerHost(private val scope: CoroutineScope) {
         _currentTimeSec.value = 0L
     }
 
-    private fun recompute(seedTimeSec: Long) {
+    private fun recompute(seedTimeSec: Long, hideAfterMs: Long = HIDE_DEBOUNCE_MS) {
         val newCurrent = claims.values.lastOrNull()
         val prev = _current.value
 
@@ -167,7 +169,7 @@ class TrailerHost(private val scope: CoroutineScope) {
         } else {
             hideJob?.cancel()
             hideJob = scope.launch {
-                delay(HIDE_DEBOUNCE_MS)
+                delay(hideAfterMs)
                 _current.value = null
                 _revealed.value = false
                 _fadeOutOnHide.value = false
@@ -180,6 +182,9 @@ class TrailerHost(private val scope: CoroutineScope) {
         private const val HIDE_DEBOUNCE_MS = 500L
     }
 }
+
+/** Lo que tarda la imagen en volver sobre un tráiler que acaba; la página avisa 2 s antes del final. */
+const val TRAILER_END_FADE_MS = 1_600
 
 val LocalTrailerHost = compositionLocalOf<TrailerHost> {
     error("TrailerHost not provided")
@@ -197,13 +202,15 @@ val LocalTrailerHost = compositionLocalOf<TrailerHost> {
  * real de la ficha (o, si el item no tiene tráiler, se oculta como antes).
  */
 @androidx.compose.runtime.Composable
-fun HoldTrailerWhileLoading(loading: Boolean) {
+fun HoldTrailerWhileLoading(itemId: String, loading: Boolean) {
     val host = LocalTrailerHost.current
     androidx.compose.runtime.DisposableEffect(loading) {
         val playing = host.current.value
-        val token = if (loading && playing != null) {
+        val token = if (loading && playing?.itemId == itemId) {
             host.activate(playing.itemId, playing.videoKey, playing.site)
         } else {
+            // El de otro título se quedaba a la vista, sin nada encima, hasta cargar este.
+            if (loading) host.hideNow()
             null
         }
         onDispose { token?.let { host.deactivate(it) } }

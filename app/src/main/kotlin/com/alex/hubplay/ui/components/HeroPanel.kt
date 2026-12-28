@@ -33,7 +33,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -44,9 +46,11 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -73,7 +77,8 @@ internal class HeroFocus(
  * izquierda sobre el fondo a pantalla completa — logo, datos e insignias,
  * géneros, sinopsis, dirección y reparto, y los botones en fila. Al entrar,
  * los bloques aparecen escalonados de abajo arriba ([heroEntrance]). En la
- * vista previa del tráiler se desvanece todo menos el logo, que se encoge.
+ * vista previa del tráiler se desvanece todo menos el logo, que baja encogido
+ * a la esquina de abajo a la izquierda.
  */
 @Composable
 internal fun HeroPanel(
@@ -124,19 +129,34 @@ private fun CollapsedHero(
     onMore:          () -> Unit,
 ) {
     val item = config.item
+    // Lo que hay bajo el logo: transparente sigue ocupando sitio, así que el
+    // logo tiene que bajar eso (y el margen de debajo) para llegar a la esquina.
+    var below by remember { mutableIntStateOf(0) }
     Column(modifier = Modifier.fillMaxWidth(HERO_CONTENT_WIDTH_FRACTION)) {
         HeroTitle(
             item     = item,
             modifier = Modifier
                 .heroEntrance(progress, step = 0)
                 .graphicsLayer {
-                    val scale = 1f - (1f - PREVIEW_LOGO_SCALE) * previewProgress()
+                    val preview = previewProgress()
+                    val scale = 1f - (1f - PREVIEW_LOGO_SCALE) * preview
                     transformOrigin = TransformOrigin(0f, 1f)
                     scaleX = scale
                     scaleY = scale
+                    translationX = -PREVIEW_LOGO_LEFT.toPx() * preview
+                    translationY = (below + PREVIEW_LOGO_DROP.toPx()) * preview
                 },
         )
-        Column(modifier = Modifier.graphicsLayer { alpha = 1f - previewProgress() }) {
+        Column(
+            modifier = Modifier
+                .onSizeChanged { below = it.height }
+                .graphicsLayer {
+                    alpha = 1f - previewProgress()
+                    // Con capa aparte se recortaba lo que asoma del ancho del
+                    // texto: los últimos botones salían de golpe al final.
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                },
+        ) {
             Spacer(Modifier.height(18.dp))
             MetaAndBadges(config = config, modifier = Modifier.heroEntrance(progress, step = 1))
             GenresLine(item = item, modifier = Modifier.heroEntrance(progress, step = 1))
@@ -198,6 +218,7 @@ private fun Modifier.heroEntrance(progress: () -> Float, step: Int): Modifier = 
     val local = ((progress() - step * ENTRANCE_STAGGER) / ENTRANCE_BLOCK).coerceIn(0f, 1f)
     val eased = FastOutSlowInEasing.transform(local)
     alpha = eased
+    compositingStrategy = CompositingStrategy.ModulateAlpha
     translationY = (1f - eased) * ENTRANCE_RISE.toPx()
 }
 
@@ -345,8 +366,10 @@ internal val HERO_CONTENT_START = 24.dp
 /** Separador entre datos de [HeroMetaRow]. */
 private const val META_SEPARATOR = "  ·  "
 
-/** Vista previa: el logo se queda y se encoge a esta escala. */
-private const val PREVIEW_LOGO_SCALE = 0.75f
+/** Vista previa: el logo se encoge y va a la esquina, ya sin menú lateral a su lado. */
+private const val PREVIEW_LOGO_SCALE = 0.6f
+private val PREVIEW_LOGO_LEFT = 32.dp
+private val PREVIEW_LOGO_DROP = 16.dp
 
 /** Hero de cine: aire bajo el bloque, tamaño del logo y del botón principal. */
 private val HERO_BOTTOM_INSET = 56.dp

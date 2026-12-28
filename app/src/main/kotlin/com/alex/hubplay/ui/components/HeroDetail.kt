@@ -40,6 +40,7 @@ import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.LocalTrailerHost
 import com.alex.hubplay.data.MediaKind
 import com.alex.hubplay.data.Person
+import com.alex.hubplay.data.TRAILER_END_FADE_MS
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Ficha cinematográfica compartida por Detalle (película) y Series.
@@ -159,16 +160,16 @@ fun HeroDetailScaffold(
     HideShellSidebar(hidden = preview.active)
     val previewProgress by animateFloatAsState(
         targetValue   = if (preview.active) 1f else 0f,
-        animationSpec = tween(durationMillis = PREVIEW_ANIM_MS),
+        // Si es el tráiler el que acaba, la ficha vuelve al paso del fondo.
+        animationSpec = tween(if (trailerHost.fadeOutOnHide.value) TRAILER_END_FADE_MS else PREVIEW_ANIM_MS),
         label         = "hero-preview",
     )
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().onPreviewKeyEvent(preview.onKey)) {
         val heroHeight = maxHeight
         val playFocus  = remember { FocusRequester() }
-        LaunchedEffect(item.id) {
-            runCatching { playFocus.requestFocus() }
-        }
+        val back       = rememberRailReturn(item.id)
+        LaunchedEffect(item.id) { if (!back.restore()) runCatching { playFocus.requestFocus() } }
 
         // Al cerrar Identificar el foco vuelve al lápiz que lo abrió. Sin
         // esto la ficha se quedaba sin foco y la primera tecla se perdía.
@@ -176,7 +177,7 @@ fun HeroDetailScaffold(
         val moreFocus = remember { FocusRequester() }
         ReturnFocusOnClose(open = dialogOpen, focus = identifyFocus)
 
-        var railsReady by remember(item.id) { mutableStateOf(false) }
+        var railsReady by remember(item.id) { mutableStateOf(back.pending) }
         LaunchedEffect(item.id) {
             withFrameNanos { }
             withFrameNanos { }
@@ -190,7 +191,7 @@ fun HeroDetailScaffold(
             }
         }
 
-        HeroBackdrop(item = item, trailerResumeSec = trailerResumeSec)
+        HeroBackdrop(item = item, trailerResumeSec = trailerResumeSec, previewProgress = { previewProgress })
 
         val railsTopPx = with(LocalDensity.current) { heroHeight.roundToPx() }
         val bringIntoViewSpec = remember(scrollState, railsTopPx) {
@@ -229,6 +230,7 @@ fun HeroDetailScaffold(
                             nav       = config.nav,
                             playFocus = playFocus,
                             minHeight = heroHeight,
+                            back      = back,
                         )
                     }
                 }

@@ -3,20 +3,14 @@ package com.alex.hubplay.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,36 +19,30 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,11 +51,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
 import com.alex.hubplay.ui.home.components.Tab
-import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.TextMuted
 import com.alex.hubplay.ui.theme.TextPrimary
-import com.alex.hubplay.ui.theme.TextSecondary
 
 /**
  * Ancho de la franja colapsada (solo iconos). Es lo que el contenido
@@ -88,17 +74,23 @@ private const val LABEL_FADE_OUT_MS = 120
 private const val BG_EXPAND_MS      = 180
 private const val BG_COLLAPSE_MS    = 140
 
-/** Fondo del menú: opaco casi hasta el borde derecho y ahí se funde con
- *  el contenido (el "glass" sin blur). Con menos opacidad, los botones
- *  del hero se leían a través de las etiquetas del menú abierto. */
-private const val SIDEBAR_BG_ALPHA   = 0.985f
-private const val SIDEBAR_BG_FADE_AT = 0.86f
-private const val ROW_FOCUS_SCALE    = 1.04f
+/** La gota es un cuadrado redondeado sobre el icono, igual en todas las filas, abierto o plegado. */
+private val LensCorner = 10.dp
+private val LensSize   = 38.dp
+private val RowInset   = 9.dp
+private val LabelSlide = 10.dp
 
+/** Hasta dónde llega el fondo abierto: más allá de las filas, para apagarse despacio. */
+private val OpenBackdrop = 330.dp
+
+/** Casi opaco bajo las etiquetas y un final largo: sin canto que corte el contenido. */
 private val SidebarBrush = Brush.horizontalGradient(
-    0f                 to BgBase.copy(alpha = SIDEBAR_BG_ALPHA),
-    SIDEBAR_BG_FADE_AT to BgBase.copy(alpha = SIDEBAR_BG_ALPHA),
-    1f                 to Color.Transparent,
+    0f    to BgBase.copy(alpha = 0.97f),
+    0.45f to BgBase.copy(alpha = 0.97f),
+    0.62f to BgBase.copy(alpha = 0.84f),
+    0.78f to BgBase.copy(alpha = 0.46f),
+    0.90f to BgBase.copy(alpha = 0.16f),
+    1f    to Color.Transparent,
 )
 
 /**
@@ -108,11 +100,10 @@ private val SidebarBrush = Brush.horizontalGradient(
  * scrim, ver [TvShell]).
  *
  * Tres estados por fila, claramente distintos a 3 metros:
- * - **Foco** (el cursor del mando): pill blanco tras el icono + label
- *   en primario y SemiBold.
- * - **Activo** (la pantalla en la que estás): barra de acento a la
- *   izquierda + icono/label en primario. Se ve también colapsado, así
- *   siempre sabes dónde estás.
+ * - **Foco** (el cursor del mando): la gota blanca de [LensColumn].
+ * - **Activo** (la pantalla en la que estás): icono y label en primario y,
+ *   sin el foco en el menú, la marca de cristal de la gota detrás. Se ve
+ *   también colapsado, así siempre sabes dónde estás.
  * - **Resto**: icono y label apagados.
  *
  * Sin blur real (API 30 en boxes baratas): el "glass" es un degradado
@@ -128,14 +119,15 @@ fun NavSidebar(
     onExpandedChange: (Boolean) -> Unit = {},
     modifier:         Modifier = Modifier,
 ) {
-    // Expandido = alguna fila con foco real. Se agrega por fila en vez
-    // de fiarse del focusGroup: en Mi Box S el callback del grupo no
-    // siempre baja a false al salir hacia el contenido y el menú se
-    // quedaba "pegado" abierto.
-    val rowsFocused = remember { mutableStateMapOf<Int, Boolean>() }
+    // Expandido = una fila con foco real, no el del focusGroup: en Mi Box S
+    // el grupo no siempre avisa al salir y el menú se quedaba "pegado".
+    val lens = remember { LiquidLens() }
     val chrome = LocalShellChrome.current
-    val expanded by remember { derivedStateOf { rowsFocused.values.any { it } } }
+    val expanded = lens.focused
     LaunchedEffect(expanded) { onExpandedChange(expanded) }
+    // Sin el foco en el menú, la gota descansa en la sección abierta.
+    val selectedRow = selectedTab?.let { stringResource(it.labelRes) }
+    LaunchedEffect(expanded, selectedRow) { if (!expanded) lens.point(selectedRow) }
 
     // Al entrar en el menú (← desde el contenido) el foco aterriza en la
     // sección ACTIVA, no en la fila que quede más cerca en vertical: desde
@@ -148,7 +140,7 @@ fun NavSidebar(
     // volvía a medir todas las filas y la apertura se notaba lenta en la tele.
     val layoutWidth = if (expanded) SidebarExpandedWidth else SIDEBAR_WIDTH
     val bgWidth = animateDpAsState(
-        targetValue   = layoutWidth,
+        targetValue   = if (expanded) OpenBackdrop else SIDEBAR_WIDTH,
         animationSpec = tween(if (expanded) BG_EXPAND_MS else BG_COLLAPSE_MS, easing = FastOutSlowInEasing),
         label         = "sidebar-bg-width",
     )
@@ -158,17 +150,21 @@ fun NavSidebar(
             .width(layoutWidth)
             .fillMaxHeight()
             .drawBehind {
-                drawRect(
-                    brush = SidebarBrush,
-                    alpha = if (chrome?.clearRail == true) openedFraction(bgWidth.value) else 1f,
-                    size  = Size(bgWidth.value.toPx().coerceAtMost(size.width), size.height),
-                )
+                val alpha = if (chrome?.clearRail == true) openedFraction(bgWidth.value) else 1f
+                // El fondo sobresale del menú: con inset el degradado toma ese ancho.
+                inset(left = 0f, top = 0f, right = size.width - bgWidth.value.toPx(), bottom = 0f) {
+                    drawRect(SidebarBrush, alpha = alpha)
+                }
             },
     ) {
-        Column(
-            modifier = Modifier
+        LensColumn(
+            lens      = lens,
+            keepsMark = true,
+            corner    = LensCorner,
+            modifier  = Modifier
                 .width(layoutWidth)
                 .fillMaxHeight()
+                .padding(horizontal = RowInset)
                 .focusProperties {
                     enter = { activeRequester }
                     // → desde el menú: vuelve a donde estabas en la pantalla
@@ -182,8 +178,7 @@ fun NavSidebar(
                             else -> FocusRequester.Default
                         }
                     }
-                }
-                .focusGroup(),
+                },
         ) {
             SidebarBrand(expanded = expanded)
 
@@ -197,12 +192,12 @@ fun NavSidebar(
             Tab.entries.filter { it in visibleTabs }.forEach { tab ->
                 val active = tab == selectedTab
                 SidebarRow(
+                    lens     = lens,
                     icon     = tab.icon,
                     label    = stringResource(tab.labelRes),
                     active   = active,
                     expanded = expanded,
                     onClick  = { onNavigateToTab(tab) },
-                    onFocusedChange = { f -> rowsFocused[tab.ordinal] = f },
                     modifier = if (active || (fallbackIsHome && tab == Tab.Home)) {
                         Modifier.focusRequester(activeRequester)
                     } else {
@@ -214,20 +209,20 @@ fun NavSidebar(
             Spacer(Modifier.weight(1f))
 
             SidebarRow(
+                lens     = lens,
                 icon     = Icons.Default.Settings,
                 label    = stringResource(R.string.home_sidebar_settings),
                 active   = false,
                 expanded = expanded,
                 onClick  = onOpenSettings,
-                onFocusedChange = { f -> rowsFocused[Tab.entries.size] = f },
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
         }
     }
 }
 
 private fun openedFraction(width: Dp): Float =
-    ((width - SIDEBAR_WIDTH) / (SidebarExpandedWidth - SIDEBAR_WIDTH)).coerceIn(0f, 1f)
+    ((width - SIDEBAR_WIDTH) / (OpenBackdrop - SIDEBAR_WIDTH)).coerceIn(0f, 1f)
 
 /**
  * Logo arriba del rail. Colapsado: solo la marca (el mando), alineada con
@@ -238,7 +233,7 @@ private fun openedFraction(width: Dp): Float =
 private fun SidebarBrand(expanded: Boolean) {
     Box(
         modifier = Modifier
-            .padding(start = 10.dp, top = 18.dp, end = 12.dp)
+            .padding(start = 1.dp, top = 18.dp)
             .height(SidebarBrandHeight),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -271,38 +266,23 @@ private fun SidebarBrand(expanded: Boolean) {
 
 @Composable
 private fun SidebarRow(
-    icon:            ImageVector,
-    label:           String,
-    active:          Boolean,
-    expanded:        Boolean,
-    onClick:         () -> Unit,
-    onFocusedChange: (Boolean) -> Unit,
-    modifier:        Modifier = Modifier,
+    lens:     LiquidLens,
+    icon:     ImageVector,
+    label:    String,
+    active:   Boolean,
+    expanded: Boolean,
+    onClick:  () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    // Leída solo en graphicsLayer: el realce de la fila no la recompone.
-    val scale = animateFloatAsState(
-        targetValue   = if (focused) ROW_FOCUS_SCALE else 1.0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness    = Spring.StiffnessMediumLow,
-        ),
-        label         = "sidebar-row-scale",
-    )
-    val iconBg = if (focused) Color.White else Color.Transparent
-    val iconTint = when {
-        focused -> BgBase
-        active  -> TextPrimary
-        // Sobre el fondo de color de la pantalla el gris apagado no se ve.
-        LocalShellChrome.current?.clearRail == true && !expanded -> TextPrimary.copy(alpha = 0.7f)
-        else    -> TextMuted
+    val resting = when {
+        active -> TextPrimary
+        // Abierto, o sobre el color de la pantalla, el gris apagado no se ve.
+        expanded || LocalShellChrome.current?.clearRail == true -> TextPrimary.copy(alpha = 0.72f)
+        else -> TextMuted
     }
-    val labelColor = when {
-        focused -> TextPrimary
-        active  -> TextPrimary
-        else    -> TextSecondary
-    }
-    val interactionSource = remember { MutableInteractionSource() }
+    // Se leen al dibujar: con la gota encima el icono oscurece y la etiqueta se enciende.
+    val iconColor = remember(lens, label, resting) { { lerp(resting, BgBase, lens.cover(label)) } }
+    val labelColor = remember(lens, label, resting) { { lerp(resting, TextPrimary, lens.cover(label)) } }
 
     // fillMaxWidth: todas las filas comparten el mismo rectángulo. Con ancho
     // "wrap" (etiquetas de distinto largo) la búsqueda de foco a la DERECHA
@@ -311,49 +291,20 @@ private fun SidebarRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 2.dp)
             .height(SidebarRowHeight)
-            .graphicsLayer {
-                scaleX = scale.value
-                scaleY = scale.value
-            }
-            .onFocusChanged {
-                focused = it.isFocused
-                onFocusedChange(it.isFocused)
-            }
-            .clickable(
-                interactionSource = interactionSource,
-                indication        = null,
-                onClick           = onClick,
-            ),
+            .lensFocus(lens, label)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Barra de "estás aquí": 3dp de acento pegada al borde. Ocupa
-        // sitio siempre (transparente si no es la activa) para que los
-        // iconos no bailen entre filas.
-        Box(
-            modifier = Modifier
-                .width(3.dp)
-                .height(22.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(if (active && !focused) Accent else Color.Transparent),
-        )
-        Spacer(Modifier.width(5.dp))
-        Box(
-            modifier = Modifier
-                .size(SidebarIconPill)
-                .clip(RoundedCornerShape(10.dp))
-                .background(iconBg),
-            contentAlignment = Alignment.Center,
-        ) {
+        Box(modifier = Modifier.lensShape(lens, label).size(LensSize), contentAlignment = Alignment.Center) {
             Icon(
-                imageVector        = icon,
+                painter            = rememberVectorPainter(icon),
+                tint               = iconColor,
                 contentDescription = label,
-                tint               = iconTint,
                 modifier           = Modifier.size(20.dp),
             )
         }
-        SidebarLabel(label = label, color = labelColor, bold = focused || active, visible = expanded)
+        SidebarLabel(label = label, color = labelColor, bold = active, visible = expanded)
     }
 }
 
@@ -363,7 +314,7 @@ private fun SidebarRow(
  * plegar se quita de golpe: el menú ya vuelve a su ancho de iconos.
  */
 @Composable
-private fun SidebarLabel(label: String, color: Color, bold: Boolean, visible: Boolean) {
+private fun SidebarLabel(label: String, color: () -> Color, bold: Boolean, visible: Boolean) {
     if (!visible) return
     val alpha = remember { Animatable(0f) }
     LaunchedEffect(Unit) { alpha.animateTo(1f, tween(LABEL_FADE_IN_MS)) }
@@ -371,17 +322,17 @@ private fun SidebarLabel(label: String, color: Color, bold: Boolean, visible: Bo
         verticalAlignment = Alignment.CenterVertically,
         modifier          = Modifier.graphicsLayer {
             this.alpha = alpha.value
+            translationX = (alpha.value - 1f) * LabelSlide.toPx()
             compositingStrategy = CompositingStrategy.ModulateAlpha
         },
     ) {
-        Spacer(Modifier.width(14.dp))
-        Text(
-            text       = label,
-            color      = color,
-            style      = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines   = 1,
-            overflow   = TextOverflow.Ellipsis,
+        Spacer(Modifier.width(8.dp))
+        BasicText(
+            text     = label,
+            color    = color,
+            style    = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
  */
 class DetailViewModel(
     private val repository: HomeRepository,
-    private val itemId:     String,
+    val itemId:     String,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(DetailUiState(isLoading = true))

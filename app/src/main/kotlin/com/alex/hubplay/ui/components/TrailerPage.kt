@@ -7,8 +7,11 @@ internal const val TRAILER_BASE_URL = "https://hubplay.app"
 internal fun trailerHtml(videoKey: String, startAtSec: Long, limitSec: Long?): String {
     val safe = videoKey.replace("\"", "").replace("<", "").replace(">", "")
     val startParam = if (startAtSec > 0) "&start=$startAtSec" else ""
+    // youtube.com y con el user agent propio del WebView: YouTube comprueba a
+    // los ~40 s que el navegador es de verdad y, con el de escritorio y
+    // youtube-nocookie, dejaba de mandar vídeo (`ump.spsrejectfailure`).
     val src =
-        "https://www.youtube-nocookie.com/embed/$safe" +
+        "https://www.youtube.com/embed/$safe" +
         "?autoplay=1&mute=1&controls=0" +
         "&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3" +
         "&disablekb=1&showinfo=0&enablejsapi=1" +
@@ -28,7 +31,7 @@ internal fun trailerHtml(videoKey: String, startAtSec: Long, limitSec: Long?): S
               referrerpolicy="strict-origin-when-cross-origin"
               allowfullscreen></iframe>
           </div>
-          <script>window.trailerLimitSec = ${limitSec ?: "null"};</script>
+          <script>window.trailerKey = "$safe"; window.trailerLimitSec = ${limitSec ?: "null"};</script>
           <script>$TRAILER_SCRIPT</script>
         </body></html>
     """.trimIndent()
@@ -52,8 +55,9 @@ private const val TRAILER_SCRIPT = """
   // el mensaje de ENDED trae currentTime=duration y antes volvía
   // a revelar el WebView justo con la end-screen de YouTube
   // (el "frame con el botón de replay").
-  var END_LEAD_SEC = 1.5;
+  var END_LEAD_SEC = 2;
   var STALL_MS     = 6000;
+  var MAX_RESUMES  = 3;
   var LIMIT_SEC    = window.trailerLimitSec;
   var loadedAt     = Date.now();
   var duration      = 0;
@@ -62,11 +66,29 @@ private const val TRAILER_SCRIPT = """
   var ended         = false;
   var primed        = false;
   var lastState     = -1;
+  var resumes       = 0;
+  var captionsOff   = 0;
   function parse(d){ try { return (typeof d==='string')?JSON.parse(d):d; } catch(e){ return null; } }
   function send(cmd, args){
     if (f.contentWindow) {
       f.contentWindow.postMessage(JSON.stringify({event:'command',func:cmd,args:args||''}), '*');
     }
+  }
+  // Sin subtítulos automáticos: el tráiler es fondo ambiental.
+  // unloadModule es la única vía fiable (cc_load_policy solo sabe
+  // forzarlos a ON).
+  function noCaptions(){
+    send('unloadModule', ['captions']);
+    send('unloadModule', ['cc']);
+  }
+  // El sonido se va con la imagen.
+  function fadeSound(){
+    var volume = 80;
+    var step = setInterval(function(){
+      volume -= 8;
+      send('setVolume', [Math.max(volume, 0)]);
+      if (volume <= 0) clearInterval(step);
+    }, 160);
   }
   function fireEnded(graceful){
     if (ended) return;
@@ -74,15 +96,31 @@ private const val TRAILER_SCRIPT = """
     window.trailerOver = true;
     // Sin su final a la vista, que tampoco siga sonando debajo.
     if (!graceful) send('pauseVideo');
+    if (graceful) fadeSound();
     TrailerBridge.onEnded(!!graceful);
   }
   window.addEventListener('message', function(e){
     if (ended) return;
-    var d = parse(e.data); if (!d || d.event !== 'infoDelivery' || !d.info) return;
+    var d = parse(e.data); if (!d) return;
+    // El módulo de subtítulos acaba de cargar: fuera antes de que pinte nada.
+    if (d.event === 'apiInfoDelivery' && d.info && d.info.captions && captionsOff < 4) {
+      captionsOff++;
+      noCaptions();
+    }
+    if (d.event !== 'infoDelivery' || !d.info) return;
     var info  = d.info;
     var state = (typeof info.playerState === 'number') ? info.playerState : null;
     if (state !== null) lastState = state;
     if (state === 0) { fireEnded(false); return; }
+    // Vuelve a "sin empezar" a mitad: YouTube ha cortado el envío.
+    // Se pide otra vez desde donde iba en vez de quitarlo.
+    if (state === -1 && lastTime > 1 && resumes < MAX_RESUMES) {
+      resumes++;
+      lastAdvanceAt = Date.now();
+      console.warn('trailer: resume ' + resumes + ' at ' + lastTime);
+      send('loadVideoById', [window.trailerKey, lastTime]);
+      return;
+    }
     if (typeof info.duration === 'number' && info.duration > 0) {
       duration = info.duration;
     } else if (info.progressState && info.progressState.duration > 0) {
@@ -100,12 +138,8 @@ private const val TRAILER_SCRIPT = """
       // autoplay en WebView). Al primer PLAYING, unmute + 80 %.
       send('unMute');
       send('setVolume', [80]);
-      // Sin subtítulos automáticos: el trailer es fondo
-      // ambiental. unloadModule es la única vía fiable
-      // (cc_load_policy solo sabe forzarlos a ON).
-      send('unloadModule', ['captions']);
-      send('unloadModule', ['cc']);
     }
+    if (state === 1) noCaptions();
     if (typeof info.currentTime !== 'number') return;
     var t = info.currentTime;
     if (duration > 0 && t >= duration - END_LEAD_SEC) { fireEnded(true); return; }

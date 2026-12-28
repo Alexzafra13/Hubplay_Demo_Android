@@ -120,7 +120,7 @@ private fun BoxScope.ShellSidebarLayer(
                 .fillMaxSize()
                 .zIndex(SIDEBAR_Z_INDEX - 1f)
                 // Sin capa: un graphicsLayer a medio fundir es otra pantalla entera que componer.
-                .bakedScrim(alpha = { scrimAlpha.value }) {
+                .bakedScrim(key = "menu", alpha = { scrimAlpha.value }) {
                     drawRect(
                         Brush.horizontalGradient(
                             0f             to BgBase.copy(alpha = SCRIM_ALPHA_LEFT),

@@ -10,6 +10,9 @@
 
     <application
         android:usesCleartextTraffic="true"
-        tools:replace="android:usesCleartextTraffic" />
+        tools:replace="android:usesCleartextTraffic">
+        <!-- Para perfilar con tools/tvperf; la de publicar no lo lleva. -->
+        <profileable android:shell="true" />
+    </application>
 
 </manifest>

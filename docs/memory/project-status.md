@@ -11,6 +11,31 @@
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
 
+## Tráileres enteros y logo en la esquina (2026-12-28)
+
+Se cortaban a los ~42 s en todas partes: YouTube comprueba el navegador y,
+con el user agent de escritorio inventado sobre `youtube-nocookie`, dejaba de
+mandar vídeo (`ump.spsrejectfailure`). Ahora `youtube.com` y el user agent
+propio del WebView. **No volver a disfrazarlo.** Si aun así corta, la página
+lo reanuda donde iba (hasta 3 veces); es una red, no el arreglo: una vez
+rechazado vuelve a cortar a los ~20 s.
+Al acabar, el fondo vuelve en 1,6 s (`TRAILER_END_FADE_MS`) sobre el vídeo
+entero, y el sonido baja a la vez; la página avisa 2 s antes del final.
+En la vista previa de la ficha el logo baja a la esquina y el velo se quita.
+
+## Ficha: filas y vuelta atrás (2026-12-28)
+
+- Reparto, saga y "Más como esto" usan `BaseRail`, el de Inicio (antes
+  heredaban el scroll vertical de la ficha y avanzaban a saltos).
+- Al volver de otra pantalla el foco va a la tarjeta que se abrió
+  (`RailReturn`); persona, estudio y saga comparten `PosterGrid`, igual.
+- `bakedScrim` guarda sus texturas por `key`: se repintaban en cada pantalla.
+- El tráiler se pide 700 ms después de abrir la ficha si no sonaba ya, y el de
+  otro título se quita al empezar a cargar.
+- **Falta en la Mi TV**: medir abrir otra película y volver. Antes de los dos
+  últimos puntos había un fotograma suelto de 300-700 ms. La compilación `tv`
+  ya se deja perfilar (`tools/tvperf`).
+
 ## Versiones subidas (2026-12-27)
 
 AGP 9, Kotlin 2.4, Compose 1.13, Media3 1.11 y OkHttp 5, todo junto.
@@ -29,6 +54,9 @@ subpantallas comparten `SettingsSubscreen`. Dos piezas para reutilizar:
   `AuroraBackground`: deforma esa función de color, no lo que haya detrás.
 - `LensColumn` (`LiquidLens.kt`): una sola pastilla de foco que viaja entre
   filas y se estira. El color del texto se lee al dibujar.
+  El menú lateral usa la misma: ahí va solo sobre el icono (`lensFocus` +
+  `lensShape`) y plegada marca la sección abierta con un cuadrado redondeado. En la Mi TV, moverse por
+  el menú pasó de ~10 % a ~4 % de frames con tirón (GPU 16 -> 11 ms).
 
 Medido en la Mi TV: ~4 % de frames con tirón y 9-10 ms de GPU. **Pendiente**:
 el parón de ~450 ms al abrir Ajustes la primera vez; falta probar vídeo,
@@ -576,7 +604,7 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   al arrancar para que el backend (con caché desde 2026-09-16) tenga todas
   listas. Apagados al empezar; elección no se arrastra al siguiente episodio.
 - **Tráiler**: protocolo real del IFrame API (`infoDelivery` cada ~270 ms,
-  fin 1,5 s antes por tiempo), watchdog lee `host.revealed`, lo que capture
+  fin 2 s antes por tiempo), watchdog lee `host.revealed`, lo que capture
   el bridge JS debe ser un objeto estable.
 - **Datos**: Moshi codegen (nada de `KotlinJsonAdapterFactory` propio:
   cargaba kotlin-reflect, 1,1 s de arranque); `NullToEmptyListAdapterFactory`;

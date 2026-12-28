@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -60,8 +62,8 @@ class LiquidLens {
         return (overlap / bounds.height).coerceIn(0f, 1f) * light.value
     }
 
-    /** Señala una fila sin darle el foco (el apartado abierto). */
-    fun point(row: Any) { target = row }
+    /** Señala una fila sin darle el foco (el apartado abierto), o ninguna. */
+    fun point(row: Any?) { target = row }
 
     internal fun place(row: Any, bounds: Rect) { rows[row] = bounds }
 
@@ -77,6 +79,7 @@ fun LensColumn(
     lens:      LiquidLens,
     modifier:  Modifier = Modifier,
     keepsMark: Boolean = false,
+    corner:    Dp = LENS_CORNER,
     content:   @Composable ColumnScope.() -> Unit,
 ) {
     val rect = lens.rect
@@ -98,7 +101,8 @@ fun LensColumn(
         modifier            = modifier
             .drawBehind {
                 val resting = lens.rect ?: return@drawBehind
-                drawLens(lens.top.value, lens.bottom.value, resting.height, lens.light.value, keepsMark)
+                val drop = Rect(resting.left, lens.top.value, resting.right, lens.bottom.value)
+                drawLens(drop, resting.height, lens.light.value, keepsMark, corner)
             }
             .focusGroup(),
         verticalArrangement = Arrangement.spacedBy(ROW_GAP),
@@ -109,16 +113,25 @@ fun LensColumn(
 /** Fila de un [LensColumn]. Tiene que ser hija directa: la posición es la de su padre. */
 fun Modifier.lensRow(lens: LiquidLens, row: Any): Modifier = this
     .onPlaced { lens.place(row, it.boundsInParent()) }
-    .onFocusChanged { lens.focus(row, it.hasFocus) }
+    .lensFocus(lens, row)
 
-private fun DrawScope.drawLens(top: Float, bottom: Float, resting: Float, focus: Float, keepsMark: Boolean) {
+/** Como [lensRow], pero la gota va solo al hijo que lleve [lensShape]. */
+fun Modifier.lensFocus(lens: LiquidLens, row: Any): Modifier = onFocusChanged { lens.focus(row, it.hasFocus) }
+
+/** Hijo directo de la fila con [lensFocus]: su tamaño es el de la gota. */
+fun Modifier.lensShape(lens: LiquidLens, row: Any): Modifier = onPlaced {
+    val origin = it.parentLayoutCoordinates?.positionInParent() ?: Offset.Zero
+    lens.place(row, it.boundsInParent().translate(origin))
+}
+
+private fun DrawScope.drawLens(drop: Rect, resting: Float, focus: Float, keepsMark: Boolean, corner: Dp) {
     val alpha = if (keepsMark) IDLE_ALPHA + (1f - IDLE_ALPHA) * focus else focus
-    if (alpha <= 0f || bottom <= top) return
+    if (alpha <= 0f || drop.height <= 0f) return
     // Al estirarse adelgaza: el volumen de la gota no cambia.
-    val pinch = ((bottom - top - resting) / PINCH).coerceIn(0f, MAX_PINCH.toPx())
-    val origin = Offset(pinch, top)
-    val area = Size(size.width - pinch * 2, bottom - top)
-    val radius = CornerRadius(LENS_CORNER.toPx())
+    val pinch = ((drop.height - resting) / PINCH).coerceIn(0f, MAX_PINCH.toPx())
+    val origin = Offset(drop.left + pinch, drop.top)
+    val area = Size(drop.width - pinch * 2, drop.height)
+    val radius = CornerRadius(corner.toPx())
     drawRoundRect(lerp(Color.White, FocusFill, focus), origin, area, radius, alpha = alpha)
     drawRoundRect(EdgeBrush, origin, area, radius, style = Stroke(1.dp.toPx()), alpha = if (keepsMark) 1f - focus else 0f)
 }
