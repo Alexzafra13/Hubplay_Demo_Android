@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -44,6 +45,7 @@ import com.alex.hubplay.data.AuthState
 import com.alex.hubplay.data.IdleController
 import com.alex.hubplay.player.HubplayPlayer
 import com.alex.hubplay.player.PlayerState
+import com.alex.hubplay.ui.components.LocalVideoFrame
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 
@@ -89,13 +91,16 @@ fun PlayerScreen(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        VideoView(player, picture, visibility = videoVisibility(ui))
+        val video = remember { mutableStateOf<PlayerView?>(null) }
+        VideoView(player, picture, visibility = videoVisibility(ui), onCreated = { video.value = it })
 
         if (isLive) {
             HubTvCut(ui.hubTv, player.exoPlayer, onCut = viewModel.live::onLiveEnded)
             LiveLayer(viewModel, identOn, positionMs = { player.exoPlayer.currentPosition })
         } else {
-            VodLayer(viewModel, ui, player, playerState, picture, VodSource(authState.serverUrl, okHttpClient), onBack)
+            CompositionLocalProvider(LocalVideoFrame provides remember { { video.value?.frame() } }) {
+                VodLayer(viewModel, ui, player, playerState, picture, VodSource(authState.serverUrl, okHttpClient), onBack)
+            }
         }
 
         OnlineStatusNote(note = ui.statusNote, error = ui.error, modifier = Modifier.align(Alignment.BottomCenter))
@@ -135,7 +140,7 @@ internal class PictureSettings(subtitles: SubtitleAppearance) {
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun VideoView(player: HubplayPlayer, picture: PictureSettings, visibility: Int) {
+private fun VideoView(player: HubplayPlayer, picture: PictureSettings, visibility: Int, onCreated: (PlayerView) -> Unit) {
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory  = { ctx ->
@@ -154,7 +159,7 @@ private fun VideoView(player: HubplayPlayer, picture: PictureSettings, visibilit
                 isFocusable = false
                 isFocusableInTouchMode = false
                 descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
-            }
+            }.also(onCreated)
         },
         update   = { view ->
             view.resizeMode = picture.fit.resizeMode

@@ -1,5 +1,6 @@
 package com.alex.hubplay.ui.player
 
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -38,7 +39,7 @@ import com.alex.hubplay.ui.components.SidePanel
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun TrackSelectionSheet(
+fun BoxScope.TrackSelectionSheet(
     player:    ExoPlayer,
     onDismiss: () -> Unit,
     /** Qué lista enseñar: el chrome tiene un icono para audio y otro para subtítulos. */

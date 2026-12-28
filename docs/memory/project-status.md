@@ -11,6 +11,13 @@
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
 
+## Panel de opciones con el color de la escena (2026-12-29)
+
+- `SidePanel` flota y es un `GlassPane` con `behind`: cada 2 s se copia un
+  fotograma de 32×18 (`PlayerView.frame`, con `PixelCopy`), se difumina y se
+  oscurece (`VideoTint`). Si la tele no deja copiarlo, el cristal de Ajustes.
+- **Falta en la Mi TV**: que `PixelCopy` funcione con vídeo de verdad, HDR incluido.
+
 ## Estudio y persona a pantalla completa (2026-12-29)
 
 - `TitleStage`: la escena de las sagas con una rejilla de ocho por fila debajo.

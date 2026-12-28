@@ -72,7 +72,7 @@ internal class VodSource(val server: String?, val http: OkHttpClient)
 
 /** Opciones: encuadre, subtítulos, fuente y calidad. */
 @Composable
-private fun VodOptions(
+private fun BoxScope.VodOptions(
     viewModel: PlayerViewModel,
     ui:        PlayerUiState,
     exo:       ExoPlayer,
@@ -108,7 +108,7 @@ private fun VodOptions(
 
 /** Elegir audio o subtítulos. */
 @Composable
-private fun VodTracks(
+private fun BoxScope.VodTracks(
     viewModel: PlayerViewModel,
     ui:        PlayerUiState,
     exo:       ExoPlayer,

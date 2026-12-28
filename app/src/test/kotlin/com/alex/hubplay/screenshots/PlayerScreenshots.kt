@@ -8,6 +8,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -18,13 +19,18 @@ import androidx.test.core.app.ApplicationProvider
 import coil3.compose.AsyncImage
 import com.alex.hubplay.data.PlaybackMethod
 import com.alex.hubplay.player.PlayerState
+import com.alex.hubplay.ui.components.LocalVideoFrame
 import com.alex.hubplay.ui.player.PlayerChapter
 import com.alex.hubplay.ui.player.PlayerOptionsActions
 import com.alex.hubplay.ui.player.PlayerOptionsSheet
 import com.alex.hubplay.ui.player.PlayerOptionsState
 import com.alex.hubplay.ui.player.ScrubState
+import com.alex.hubplay.ui.player.ServerTracks
 import com.alex.hubplay.ui.player.SkipKind
 import com.alex.hubplay.ui.player.SkipSegment
+import com.alex.hubplay.ui.player.SubtitleTrackOption
+import com.alex.hubplay.ui.player.TrackSection
+import com.alex.hubplay.ui.player.TrackSelectionSheet
 import com.alex.hubplay.ui.player.TrickplayInfo
 import com.alex.hubplay.ui.player.TrickplaySprite
 import com.alex.hubplay.ui.player.TrickplayThumb
@@ -159,33 +165,65 @@ class PlayerScreenshots : ScreenshotTest() {
         snap("player_04_trickplay")
     }
 
+    /** La miniatura que daría el vídeo. */
+    private fun video(seed: String) =
+        android.graphics.Bitmap.createScaledBitmap(FakeArtwork.render(FakeArtwork.still(seed)), 32, 18, true)
+
+    /** Lista corta sobre la escena más clara posible: tiene que leerse. */
+    @Test
+    fun subtitles() {
+        val white = android.graphics.Bitmap.createBitmap(32, 18, android.graphics.Bitmap.Config.ARGB_8888)
+        white.eraseColor(android.graphics.Color.WHITE)
+        setTvContent {
+            Box(Modifier.fillMaxSize().background(Color.White)) {
+                CompositionLocalProvider(LocalVideoFrame provides { white }) {
+                    TrackSelectionSheet(
+                        player = exo,
+                        onDismiss = {},
+                        section = TrackSection.Subtitles,
+                        server = ServerTracks(
+                            subtitles = listOf("Español", "Español (forzados)", "Inglés").mapIndexed { i, name ->
+                                SubtitleTrackOption(i, i, name, language = null, isDefault = false, isForced = false, burnIn = false)
+                            },
+                            selectedSubtitle = 0,
+                        ),
+                    )
+                }
+            }
+        }
+        settle(2500)
+        snap("player_10_subtitles_bright")
+    }
+
     @Test
     fun options() {
         setTvContent {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 frame()
-                PlayerOptionsSheet(
-                    player = exo,
-                    state = PlayerOptionsState(
-                        fit = VideoFit.Fit,
-                        chapters = listOf(
-                            PlayerChapter(0, "Apertura"),
-                            PlayerChapter(420_000, "El puerto"),
-                            PlayerChapter(1_260_000, null),
+                CompositionLocalProvider(LocalVideoFrame provides { video("frame") }) {
+                    PlayerOptionsSheet(
+                        player = exo,
+                        state = PlayerOptionsState(
+                            fit = VideoFit.Fit,
+                            chapters = listOf(
+                                PlayerChapter(0, "Apertura"),
+                                PlayerChapter(420_000, "El puerto"),
+                                PlayerChapter(1_260_000, null),
+                            ),
+                            method = PlaybackMethod.DirectStream,
+                            hasSubtitles = true,
+                            sources = listOf(
+                                "Torrentio 1080p · Código Ámbar S03E01 1080p WEB-DL Castellano",
+                                "Torrentio 4k HDR · Código Ámbar S03E01 2160p Dual x265",
+                                "Comet 720p · Código Ámbar 3x01 HDTV",
+                            ),
+                            source = 1,
+                            qualities = listOf("1080p", "720p", "480p", "360p"),
+                            quality = "720p",
                         ),
-                        method = PlaybackMethod.DirectStream,
-                        hasSubtitles = true,
-                        sources = listOf(
-                            "Torrentio 1080p · Código Ámbar S03E01 1080p WEB-DL Castellano",
-                            "Torrentio 4k HDR · Código Ámbar S03E01 2160p Dual x265",
-                            "Comet 720p · Código Ámbar 3x01 HDTV",
-                        ),
-                        source = 1,
-                        qualities = listOf("1080p", "720p", "480p", "360p"),
-                        quality = "720p",
-                    ),
-                    actions = PlayerOptionsActions(onFit = {}, onSubtitles = {}, onSource = {}, onQuality = {}, onDismiss = {}),
-                )
+                        actions = PlayerOptionsActions(onFit = {}, onSubtitles = {}, onSource = {}, onQuality = {}, onDismiss = {}),
+                    )
+                }
             }
         }
         settle(1500)
