@@ -97,7 +97,7 @@ private fun NavGraphBuilder.personRoute(nav: AppNav) {
         val vm = viewModel<PersonDetailViewModel>(
             factory = PersonDetailViewModel.factory(nav.container.homeRepository, personId),
         )
-        nav.Shell(null) {
+        nav.Shell(null, padContent = false) {
             PersonDetailScreen(viewModel = vm, onOpenItem = nav::openItem)
         }
     }
@@ -116,7 +116,7 @@ private fun NavGraphBuilder.studioRoute(nav: AppNav) {
         val vm = viewModel<StudioDetailViewModel>(
             factory = StudioDetailViewModel.factory(nav.container.homeRepository, slug),
         )
-        nav.Shell(null) {
+        nav.Shell(null, padContent = false) {
             StudioDetailScreen(viewModel = vm, onOpenItem = nav::openItem)
         }
     }
