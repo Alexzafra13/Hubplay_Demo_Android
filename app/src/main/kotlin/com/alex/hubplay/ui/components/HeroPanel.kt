@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -149,7 +150,12 @@ private fun CollapsedHero(
         Column(
             modifier = Modifier
                 .onSizeChanged { below = it.height }
-                .graphicsLayer { alpha = 1f - previewProgress() },
+                .graphicsLayer {
+                    alpha = 1f - previewProgress()
+                    // Con capa aparte se recortaba lo que asoma del ancho del
+                    // texto: los últimos botones salían de golpe al final.
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                },
         ) {
             Spacer(Modifier.height(18.dp))
             MetaAndBadges(config = config, modifier = Modifier.heroEntrance(progress, step = 1))
@@ -212,6 +218,7 @@ private fun Modifier.heroEntrance(progress: () -> Float, step: Int): Modifier = 
     val local = ((progress() - step * ENTRANCE_STAGGER) / ENTRANCE_BLOCK).coerceIn(0f, 1f)
     val eased = FastOutSlowInEasing.transform(local)
     alpha = eased
+    compositingStrategy = CompositingStrategy.ModulateAlpha
     translationY = (1f - eased) * ENTRANCE_RISE.toPx()
 }
 
