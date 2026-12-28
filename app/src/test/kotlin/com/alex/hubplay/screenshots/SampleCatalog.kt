@@ -251,8 +251,10 @@ open class SampleHomeRepository : HomeRepository {
     )
     override suspend fun fetchItemDetail(itemId: String): Content =
         (SampleCatalog.movies + SampleCatalog.shows).first { it.id == itemId }
-    override suspend fun fetchPerson(personId: String): PersonDetail = error("sin personas")
-    override suspend fun fetchStudio(slug: String): StudioDetail = error("sin estudios")
+    override suspend fun fetchPerson(personId: String): PersonDetail =
+        PersonDetail(id = personId, name = "Clara Vidal", type = "actor", filmography = SampleCatalog.movies.take(5))
+    override suspend fun fetchStudio(slug: String): StudioDetail =
+        StudioDetail(id = slug, name = "Estudios Brisa", items = SampleCatalog.movies + SampleCatalog.shows)
     override suspend fun fetchRecommendations(itemId: String): List<Content> = SampleCatalog.trending
     override suspend fun toggleItemFavorite(itemId: String) = true
     override suspend fun setItemWatched(itemId: String, watched: Boolean) = Unit

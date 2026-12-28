@@ -1,135 +1,57 @@
 package com.alex.hubplay.ui.studio
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.alex.hubplay.R
 import com.alex.hubplay.data.MediaKind
 import com.alex.hubplay.data.StudioDetail
-import com.alex.hubplay.ui.catalog.PosterGrid
-import com.alex.hubplay.ui.components.BackPill
+import com.alex.hubplay.ui.catalog.TitleStage
 import com.alex.hubplay.ui.components.CenteredSpinner
 import com.alex.hubplay.ui.components.ErrorState
+import com.alex.hubplay.ui.components.StageName
 
-/**
- * Studio / network profile + catalogue. Reached by tapping the studio
- * chip on the Detail screen. Header is the studio logo (or name) + a back
- * pill; the body is the same poster grid the catalogue uses.
- */
+/** Un estudio o cadena y lo que hay suyo en la biblioteca. */
 @Composable
-fun StudioDetailScreen(
-    viewModel:  StudioDetailViewModel,
-    onOpenItem: (String, MediaKind) -> Unit,
-    onBack:     () -> Unit,
-) {
+fun StudioDetailScreen(viewModel: StudioDetailViewModel, onOpenItem: (String, MediaKind) -> Unit) {
     val ui by viewModel.ui.collectAsState()
-
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        when {
-            ui.isLoading      -> CenteredSpinner()
-            ui.error != null  -> ErrorState(message = ui.error!!, onRetry = viewModel::load)
-            ui.studio != null -> StudioContent(
-                studio     = ui.studio!!,
-                onOpenItem = onOpenItem,
-                onBack     = onBack,
-            )
-        }
+    val studio = ui.studio
+    val error = ui.error
+    when {
+        studio != null -> TitleStage(studio.items, stringResource(R.string.studio_no_items), onOpenItem) { StudioMark(studio) }
+        error != null  -> ErrorState(message = error, onRetry = viewModel::load)
+        else           -> CenteredSpinner()
     }
 }
 
+/** Placa clara como en la web: los logos de TMDb son para fondo blanco y el negro de Lucasfilm no se veía. */
 @Composable
-private fun StudioContent(
-    studio:     StudioDetail,
-    onOpenItem: (String, MediaKind) -> Unit,
-    onBack:     () -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        StudioHeader(studio = studio, onBack = onBack)
-        if (studio.items.isEmpty()) {
-            EmptyCatalogue()
-        } else {
-            PosterGrid(items = studio.items, onOpenItem = onOpenItem)
-        }
-    }
-}
-
-@Composable
-private fun StudioHeader(studio: StudioDetail, onBack: () -> Unit) {
-    Row(
-        modifier          = Modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp, top = 20.dp, end = 24.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BackPill(onBack = onBack)
-        Spacer(Modifier.width(20.dp))
-        if (!studio.logoUrl.isNullOrBlank()) {
-            // Placa clara como en la web: los logos de TMDb están pensados
-            // para fondo blanco y el negro de Lucasfilm no se veía.
-            Box(
-                modifier         = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White.copy(alpha = LOGO_PLATE_ALPHA))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                AsyncImage(
-                    model              = studio.logoUrl,
-                    contentDescription = studio.name,
-                    contentScale       = ContentScale.Fit,
-                    modifier           = Modifier
-                        .heightIn(min = 36.dp, max = 56.dp)
-                        .widthIn(max = 220.dp),
-                )
-            }
-        } else {
-            Text(
-                text       = studio.name,
-                style      = MaterialTheme.typography.headlineMedium,
-                color      = MaterialTheme.colorScheme.onBackground,
-                fontWeight = FontWeight.Bold,
-                maxLines   = 1,
-                overflow   = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun EmptyCatalogue() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(
-            text  = stringResource(R.string.studio_no_items),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun StudioMark(studio: StudioDetail) {
+    if (studio.logoUrl.isNullOrBlank()) {
+        StageName(studio.name, logoUrl = null)
+    } else {
+        AsyncImage(
+            model              = studio.logoUrl,
+            contentDescription = studio.name,
+            contentScale       = ContentScale.Fit,
+            modifier           = Modifier
+                .background(Color.White.copy(alpha = PLATE_ALPHA), RoundedCornerShape(10.dp))
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .heightIn(min = 22.dp, max = 28.dp)
+                .widthIn(max = 160.dp),
         )
     }
 }
 
-private const val LOGO_PLATE_ALPHA = 0.95f
+private const val PLATE_ALPHA = 0.92f

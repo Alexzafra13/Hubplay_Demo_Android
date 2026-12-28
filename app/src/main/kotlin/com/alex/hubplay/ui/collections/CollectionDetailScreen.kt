@@ -17,21 +17,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.CollectionDetail
-import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.MediaKind
 import com.alex.hubplay.ui.components.BackPill
 import com.alex.hubplay.ui.components.CenteredSpinner
 import com.alex.hubplay.ui.components.ErrorState
-import com.alex.hubplay.ui.components.HeroMeta
 import com.alex.hubplay.ui.components.SIDEBAR_WIDTH
 import com.alex.hubplay.ui.components.StageBackdrop
 import com.alex.hubplay.ui.components.StageInfo
 import com.alex.hubplay.ui.components.StageName
-import com.alex.hubplay.ui.components.StageText
+import com.alex.hubplay.ui.components.stageText
 import com.alex.hubplay.ui.home.components.CardStyle
 import com.alex.hubplay.ui.home.components.HomeRail
 
@@ -67,7 +64,7 @@ private fun Saga(detail: CollectionDetail, onOpenItem: (String, MediaKind) -> Un
         StageBackdrop(current?.backdropUrl ?: detail.backdropUrl)
         Column(Modifier.fillMaxSize().padding(start = SIDEBAR_WIDTH, bottom = 16.dp)) {
             StageName(detail.name, logoUrl = null, modifier = Modifier.padding(start = EDGE, top = 28.dp))
-            StageInfo(current?.let { stageText(it, detail) }, Modifier.weight(1f).padding(start = EDGE, bottom = 6.dp))
+            StageInfo(current?.let { stageText(it, detail.overview) }, Modifier.weight(1f).padding(start = EDGE, bottom = 6.dp))
             HomeRail(
                 title                = pluralStringResource(R.plurals.collection_movie_count, detail.items.size, detail.items.size),
                 items                = detail.items,
@@ -81,27 +78,8 @@ private fun Saga(detail: CollectionDetail, onOpenItem: (String, MediaKind) -> Un
     }
 }
 
-/** Título, "1977 · 121 min · ★ 8,2" y su sinopsis (o la de la saga, si no tiene). */
-@Composable
-private fun stageText(item: Content, saga: CollectionDetail): StageText {
-    val movie = item as? Content.Movie
-    val minutes = (movie?.durationSec ?: 0L) / SECONDS_PER_MINUTE
-    return StageText(
-        id       = item.id,
-        title    = item.title,
-        meta     = listOfNotNull(
-            item.year?.let { HeroMeta(it.toString()) },
-            minutes.takeIf { it > 0 }?.let { HeroMeta(stringResource(R.string.series_episode_duration_short, it)) },
-            item.rating?.let { HeroMeta("★ ${"%.1f".format(it)}", accent = true) },
-            if (movie?.watched == true) HeroMeta(stringResource(R.string.series_episode_watched)) else null,
-        ),
-        overview = item.overview?.takeIf { it.isNotBlank() } ?: saga.overview,
-    )
-}
-
 /** El mismo margen que el contenido de las filas. */
 private val EDGE = 24.dp
-private const val SECONDS_PER_MINUTE = 60
 
 @Composable
 private fun ErrorBanner(message: String, onRetry: () -> Unit, onBack: () -> Unit) {

@@ -345,38 +345,23 @@ internal fun PersonRefDto.toPerson(server: String): Person = Person(
     imageUrl  = absolutize(imageUrl, server),
 )
 
-/**
- * Filmography entries from /people/{id} → [Content]. They carry only
- * id + type + title + year + poster, so the resulting variants are
- * sparse — enough for a poster grid that taps through to the real
- * Detail / Series screen (which then loads the full item).
- */
-internal fun PersonFilmographyEntryDto.toContent(server: String): Content {
-    val poster = absolutize(posterUrl, server)
-    val sub = year?.toString()
-    return when (MediaKind.from(type)) {
-        MediaKind.Series -> Content.Series(
-            id = itemId, title = title.orEmpty(), subtitle = sub,
-            posterUrl = poster, backdropUrl = poster, year = year,
-        )
-        MediaKind.Episode -> Content.Episode(
-            id = itemId, title = title.orEmpty(), subtitle = sub,
-            posterUrl = poster, backdropUrl = poster, year = year,
-        )
-        MediaKind.Season -> Content.Season(
-            id = itemId, title = title.orEmpty(), subtitle = sub,
-            posterUrl = poster, backdropUrl = poster, year = year,
-        )
-        MediaKind.Movie -> Content.Movie(
-            id = itemId, title = title.orEmpty(), subtitle = sub,
-            posterUrl = poster, backdropUrl = poster, year = year,
-        )
-        else -> Content.Unknown(
-            id = itemId, title = title.orEmpty(), subtitle = sub,
-            posterUrl = poster, backdropUrl = poster, year = year,
-        )
-    }
-}
+/** Títulos de una saga, un estudio o una persona: el progreso llega fuera de `user_data`. */
+internal fun ItemSummaryDto.toTitle(server: String): Content =
+    copy(userData = UserDataDto(played = played, progress = ProgressDto(positionTicks))).toContent(server)
+
+internal fun PersonFilmographyEntryDto.toContent(server: String): Content = ItemSummaryDto(
+    id              = itemId,
+    type            = type,
+    title           = title,
+    year            = year,
+    communityRating = communityRating,
+    durationTicks   = durationTicks,
+    posterUrl       = posterUrl,
+    backdropUrl     = backdropUrl,
+    overview        = overview,
+    played          = played,
+    positionTicks   = positionTicks,
+).toTitle(server)
 
 internal fun CollectionListEntryDto.toDomain(server: String) = CollectionSummary(
     id          = id,
@@ -393,9 +378,7 @@ internal fun CollectionDetailDto.toDomain(server: String) = CollectionDetail(
     overview    = overview,
     posterUrl   = absolutize(posterUrl, server),
     backdropUrl = absolutize(backdropUrl, server, IMG_W_BACKDROP),
-    items       = items.map {
-        it.copy(userData = UserDataDto(played = it.played, progress = ProgressDto(it.positionTicks))).toContent(server)
-    },
+    items       = items.map { it.toTitle(server) },
 )
 
 private const val PERCENT = 100f

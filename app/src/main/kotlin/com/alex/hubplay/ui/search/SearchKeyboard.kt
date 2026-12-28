@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -38,6 +39,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -74,6 +76,7 @@ internal fun SearchKeyboard(
         modifier = modifier
             .size(KeyWidth * COLUMNS, KeyHeight * Letters.size)
             .onFocusChanged { focused = it.hasFocus }
+            .keyLines()
             .drawBehind {
                 if (light.value > 0f) {
                     drawRoundRect(Color.White, drop.value.topLeft, drop.value.size, CornerRadius(KEY_CORNER.toPx()), alpha = light.value)
@@ -98,6 +101,21 @@ internal fun SearchKeyboard(
                     .onFocusChanged { if (it.isFocused) current = index }
                     .clickable(remember { MutableInteractionSource() }, indication = null) { onChange(key.press(query)) },
             ) { KeyFace(key, ink) }
+        }
+    }
+}
+
+/** Hilos de luz entre las teclas, que se apagan hacia los bordes del teclado. */
+private fun Modifier.keyLines(): Modifier = drawWithCache {
+    val line = 1.dp.toPx()
+    val across = Brush.horizontalGradient(LineStops)
+    val down = Brush.verticalGradient(LineStops)
+    onDrawBehind {
+        for (row in 1 until Letters.size) {
+            drawRect(across, Offset(0f, KeyHeight.toPx() * row - line / 2), Size(size.width, line))
+        }
+        for (column in 1 until COLUMNS) {
+            drawRect(down, Offset(KeyWidth.toPx() * column - line / 2, 0f), Size(line, size.height))
         }
     }
 }
@@ -143,6 +161,8 @@ private val KeyWidth = 82.dp
 private val KeyHeight = 44.dp
 private val KEY_INSET = 2.dp
 private val KEY_CORNER = 12.dp
+private val LineLight = Color.White.copy(alpha = 0.11f)
+private val LineStops = listOf(Color.Transparent, LineLight, LineLight, Color.Transparent)
 private val DropSpring = spring<Rect>(dampingRatio = 0.82f, stiffness = 900f)
 
 private val Keys: List<SearchKey> = Letters.flatMapIndexed { row, line ->

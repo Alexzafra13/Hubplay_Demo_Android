@@ -47,7 +47,7 @@ data class ItemSummaryDto(
     @Json(name = "season_number")    val seasonNumber:    Int?    = null,
     @Json(name = "episode_number")   val episodeNumber:   Int?    = null,
     @Json(name = "user_data")        val userData:        UserDataDto? = null,
-    // Solo en /collections/{id}, fuera de user_data.
+    // En sagas, estudios y personas, fuera de user_data.
     val played:                                            Boolean? = null,
     @Json(name = "position_ticks")   val positionTicks:   Long?   = null,
 )
@@ -614,6 +614,12 @@ data class PersonFilmographyEntryDto(
     val character:                              String? = null,
     @Json(name = "sort_order")  val sortOrder:  Int     = 0,
     @Json(name = "poster_url")  val posterUrl:  String? = null,
+    @Json(name = "backdrop_url")     val backdropUrl:     String? = null,
+    @Json(name = "community_rating") val communityRating: Float?  = null,
+    @Json(name = "duration_ticks")   val durationTicks:   Long?   = null,
+    @Json(name = "position_ticks")   val positionTicks:   Long?   = null,
+    val overview:                                         String? = null,
+    val played:                                           Boolean? = null,
 )
 
 @JsonClass(generateAdapter = true)

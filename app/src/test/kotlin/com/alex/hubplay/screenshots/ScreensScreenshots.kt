@@ -24,8 +24,12 @@ import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.detail.DetailScreen
 import com.alex.hubplay.ui.detail.DetailViewModel
 import com.alex.hubplay.ui.home.components.Tab
+import com.alex.hubplay.ui.person.PersonDetailScreen
+import com.alex.hubplay.ui.person.PersonDetailViewModel
 import com.alex.hubplay.ui.series.SeriesScreen
 import com.alex.hubplay.ui.series.SeriesViewModel
+import com.alex.hubplay.ui.studio.StudioDetailScreen
+import com.alex.hubplay.ui.studio.StudioDetailViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -199,6 +203,43 @@ class ScreensScreenshots : ScreenshotTest() {
         away = false
         settle(1500)
         assertFocusedCard(opened)
+    }
+
+    /** Un estudio: la fila con el foco sube a su sitio y, al volver de una ficha, en la que se abrió. */
+    @Test
+    fun studio() {
+        val vm = StudioDetailViewModel(repo, "estudios-brisa")
+        var away by mutableStateOf(false)
+        setTvContent {
+            val screens = rememberSaveableStateHolder()
+            if (!away) {
+                screens.SaveableStateProvider("studio") {
+                    inShell(Tab.Movies) { StudioDetailScreen(viewModel = vm, onOpenItem = { _, _ -> }) }
+                }
+            }
+        }
+        settle(2500)
+        assertFocusedCard(SampleCatalog.movies[0].title)
+        snap("studio_01")
+        press(KEYCODE_DPAD_DOWN, settleMs = 1200)
+        press(KEYCODE_DPAD_RIGHT, settleMs = 1200)
+        val opened = (SampleCatalog.movies + SampleCatalog.shows)[9].title
+        assertFocusedCard(opened)
+        snap("studio_02_second_row")
+        away = true
+        settle(300)
+        away = false
+        settle(1500)
+        assertFocusedCard(opened)
+    }
+
+    @Test
+    fun person() {
+        val vm = PersonDetailViewModel(repo, "p1")
+        setTvContent { inShell(Tab.Movies) { PersonDetailScreen(viewModel = vm, onOpenItem = { _, _ -> }) } }
+        settle(2500)
+        assertFocusedCard(SampleCatalog.movies[0].title)
+        snap("person_01")
     }
 
     @Test
