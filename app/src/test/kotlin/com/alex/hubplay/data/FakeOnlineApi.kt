@@ -47,7 +47,13 @@ class FakeOnlineApi(
     override suspend fun list(addon: String, type: String, id: String, skip: Int, limit: Int?, lang: String?) =
         OnlineListPageResponse(OnlineListPageDto(items = lists[id].orEmpty(), next = null))
 
-    override suspend fun search(query: String, lang: String?) = OnlineSearchResponse(emptyList())
+    /** Los títulos de las filas que lo contienen. */
+    override suspend fun search(query: String, lang: String?) =
+        OnlineSearchResponse(
+            home?.rails.orEmpty()
+                .flatMap { it.items.orEmpty() }
+                .filter { it.title.orEmpty().contains(query, ignoreCase = true) },
+        )
 
     override suspend fun meta(type: String, id: String, lang: String?) = OnlineMetaResponse(meta)
 

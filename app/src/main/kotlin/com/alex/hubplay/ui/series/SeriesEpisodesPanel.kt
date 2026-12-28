@@ -52,6 +52,7 @@ import com.alex.hubplay.ui.components.StageText
 import com.alex.hubplay.ui.components.glassBar
 import com.alex.hubplay.ui.components.lensRow
 import com.alex.hubplay.ui.home.components.BaseRail
+import com.alex.hubplay.ui.home.components.CardExtras
 import com.alex.hubplay.ui.home.components.MediaCard
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.TextPrimary
@@ -277,7 +278,7 @@ private fun EpisodesRail(
         MediaCard(
             item      = episode,
             slotWidth = CARD_WIDTH,
-            caption   = numberIfTitled(episode)?.let { "$it. $title" } ?: title,
+            extras    = CardExtras(caption = numberIfTitled(episode)?.let { "$it. $title" } ?: title),
             onFocused = { onItemFocused(episode) },
             onClick   = { onClick(episode) },
             // Explícito: con la última tarjeta a la derecha, arriba podía irse al menú.

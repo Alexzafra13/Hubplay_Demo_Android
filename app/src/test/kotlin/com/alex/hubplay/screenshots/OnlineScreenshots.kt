@@ -1,9 +1,15 @@
 package com.alex.hubplay.screenshots
 
+import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.isFocused
+import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.FakeOnlineApi
+import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.data.OnlineRepository
 import com.alex.hubplay.data.api.dto.OnlineEpisodeDto
 import com.alex.hubplay.data.api.dto.OnlineHomeDto
@@ -20,7 +26,13 @@ import com.alex.hubplay.ui.explore.ExploreViewModel
 import com.alex.hubplay.ui.explore.OnlineDetailScreen
 import com.alex.hubplay.ui.explore.OnlineDetailViewModel
 import com.alex.hubplay.ui.home.components.Tab
+import com.alex.hubplay.ui.search.SearchHit
+import com.alex.hubplay.ui.search.SearchScreen
+import com.alex.hubplay.ui.search.SearchSources
+import com.alex.hubplay.ui.search.SearchViewModel
 import com.squareup.moshi.Moshi
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 /** Explorar (lo online de los add-ons) y su ficha. */
@@ -89,7 +101,14 @@ class OnlineScreenshots : ScreenshotTest() {
         setTvContent {
             ExploreScreen(
                 viewModel = vm,
-                actions   = ExploreActions(onOpenTitle = {}, onResume = {}, onOpenList = {}, onTabSelected = {}, onSettings = {}),
+                actions   = ExploreActions(
+                    onOpenTitle   = {},
+                    onResume      = {},
+                    onOpenList    = {},
+                    onSearch      = {},
+                    onTabSelected = {},
+                    onSettings    = {},
+                ),
             )
         }
         settle(2500)
@@ -98,7 +117,54 @@ class OnlineScreenshots : ScreenshotTest() {
         snap("online_01_explore")
         press(KEYCODE_DPAD_DOWN, times = 2, settleMs = 1200)
         snap("online_02_sources")
+        press(KEYCODE_DPAD_UP, times = 5, settleMs = 800)
+        snap("online_05_search_button")
+        assertFocusedCard("Buscar")
     }
+
+    /** Todo a la vez, con el mando: teclado, resultados y vuelta al teclado con Atrás. */
+    @Test
+    fun search() {
+        val vm = SearchViewModel(
+            SearchSources(
+                library  = { SampleCatalog.movies.drop(1).take(3) },
+                online   = repo::search,
+                friends  = { listOf(mareas) },
+                channels = { listOf(channel("c1", "La 1"), channel("c2", "La 2"), channel("c3", "Antena 3")) },
+                popular  = { repo.home().rails },
+            ),
+        )
+        var opened: SearchHit? = null
+        setTvContent { SearchScreen(viewModel = vm, onTabSelected = {}, onOpen = { opened = it }) }
+        settle(2500)
+        press(KEYCODE_DPAD_RIGHT) // salir del modo táctil
+        focusText("g")
+        snap("search_01_popular")
+        press(KEYCODE_DPAD_CENTER, times = 2, settleMs = 100)
+        assertEquals("gg", vm.ui.value.query)
+        compose.runOnUiThread { vm.onQueryChange("la") }
+        settle(3000)
+        snap("search_02_results")
+        press(KEYCODE_DPAD_UP, times = 3, settleMs = 500)
+        assertFocusedCard("Arena Roja")
+        snap("search_04_first_row")
+        press(KEYCODE_DPAD_DOWN, settleMs = 1200)
+        compose.onNode(isFocused()).assertTextContains("La 1")
+        snap("search_03_second_row")
+        press(KEYCODE_DPAD_CENTER, settleMs = 300)
+        assertNotNull(opened)
+        press(KEYCODE_BACK, settleMs = 600)
+        press(KEYCODE_DPAD_CENTER, settleMs = 100)
+        assertEquals(3, vm.ui.value.query.length)
+    }
+
+    private val mareas =
+        Content.Shared("f1", "Mareas", posterUrl = FakeArtwork.poster("f1", "Mareas"), peerId = "p", peerName = "Ana")
+
+    private fun channel(id: String, name: String) = LiveChannel(
+        id = id, name = name, number = 1, groupName = "Generalistas", category = "general", logoUrl = null,
+        logoInitials = null, logoBg = "#22406B", logoFg = "#FFFFFF", libraryId = "l", isActive = true, healthStatus = "ok",
+    )
 
     @Test
     fun seriesDetail() {
