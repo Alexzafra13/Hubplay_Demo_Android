@@ -1,12 +1,6 @@
 package com.alex.hubplay.ui.series
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
@@ -18,9 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -32,7 +24,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,29 +36,26 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.alex.hubplay.R
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.ui.components.HeroMeta
-import com.alex.hubplay.ui.components.HeroMetaRow
 import com.alex.hubplay.ui.components.LensRow
 import com.alex.hubplay.ui.components.LiquidLens
 import com.alex.hubplay.ui.components.SIDEBAR_WIDTH
+import com.alex.hubplay.ui.components.StageBackdrop
+import com.alex.hubplay.ui.components.StageInfo
+import com.alex.hubplay.ui.components.StageName
+import com.alex.hubplay.ui.components.StageText
 import com.alex.hubplay.ui.components.glassBar
 import com.alex.hubplay.ui.components.lensRow
 import com.alex.hubplay.ui.home.components.BaseRail
-import com.alex.hubplay.ui.home.components.HomeBackdrop
 import com.alex.hubplay.ui.home.components.MediaCard
-import com.alex.hubplay.ui.home.heroScrim
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.TextPrimary
 import com.alex.hubplay.ui.theme.TextSecondary
-import kotlinx.coroutines.delay
 
 /**
  * Los episodios de una serie: el que tiene el foco llena la pantalla y debajo
@@ -98,10 +86,10 @@ internal fun SeriesEpisodesPanel(
     )
 
     Box(Modifier.fillMaxSize()) {
-        EpisodeBackdrop(current, data.series)
+        StageBackdrop(current?.run { backdropUrl ?: posterUrl } ?: data.series?.run { backdropUrl ?: posterUrl })
         Column(Modifier.fillMaxSize().padding(start = SIDEBAR_WIDTH)) {
-            SeriesName(data.series, Modifier.padding(start = EDGE, top = 28.dp))
-            EpisodeInfo(current, Modifier.weight(1f).padding(start = EDGE, bottom = 18.dp))
+            StageName(data.series?.title.orEmpty(), data.series?.logoUrl, Modifier.padding(start = EDGE, top = 28.dp))
+            StageInfo(current?.let { stageText(it) }, Modifier.weight(1f).padding(start = EDGE, bottom = 18.dp))
             if (data.seasons.isNotEmpty()) {
                 SeasonBar(
                     seasons  = data.seasons,
@@ -161,79 +149,17 @@ private fun rememberPanelFocus(seasonId: String?, hasEpisodes: Boolean, hasSeaso
     return focus
 }
 
-/** La imagen del episodio; se cambia al parar, no por cada uno que se pasa de largo. */
-@Composable
-private fun EpisodeBackdrop(episode: Content.Episode?, series: Content.Series?) {
-    val url = episode?.run { backdropUrl ?: posterUrl } ?: series?.run { backdropUrl ?: posterUrl }
-    val shown by produceState(url, url) {
-        if (value != url) delay(BACKDROP_REST_MS)
-        value = url
-    }
-    HomeBackdrop(url = shown, alpha = { 1f }, modifier = Modifier.fillMaxSize())
-    Box(Modifier.fillMaxSize().heroScrim { 1f })
-}
-
-@Composable
-private fun SeriesName(series: Content.Series?, modifier: Modifier = Modifier) {
-    if (series?.logoUrl.isNullOrBlank()) {
-        Text(
-            text       = series?.title.orEmpty(),
-            style      = MaterialTheme.typography.titleLarge,
-            color      = TextPrimary,
-            fontWeight = FontWeight.SemiBold,
-            maxLines   = 1,
-            overflow   = TextOverflow.Ellipsis,
-            modifier   = modifier,
-        )
-    } else {
-        AsyncImage(
-            model              = series.logoUrl,
-            contentDescription = series.title,
-            contentScale       = ContentScale.Fit,
-            alignment          = Alignment.CenterStart,
-            modifier           = modifier.heightIn(max = 48.dp).widthIn(max = 200.dp),
-        )
-    }
-}
-
-@Composable
-private fun EpisodeInfo(episode: Content.Episode?, modifier: Modifier = Modifier) {
-    Box(modifier.widthIn(max = 500.dp), contentAlignment = Alignment.BottomStart) {
-        if (episode == null) return@Box
-        AnimatedContent(
-            targetState    = episode,
-            contentKey     = { it.id },
-            label          = "episode-info",
-            // Como en Inicio: lo que sale se quita ya, dos fundidos a la vez pesan.
-            transitionSpec = { fadeIn(tween(INFO_FADE_MS)) togetherWith fadeOut(snap()) },
-        ) { shown ->
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text       = shown.title.ifBlank { episodeLabel(shown) },
-                    style      = MaterialTheme.typography.headlineLarge,
-                    color      = TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    maxLines   = 2,
-                    overflow   = TextOverflow.Ellipsis,
-                )
-                HeroMetaRow(episodeMeta(shown))
-                shown.overview?.takeIf { it.isNotBlank() }?.let {
-                    Text(
-                        text     = it,
-                        style    = MaterialTheme.typography.bodyMedium,
-                        color    = TextSecondary,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun episodeLabel(episode: Content.Episode): String =
     stringResource(R.string.series_episode_label, episode.episodeNumber?.toString().orEmpty())
+
+@Composable
+private fun stageText(episode: Content.Episode) = StageText(
+    id       = episode.id,
+    title    = episode.title.ifBlank { episodeLabel(episode) },
+    meta     = episodeMeta(episode),
+    overview = episode.overview,
+)
 
 /** El número, si el título dice algo más que "Episodio 4". */
 @Composable
@@ -382,6 +308,4 @@ private val CARD_WIDTH = 216.dp
 private val RAIL_HEIGHT = 186.dp
 private val BAR_CORNER = 21.dp
 private val BAR_INSET = 4.dp
-private const val INFO_FADE_MS = 220
-private const val BACKDROP_REST_MS = 180L
 private const val SECONDS_PER_MINUTE = 60

@@ -168,17 +168,15 @@ fun IdentifyOverlay(
 @Composable
 private fun IdentifyFooter(state: IdentifyState, onRefresh: () -> Unit, onDismiss: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        HeroCtaButton(
+        HeroGlassButton(
             label   = stringResource(R.string.detail_action_refresh_metadata),
             icon    = Icons.Default.Refresh,
-            primary = false,
             enabled = !state.applying,
             onClick = onRefresh,
         )
-        HeroCtaButton(
+        HeroGlassButton(
             label   = stringResource(R.string.identify_close),
             icon    = Icons.Default.Close,
-            primary = false,
             onClick = onDismiss,
         )
     }
@@ -219,7 +217,7 @@ private fun IdentifySearchRow(
             onSearch      = search,
             modifier      = Modifier.width(120.dp),
         )
-        HeroCtaButton(
+        HeroGlassButton(
             label          = stringResource(R.string.identify_search),
             icon           = Icons.Default.Search,
             primary        = true,

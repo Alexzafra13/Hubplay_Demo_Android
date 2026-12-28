@@ -143,7 +143,7 @@ private fun NavGraphBuilder.collectionDetailRoute(nav: AppNav) {
         val vm = viewModel<CollectionDetailViewModel>(
             factory = CollectionDetailViewModel.factory(nav.container.homeRepository, collectionId),
         )
-        nav.Shell(Tab.Collections) {
+        nav.Shell(Tab.Collections, padContent = false) {
             CollectionDetailScreen(
                 viewModel  = vm,
                 onOpenItem = nav::openItem,

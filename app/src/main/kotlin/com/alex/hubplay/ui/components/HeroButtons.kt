@@ -6,7 +6,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,11 +46,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
 import com.alex.hubplay.data.Content
+import com.alex.hubplay.ui.theme.AccentLight
 
 /**
  * Botones en fila, estilo cristal: Reproducir/Reanudar (con barra de lo
- * visto), la acción secundaria (Desde el principio / Episodios) y las
- * acciones redondas, cada una con su nombre debajo al enfocarla.
+ * visto), la acción secundaria (Desde el principio / Episodios) y el resto
+ * solo con icono.
  */
 @Composable
 internal fun ActionsRow(config: HeroDetailConfig, focus: HeroFocus, modifier: Modifier = Modifier) {
@@ -63,6 +67,7 @@ internal fun ActionsRow(config: HeroDetailConfig, focus: HeroFocus, modifier: Mo
         HeroGlassButton(
             label    = play.label,
             icon     = play.icon,
+            primary  = true,
             enabled  = play.enabled,
             onClick  = play.onClick,
             progress = progress,
@@ -113,57 +118,93 @@ internal fun MoreLink(expanded: Boolean, onClick: () -> Unit, modifier: Modifier
 }
 
 /**
- * Acciones redondas: favorito, visto (si procede), el estudio (abre su
- * página) y — con permiso de metadatos en películas/series — el lápiz que
- * abre Identificar.
+ * El resto, solo con icono: favorito, visto (si procede), el estudio (abre su
+ * página) y, con permiso de metadatos en películas y series, el lápiz que abre
+ * Identificar. Debajo, el nombre del que tiene el foco.
  */
 @Composable
 private fun QuickActions(config: HeroDetailConfig, identifyFocus: FocusRequester) {
-    val item = config.item
-    val isFavorite = item.favoriteFlag()
-    val watched = item.watchedFlag()
-    val onToggleWatched = config.actions.onToggleWatched
-        ?.takeIf { config.toggles.showWatched && watched != null }
-    val canIdentify = item is Content.Movie || item is Content.Series
-    val showIdentify = config.toggles.canEditMetadata && canIdentify
+    val actions = quickActions(config)
+    var focusedId by remember { mutableStateOf<String?>(null) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            actions.forEach { action ->
+                GlassButton(
+                    onClick  = action.onClick,
+                    modifier = Modifier
+                        .then(if (action.id == IDENTIFY) Modifier.focusRequester(identifyFocus) else Modifier)
+                        .onFocusChanged {
+                            if (it.isFocused) focusedId = action.id else if (focusedId == action.id) focusedId = null
+                        },
+                ) {
+                    Icon(
+                        imageVector        = action.icon,
+                        contentDescription = action.label,
+                        tint               = if (action.active) AccentLight else Color.White,
+                        modifier           = Modifier.size(24.dp),
+                    )
+                }
+            }
+        }
+        Box(Modifier.height(ACTION_LABEL_HEIGHT), contentAlignment = Alignment.BottomCenter) {
+            Text(
+                text     = actions.firstOrNull { it.id == focusedId }?.label.orEmpty(),
+                style    = MaterialTheme.typography.labelMedium,
+                color    = Color.White,
+                maxLines = 1,
+            )
+        }
+    }
+}
 
-    if (config.toggles.showFavorite) {
-        HeroRoundAction(
-            icon    = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-            label   = stringResource(
-                if (isFavorite) R.string.detail_action_favorite_remove else R.string.detail_action_favorite_add,
-            ),
-            onClick = config.actions.onToggleFavorite,
-            active  = isFavorite,
-        )
-    }
-    if (onToggleWatched != null) {
-        HeroRoundAction(
-            icon    = if (watched == true) Icons.Default.CheckCircle else Icons.Default.Check,
-            label   = stringResource(
-                if (watched == true) R.string.detail_action_mark_unwatched else R.string.detail_action_mark_watched,
-            ),
-            onClick = onToggleWatched,
-            active  = watched == true,
-        )
-    }
-    val studioName = (item as? Content.Movie)?.studioName ?: (item as? Content.Series)?.studioName
-    val studioSlug = (item as? Content.Movie)?.studioSlug ?: (item as? Content.Series)?.studioSlug
-    if (!studioSlug.isNullOrBlank() && !studioName.isNullOrBlank()) {
-        HeroRoundAction(
-            icon    = Icons.Outlined.Business,
-            label   = stringResource(R.string.detail_studio_chip, studioName),
-            onClick = { config.nav.onOpenStudio(studioSlug) },
-        )
-    }
-    if (showIdentify) {
-        HeroRoundAction(
-            icon     = Icons.Outlined.Edit,
-            label    = stringResource(R.string.detail_action_metadata),
-            onClick  = config.actions.onIdentify,
-            modifier = Modifier.focusRequester(identifyFocus),
-        )
-    }
+@Composable
+private fun quickActions(config: HeroDetailConfig): List<GlassAction> {
+    val item = config.item
+    val canIdentify = item is Content.Movie || item is Content.Series
+    return listOfNotNull(
+        if (config.toggles.showFavorite) favoriteAction(item.favoriteFlag(), config.actions.onToggleFavorite) else null,
+        config.actions.onToggleWatched?.takeIf { config.toggles.showWatched }?.let { toggle ->
+            item.watchedFlag()?.let { watchedAction(it, toggle) }
+        },
+        studioAction(item, config.nav.onOpenStudio),
+        GlassAction(
+            id      = IDENTIFY,
+            icon    = Icons.Outlined.Edit,
+            label   = stringResource(R.string.detail_action_metadata),
+            onClick = config.actions.onIdentify,
+        ).takeIf { config.toggles.canEditMetadata && canIdentify },
+    )
+}
+
+@Composable
+private fun favoriteAction(favorite: Boolean, toggle: () -> Unit) = GlassAction(
+    id      = "favorite",
+    icon    = if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+    label   = stringResource(if (favorite) R.string.detail_action_favorite_remove else R.string.detail_action_favorite_add),
+    active  = favorite,
+    onClick = toggle,
+)
+
+@Composable
+private fun watchedAction(watched: Boolean, toggle: () -> Unit) = GlassAction(
+    id      = "watched",
+    icon    = if (watched) Icons.Default.CheckCircle else Icons.Default.Check,
+    label   = stringResource(if (watched) R.string.detail_action_mark_unwatched else R.string.detail_action_mark_watched),
+    active  = watched,
+    onClick = toggle,
+)
+
+@Composable
+private fun studioAction(item: Content, onOpen: (String) -> Unit): GlassAction? {
+    val name = (item as? Content.Movie)?.studioName ?: (item as? Content.Series)?.studioName
+    val slug = (item as? Content.Movie)?.studioSlug ?: (item as? Content.Series)?.studioSlug
+    if (name.isNullOrBlank() || slug.isNullOrBlank()) return null
+    return GlassAction(
+        id      = "studio",
+        icon    = Icons.Outlined.Business,
+        label   = stringResource(R.string.detail_studio_chip, name),
+        onClick = { onOpen(slug) },
+    )
 }
 
 /** Favorito del item (false en los tipos que no lo tienen). */
@@ -183,5 +224,7 @@ private fun Content.watchedFlag(): Boolean? = when (this) {
 }
 
 private val PLAY_MIN_WIDTH = 200.dp
+private val ACTION_LABEL_HEIGHT = 26.dp
+private const val IDENTIFY = "identify"
 
 private val MORE_FOCUSED_CONTENT = Color(0xFF0B0F17)

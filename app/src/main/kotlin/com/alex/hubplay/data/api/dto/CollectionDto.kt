@@ -35,10 +35,9 @@ data class CollectionsListResponse(
 
 /**
  * `/collections/{id}` payload — the saga hero + its members in
- * release order. We reuse [ItemSummaryDto] for `items` because the
- * server returns the StudioItemRef shape (id / type / title / year /
- * poster_url) which is a subset of ItemSummary fields — every extra
- * field defaults to null on Moshi and we render fine without them.
+ * release order. `items` son [ItemSummaryDto], pero lo que
+ * lleva visto cada una llega suelto (`played`, `position_ticks`) y no dentro
+ * de `user_data`.
  */
 @JsonClass(generateAdapter = true)
 data class CollectionDetailDto(

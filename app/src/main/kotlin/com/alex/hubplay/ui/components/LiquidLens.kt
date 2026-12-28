@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
@@ -102,12 +103,19 @@ fun LensColumn(
     )
 }
 
-/** [LensColumn] tumbada, para pestañas. Sin foco, la elegida sigue marcada. */
+/** [LensColumn] tumbada, para pestañas y botones. */
 @Composable
-fun LensRow(lens: LiquidLens, corner: Dp, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+fun LensRow(
+    lens:      LiquidLens,
+    corner:    Dp,
+    modifier:  Modifier = Modifier,
+    keepsMark: Boolean = true,
+    content:   @Composable RowScope.() -> Unit,
+) {
     LensMotion(lens)
     Row(
-        modifier              = modifier.lensDrop(lens, keepsMark = true, corner).focusGroup(),
+        modifier              = modifier.lensDrop(lens, keepsMark, corner).focusGroup(),
+        verticalAlignment     = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ROW_GAP),
         content               = content,
     )

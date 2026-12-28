@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onRoot
 import com.alex.hubplay.ui.catalog.CatalogScreen
 import com.alex.hubplay.ui.catalog.CatalogViewModel
 import com.alex.hubplay.ui.catalog.PortraitCatalogCard
+import com.alex.hubplay.ui.collections.CollectionDetailScreen
+import com.alex.hubplay.ui.collections.CollectionDetailViewModel
 import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.detail.DetailScreen
 import com.alex.hubplay.ui.detail.DetailViewModel
@@ -174,6 +176,31 @@ class ScreensScreenshots : ScreenshotTest() {
         press(KEYCODE_DPAD_DOWN, settleMs = 1200)
         assertFocusedCard("1. ")
         snap("series_08_other_season")
+    }
+
+    /** Una saga: al cambiar de película cambia la pantalla; al volver, en la que se abrió. */
+    @Test
+    fun saga() {
+        val vm = CollectionDetailViewModel(repo, "c1")
+        var away by mutableStateOf(false)
+        setTvContent {
+            val screens = rememberSaveableStateHolder()
+            if (!away) {
+                screens.SaveableStateProvider("saga") {
+                    inShell(Tab.Collections) { CollectionDetailScreen(viewModel = vm, onOpenItem = { _, _ -> }, onBack = {}) }
+                }
+            }
+        }
+        settle(2500)
+        press(KEYCODE_DPAD_RIGHT, times = 2, settleMs = 1200)
+        val opened = SampleCatalog.movies[2].title
+        assertFocusedCard(opened)
+        snap("saga_01")
+        away = true
+        settle(300)
+        away = false
+        settle(1500)
+        assertFocusedCard(opened)
     }
 
     @Test

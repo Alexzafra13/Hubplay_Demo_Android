@@ -1,5 +1,6 @@
 package com.alex.hubplay.data
 
+import com.alex.hubplay.data.api.dto.CollectionDetailDto
 import com.alex.hubplay.data.api.dto.ContinueWatchingEntryDto
 import com.alex.hubplay.data.api.dto.ItemDetailDto
 import com.alex.hubplay.data.api.dto.ItemSummaryDto
@@ -60,6 +61,17 @@ class ContentMappersTest {
         assertThat(item.subtitle).isEqualTo("S2 · E4 · La llave")
         assertThat((entry.copy(title = null).toResumable(server) as Content.Episode).subtitle).isEqualTo("S2 · E4")
         assertThat(entry.copy(type = "audio").toResumable(server)).isNull()
+    }
+
+    @Test
+    fun `a saga carries what has been watched outside user_data`() {
+        val seen = ItemSummaryDto(id = "m1", type = "movie", durationTicks = hour, played = true)
+        val halfway = ItemSummaryDto(id = "m2", type = "movie", durationTicks = hour, positionTicks = hour / 2)
+
+        val movies = CollectionDetailDto(id = "c1", name = "Saga", items = listOf(seen, halfway)).toDomain(server).items
+
+        assertThat((movies[0] as Content.Movie).watched).isTrue()
+        assertThat((movies[1] as Content.Movie).progressPct).isEqualTo(0.5f)
     }
 
     private fun episode(userData: UserDataDto) =

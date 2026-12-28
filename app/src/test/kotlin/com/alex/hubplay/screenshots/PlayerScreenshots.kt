@@ -2,12 +2,17 @@ package com.alex.hubplay.screenshots
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.isFocused
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import coil3.compose.AsyncImage
@@ -92,6 +97,14 @@ class PlayerScreenshots : ScreenshotTest() {
         }
         settle(1500)
         snap("player_07_online_resumed")
+        press(KEYCODE_DPAD_UP, settleMs = 800)
+        snap("player_08_bar_focused")
+        // Bajar de la barra vuelve a Play, y la derecha del todo son las opciones.
+        press(KEYCODE_DPAD_DOWN, settleMs = 400)
+        compose.onNode(isFocused()).assertContentDescriptionEquals("Reproducir")
+        press(KEYCODE_DPAD_RIGHT, times = 6, settleMs = 400)
+        compose.onNode(isFocused()).assertContentDescriptionEquals("Opciones")
+        snap("player_09_options_focused")
     }
 
     /** Hoja falsa 10×3 de fotogramas numerados (como la del servidor). */

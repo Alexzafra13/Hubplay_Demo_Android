@@ -204,6 +204,7 @@ private fun pack(r: Float, g: Float, b: Float): Int =
 val GLASS_PANE_CORNER = 28.dp
 
 private val PaneFallback = Color(0xFF111725)
+
 private val BarFill = Brush.verticalGradient(
     listOf(Color(0xFF3A4256).copy(alpha = 0.62f), Color(0xFF141926).copy(alpha = 0.62f)),
 )

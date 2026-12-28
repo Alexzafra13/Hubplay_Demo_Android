@@ -225,15 +225,7 @@ class HomeRepositoryImpl(
         val server = serverUrl()
         val data = api.getCollection(id).data
             ?: error("collections/$id returned no data envelope")
-        return CollectionDetail(
-            id          = data.id,
-            tmdbId      = data.tmdbId,
-            name        = data.name,
-            overview    = data.overview,
-            posterUrl   = absolutize(data.posterUrl, server),
-            backdropUrl = absolutize(data.backdropUrl, server, IMG_W_BACKDROP),
-            items       = data.items.map { it.toContent(server) },
-        )
+        return data.toDomain(server)
     }
 
     override suspend fun fetchItemDetail(itemId: String): Content {

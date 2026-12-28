@@ -245,7 +245,10 @@ open class SampleHomeRepository : HomeRepository {
     override suspend fun fetchCatalogue(type: String, limit: Int, offset: Int, sortBy: String, sortOrder: String): List<Content> =
         if (offset > 0) emptyList() else if (type == "series") SampleCatalog.shows else SampleCatalog.movies
     override suspend fun fetchCollections() = emptyList<CollectionSummary>()
-    override suspend fun fetchCollectionDetail(id: String): CollectionDetail = error("sin colecciones")
+    override suspend fun fetchCollectionDetail(id: String) = CollectionDetail(
+        id = id, tmdbId = 1, name = "Saga Órbita", overview = "Una saga.", posterUrl = null, backdropUrl = null,
+        items = SampleCatalog.movies.take(6),
+    )
     override suspend fun fetchItemDetail(itemId: String): Content =
         (SampleCatalog.movies + SampleCatalog.shows).first { it.id == itemId }
     override suspend fun fetchPerson(personId: String): PersonDetail = error("sin personas")
