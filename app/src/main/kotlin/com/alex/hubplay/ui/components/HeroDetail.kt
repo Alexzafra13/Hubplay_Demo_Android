@@ -40,6 +40,7 @@ import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.LocalTrailerHost
 import com.alex.hubplay.data.MediaKind
 import com.alex.hubplay.data.Person
+import com.alex.hubplay.data.TRAILER_END_FADE_MS
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Ficha cinematográfica compartida por Detalle (película) y Series.
@@ -159,7 +160,8 @@ fun HeroDetailScaffold(
     HideShellSidebar(hidden = preview.active)
     val previewProgress by animateFloatAsState(
         targetValue   = if (preview.active) 1f else 0f,
-        animationSpec = tween(durationMillis = PREVIEW_ANIM_MS),
+        // Si es el tráiler el que acaba, la ficha vuelve al paso del fondo.
+        animationSpec = tween(if (trailerHost.fadeOutOnHide.value) TRAILER_END_FADE_MS else PREVIEW_ANIM_MS),
         label         = "hero-preview",
     )
 

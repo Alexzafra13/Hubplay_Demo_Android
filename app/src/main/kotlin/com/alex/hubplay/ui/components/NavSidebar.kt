@@ -74,7 +74,8 @@ private const val LABEL_FADE_OUT_MS = 120
 private const val BG_EXPAND_MS      = 180
 private const val BG_COLLAPSE_MS    = 140
 
-/** La gota plegada es un círculo centrado en la franja; abierta abraza la etiqueta. */
+/** Plegado, la marca es un cuadrado redondeado con solo el icono; abierto, la gota abraza la etiqueta. */
+private val MarkCorner = 10.dp
 private val LensHeight = 38.dp
 private val RowInset   = 9.dp
 private val IconInset  = 9.dp
@@ -160,6 +161,7 @@ fun NavSidebar(
         LensColumn(
             lens      = lens,
             keepsMark = true,
+            markCorner = MarkCorner,
             modifier  = Modifier
                 .width(layoutWidth)
                 .fillMaxHeight()

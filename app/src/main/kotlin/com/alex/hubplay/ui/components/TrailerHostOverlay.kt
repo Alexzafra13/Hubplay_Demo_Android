@@ -12,6 +12,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -31,6 +32,7 @@ import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.alex.hubplay.data.LocalTrailerHost
+import com.alex.hubplay.data.TRAILER_END_FADE_MS
 import com.alex.hubplay.data.TrailerHost
 import com.alex.hubplay.data.TrailerRequest
 import kotlinx.coroutines.Dispatchers
@@ -74,9 +76,8 @@ fun TrailerHostOverlay(modifier: Modifier = Modifier) {
         // pantalla vuelve opaco al instante (ver trailerBackdropAlphaSpec),
         // así que desvanecer la WebView debajo era pintar una capa 1920×1080
         // durante 24 frames sin que se viera. Si el tráiler ACABA por sí
-        // solo, fundido: el vídeo sigue pintando su último segundo mientras
-        // el backdrop vuelve por encima, y el usuario ve un crossfade limpio
-        // en vez de un corte a la carátula.
+        // solo, espera a que el backdrop vuelva por encima mientras el vídeo
+        // sigue pintando sus últimos segundos.
         animationSpec = trailerOverlayAlphaSpec(revealed, fadeOutOnHide),
         label         = "trailer-host-alpha",
     )
@@ -322,16 +323,16 @@ private suspend fun isEmbeddable(videoKey: String): Boolean {
  */
 fun trailerBackdropAlphaSpec(revealed: Boolean, fadeOutOnHide: Boolean): AnimationSpec<Float> = when {
     revealed      -> tween(durationMillis = BACKDROP_FADE_MS)
-    fadeOutOnHide -> tween(durationMillis = ENDED_FADE_MS)
+    fadeOutOnHide -> tween(durationMillis = TRAILER_END_FADE_MS, easing = EaseInOutSine)
     else          -> snap()
 }
 
-/** Alpha del WebView: misma lógica que [trailerBackdropAlphaSpec], en espejo. */
-private fun trailerOverlayAlphaSpec(revealed: Boolean, fadeOutOnHide: Boolean): AnimationSpec<Float> = when {
-    revealed      -> tween(durationMillis = REVEAL_FADE_MS)
-    fadeOutOnHide -> tween(durationMillis = ENDED_FADE_MS)
-    else          -> snap()
-}
+/**
+ * El WebView se queda entero debajo mientras el fondo lo tapa o lo descubre: con
+ * los dos a medio fundir se veía un bajón a negro por el camino.
+ */
+private fun trailerOverlayAlphaSpec(revealed: Boolean, fadeOutOnHide: Boolean): AnimationSpec<Float> =
+    snap(delayMillis = if (!revealed && fadeOutOnHide) TRAILER_END_FADE_MS else 0)
 
 private const val TAG = "TrailerHostOverlay"
 private const val NANOS_PER_SECOND = 1_000_000_000L
@@ -342,13 +343,7 @@ private const val WATCHDOG_MS = 6_000L
 /** Sin tráiler pedido, el WebView se crea a este tiempo del arranque (intro y primer Inicio ya pintados). */
 private const val WEBVIEW_WARMUP_MS = 5_000L
 
-/** Fundido de entrada del WebView al revelar el tráiler. */
-private const val REVEAL_FADE_MS = 400
-
 /** Fundido del backdrop de las pantallas al revelar el tráiler. */
 private const val BACKDROP_FADE_MS = 700
-
-/** Crossfade de vuelta al backdrop cuando el tráiler termina solo. */
-private const val ENDED_FADE_MS = 700
 
 private fun secondsTo(nanos: Long): Long = (nanos - System.nanoTime()) / NANOS_PER_SECOND

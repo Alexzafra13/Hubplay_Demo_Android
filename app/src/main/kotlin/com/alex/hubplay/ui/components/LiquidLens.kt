@@ -29,7 +29,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import kotlinx.coroutines.launch
 
 /**
@@ -73,12 +75,13 @@ class LiquidLens {
     }
 }
 
-/** Columna con [LiquidLens]. [keepsMark]: sin foco, la elegida sigue marcada en cristal. */
+/** Columna con [LiquidLens]. [keepsMark]: sin foco, la elegida sigue marcada en cristal, con esquinas de [markCorner]. */
 @Composable
 fun LensColumn(
     lens:      LiquidLens,
     modifier:  Modifier = Modifier,
     keepsMark: Boolean = false,
+    markCorner: Dp = LENS_CORNER,
     content:   @Composable ColumnScope.() -> Unit,
 ) {
     val rect = lens.rect
@@ -103,7 +106,7 @@ fun LensColumn(
             .drawBehind {
                 val resting = lens.rect ?: return@drawBehind
                 val drop = Rect(resting.left, lens.top.value, lens.right.value, lens.bottom.value)
-                drawLens(drop, resting.height, lens.light.value, keepsMark)
+                drawLens(drop, resting.height, lens.light.value, keepsMark, lerp(markCorner, LENS_CORNER, lens.light.value))
             }
             .focusGroup(),
         verticalArrangement = Arrangement.spacedBy(ROW_GAP),
@@ -125,14 +128,14 @@ fun Modifier.lensShape(lens: LiquidLens, row: Any): Modifier = onPlaced {
     lens.place(row, it.boundsInParent().translate(origin))
 }
 
-private fun DrawScope.drawLens(drop: Rect, resting: Float, focus: Float, keepsMark: Boolean) {
+private fun DrawScope.drawLens(drop: Rect, resting: Float, focus: Float, keepsMark: Boolean, corner: Dp) {
     val alpha = if (keepsMark) IDLE_ALPHA + (1f - IDLE_ALPHA) * focus else focus
     if (alpha <= 0f || drop.height <= 0f) return
     // Al estirarse adelgaza: el volumen de la gota no cambia.
     val pinch = ((drop.height - resting) / PINCH).coerceIn(0f, MAX_PINCH.toPx())
     val origin = Offset(drop.left + pinch, drop.top)
     val area = Size(drop.width - pinch * 2, drop.height)
-    val radius = CornerRadius(LENS_CORNER.toPx())
+    val radius = CornerRadius(corner.toPx())
     drawRoundRect(lerp(Color.White, FocusFill, focus), origin, area, radius, alpha = alpha)
     drawRoundRect(EdgeBrush, origin, area, radius, style = Stroke(1.dp.toPx()), alpha = if (keepsMark) 1f - focus else 0f)
 }

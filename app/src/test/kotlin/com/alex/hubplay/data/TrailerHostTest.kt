@@ -201,6 +201,21 @@ class TrailerHostTest {
     }
 
     @Test
+    fun `release while the trailer ends waits for the fade`() = runTest {
+        val host = TrailerHost(this)
+        val token = host.activate("item1", "key1", "YouTube")
+        host.reportPlaying()
+        host.reportEnded(graceful = true)
+
+        host.release(token)
+        testScheduler.advanceTimeBy(TRAILER_END_FADE_MS - 100L)
+        assertThat(host.current.value).isNotNull()
+
+        testScheduler.advanceTimeBy(200L)
+        assertThat(host.current.value).isNull()
+    }
+
+    @Test
     fun `non graceful reportEnded keeps the snap hide`() = runTest {
         val host = TrailerHost(this)
         host.reportPlaying()

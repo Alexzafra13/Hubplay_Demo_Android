@@ -19,6 +19,8 @@ mandar vídeo (`ump.spsrejectfailure`). Ahora `youtube.com` y el user agent
 propio del WebView. **No volver a disfrazarlo.** Si aun así corta, la página
 lo reanuda donde iba (hasta 3 veces); es una red, no el arreglo: una vez
 rechazado vuelve a cortar a los ~20 s.
+Al acabar, el fondo vuelve en 1,6 s (`TRAILER_END_FADE_MS`) sobre el vídeo
+entero, y el sonido baja a la vez; la página avisa 2 s antes del final.
 En la vista previa de la ficha el logo baja a la esquina y el velo se quita.
 
 ## Versiones subidas (2026-12-27)
@@ -40,7 +42,7 @@ subpantallas comparten `SettingsSubscreen`. Dos piezas para reutilizar:
 - `LensColumn` (`LiquidLens.kt`): una sola pastilla de foco que viaja entre
   filas y se estira. El color del texto se lee al dibujar.
   El menú lateral usa la misma: ahí abraza la etiqueta (`lensFocus` +
-  `lensShape`) y plegada marca la sección abierta. En la Mi TV, moverse por
+  `lensShape`) y plegada marca la sección abierta con un cuadrado redondeado. En la Mi TV, moverse por
   el menú pasó de ~10 % a ~4 % de frames con tirón (GPU 16 -> 11 ms).
 
 Medido en la Mi TV: ~4 % de frames con tirón y 9-10 ms de GPU. **Pendiente**:
@@ -589,7 +591,7 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   al arrancar para que el backend (con caché desde 2026-09-16) tenga todas
   listas. Apagados al empezar; elección no se arrastra al siguiente episodio.
 - **Tráiler**: protocolo real del IFrame API (`infoDelivery` cada ~270 ms,
-  fin 1,5 s antes por tiempo), watchdog lee `host.revealed`, lo que capture
+  fin 2 s antes por tiempo), watchdog lee `host.revealed`, lo que capture
   el bridge JS debe ser un objeto estable.
 - **Datos**: Moshi codegen (nada de `KotlinJsonAdapterFactory` propio:
   cargaba kotlin-reflect, 1,1 s de arranque); `NullToEmptyListAdapterFactory`;

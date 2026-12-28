@@ -55,7 +55,7 @@ private const val TRAILER_SCRIPT = """
   // el mensaje de ENDED trae currentTime=duration y antes volvía
   // a revelar el WebView justo con la end-screen de YouTube
   // (el "frame con el botón de replay").
-  var END_LEAD_SEC = 1.5;
+  var END_LEAD_SEC = 2;
   var STALL_MS     = 6000;
   var MAX_RESUMES  = 3;
   var LIMIT_SEC    = window.trailerLimitSec;
@@ -73,12 +73,22 @@ private const val TRAILER_SCRIPT = """
       f.contentWindow.postMessage(JSON.stringify({event:'command',func:cmd,args:args||''}), '*');
     }
   }
+  // El sonido se va con la imagen.
+  function fadeSound(){
+    var volume = 80;
+    var step = setInterval(function(){
+      volume -= 8;
+      send('setVolume', [Math.max(volume, 0)]);
+      if (volume <= 0) clearInterval(step);
+    }, 160);
+  }
   function fireEnded(graceful){
     if (ended) return;
     ended = true;
     window.trailerOver = true;
     // Sin su final a la vista, que tampoco siga sonando debajo.
     if (!graceful) send('pauseVideo');
+    if (graceful) fadeSound();
     TrailerBridge.onEnded(!!graceful);
   }
   window.addEventListener('message', function(e){
