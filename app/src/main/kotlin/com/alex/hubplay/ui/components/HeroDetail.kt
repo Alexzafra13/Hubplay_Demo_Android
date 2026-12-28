@@ -190,7 +190,7 @@ fun HeroDetailScaffold(
             }
         }
 
-        HeroBackdrop(item = item, trailerResumeSec = trailerResumeSec)
+        HeroBackdrop(item = item, trailerResumeSec = trailerResumeSec, previewProgress = { previewProgress })
 
         val railsTopPx = with(LocalDensity.current) { heroHeight.roundToPx() }
         val bringIntoViewSpec = remember(scrollState, railsTopPx) {

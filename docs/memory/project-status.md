@@ -11,6 +11,16 @@
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
 
+## Tráileres enteros y logo en la esquina (2026-12-28)
+
+Se cortaban a los ~42 s en todas partes: YouTube comprueba el navegador y,
+con el user agent de escritorio inventado sobre `youtube-nocookie`, dejaba de
+mandar vídeo (`ump.spsrejectfailure`). Ahora `youtube.com` y el user agent
+propio del WebView. **No volver a disfrazarlo.** Si aun así corta, la página
+lo reanuda donde iba (hasta 3 veces); es una red, no el arreglo: una vez
+rechazado vuelve a cortar a los ~20 s.
+En la vista previa de la ficha el logo baja a la esquina y el velo se quita.
+
 ## Versiones subidas (2026-12-27)
 
 AGP 9, Kotlin 2.4, Compose 1.13, Media3 1.11 y OkHttp 5, todo junto.

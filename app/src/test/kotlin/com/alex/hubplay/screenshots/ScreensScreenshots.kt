@@ -7,6 +7,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onRoot
 import com.alex.hubplay.ui.catalog.CatalogScreen
 import com.alex.hubplay.ui.catalog.CatalogViewModel
 import com.alex.hubplay.ui.catalog.PortraitCatalogCard
@@ -18,6 +20,8 @@ import com.alex.hubplay.ui.search.SearchScreen
 import com.alex.hubplay.ui.search.SearchViewModel
 import com.alex.hubplay.ui.series.SeriesScreen
 import com.alex.hubplay.ui.series.SeriesViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Ficha, serie, catálogo y buscar con la biblioteca de [SampleCatalog]. */
@@ -78,15 +82,25 @@ class ScreensScreenshots : ScreenshotTest() {
         setTvContent { inShell(Tab.Movies) { DetailScreen(viewModel = vm, onPlay = { _, _ -> }, onBack = {}) } }
         settle(2000)
         focusText("Reproducir")
+        val home = logoBounds()
         compose.runOnUiThread {
             trailerHost.activate(itemId = "m2", videoKey = "fake", site = "YouTube")
             trailerHost.reportPlaying()
         }
         settle(6500)
         snap("detail_06_preview")
+        // El logo, en la esquina de abajo a la izquierda y no donde estaba.
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val corner = logoBounds()
+        assertTrue("logo en $corner", corner.bottom > screen.height * 0.9f && corner.left < home.left)
         press(KEYCODE_DPAD_DOWN, settleMs = 1200)
+        assertEquals(home, logoBounds())
         snap("detail_07_preview_woken")
     }
+
+    /** Mismo nombre que el fondo, que va antes, y que carteles sin asomar. */
+    private fun logoBounds() = compose.onAllNodesWithContentDescription("Arena roja", ignoreCase = true)
+        .fetchSemanticsNodes().map { it.boundsInRoot }.last { !it.isEmpty }
 
     @Test
     fun series() {

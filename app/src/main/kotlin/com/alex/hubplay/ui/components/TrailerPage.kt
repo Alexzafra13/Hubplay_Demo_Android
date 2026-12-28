@@ -7,8 +7,11 @@ internal const val TRAILER_BASE_URL = "https://hubplay.app"
 internal fun trailerHtml(videoKey: String, startAtSec: Long, limitSec: Long?): String {
     val safe = videoKey.replace("\"", "").replace("<", "").replace(">", "")
     val startParam = if (startAtSec > 0) "&start=$startAtSec" else ""
+    // youtube.com y con el user agent propio del WebView: YouTube comprueba a
+    // los ~40 s que el navegador es de verdad y, con el de escritorio y
+    // youtube-nocookie, dejaba de mandar vídeo (`ump.spsrejectfailure`).
     val src =
-        "https://www.youtube-nocookie.com/embed/$safe" +
+        "https://www.youtube.com/embed/$safe" +
         "?autoplay=1&mute=1&controls=0" +
         "&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3" +
         "&disablekb=1&showinfo=0&enablejsapi=1" +
@@ -28,7 +31,7 @@ internal fun trailerHtml(videoKey: String, startAtSec: Long, limitSec: Long?): S
               referrerpolicy="strict-origin-when-cross-origin"
               allowfullscreen></iframe>
           </div>
-          <script>window.trailerLimitSec = ${limitSec ?: "null"};</script>
+          <script>window.trailerKey = "$safe"; window.trailerLimitSec = ${limitSec ?: "null"};</script>
           <script>$TRAILER_SCRIPT</script>
         </body></html>
     """.trimIndent()
@@ -54,6 +57,7 @@ private const val TRAILER_SCRIPT = """
   // (el "frame con el botón de replay").
   var END_LEAD_SEC = 1.5;
   var STALL_MS     = 6000;
+  var MAX_RESUMES  = 3;
   var LIMIT_SEC    = window.trailerLimitSec;
   var loadedAt     = Date.now();
   var duration      = 0;
@@ -62,6 +66,7 @@ private const val TRAILER_SCRIPT = """
   var ended         = false;
   var primed        = false;
   var lastState     = -1;
+  var resumes       = 0;
   function parse(d){ try { return (typeof d==='string')?JSON.parse(d):d; } catch(e){ return null; } }
   function send(cmd, args){
     if (f.contentWindow) {
@@ -83,6 +88,15 @@ private const val TRAILER_SCRIPT = """
     var state = (typeof info.playerState === 'number') ? info.playerState : null;
     if (state !== null) lastState = state;
     if (state === 0) { fireEnded(false); return; }
+    // Vuelve a "sin empezar" a mitad: YouTube ha cortado el envío.
+    // Se pide otra vez desde donde iba en vez de quitarlo.
+    if (state === -1 && lastTime > 1 && resumes < MAX_RESUMES) {
+      resumes++;
+      lastAdvanceAt = Date.now();
+      console.warn('trailer: resume ' + resumes + ' at ' + lastTime);
+      send('loadVideoById', [window.trailerKey, lastTime]);
+      return;
+    }
     if (typeof info.duration === 'number' && info.duration > 0) {
       duration = info.duration;
     } else if (info.progressState && info.progressState.duration > 0) {
@@ -100,6 +114,8 @@ private const val TRAILER_SCRIPT = """
       // autoplay en WebView). Al primer PLAYING, unmute + 80 %.
       send('unMute');
       send('setVolume', [80]);
+    }
+    if (state === 1) {
       // Sin subtítulos automáticos: el trailer es fondo
       // ambiental. unloadModule es la única vía fiable
       // (cc_load_policy solo sabe forzarlos a ON).

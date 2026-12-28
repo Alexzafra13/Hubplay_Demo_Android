@@ -31,7 +31,7 @@ import com.alex.hubplay.ui.theme.BgBase
  * alpha del backdrop cuando el host lo revela para ESTE item.
  */
 @Composable
-internal fun HeroBackdrop(item: Content, trailerResumeSec: Long) {
+internal fun HeroBackdrop(item: Content, trailerResumeSec: Long, previewProgress: () -> Float) {
     val trailerKey  = (item as? Content.Movie)?.trailerKey  ?: (item as? Content.Series)?.trailerKey
     val trailerSite = (item as? Content.Movie)?.trailerSite ?: (item as? Content.Series)?.trailerSite
 
@@ -82,11 +82,12 @@ internal fun HeroBackdrop(item: Content, trailerResumeSec: Long) {
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 },
         )
-        Box(Modifier.fillMaxSize().detailScrim())
+        // En la vista previa no hay texto que leer: el tráiler se ve sin velo.
+        Box(Modifier.fillMaxSize().detailScrim { 1f - previewProgress() })
     }
 }
 
-private fun Modifier.detailScrim(): Modifier = bakedScrim {
+private fun Modifier.detailScrim(alpha: () -> Float): Modifier = bakedScrim(alpha = alpha) {
     drawRect(
         Brush.horizontalGradient(
             0f                 to BgBase.copy(alpha = LEFT_FADE_START_ALPHA),
