@@ -31,7 +31,6 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import kotlinx.coroutines.launch
 
 /**
@@ -51,7 +50,6 @@ class LiquidLens {
     internal val rect: Rect? get() = target?.let { rows[it] }
     internal val top = Animatable(0f)
     internal val bottom = Animatable(0f)
-    internal val right = Animatable(0f)
     internal val light = Animatable(0f)
 
     /**
@@ -75,13 +73,13 @@ class LiquidLens {
     }
 }
 
-/** Columna con [LiquidLens]. [keepsMark]: sin foco, la elegida sigue marcada en cristal, con esquinas de [markCorner]. */
+/** Columna con [LiquidLens]. [keepsMark]: sin foco, la elegida sigue marcada en cristal. */
 @Composable
 fun LensColumn(
     lens:      LiquidLens,
     modifier:  Modifier = Modifier,
     keepsMark: Boolean = false,
-    markCorner: Dp = LENS_CORNER,
+    corner:    Dp = LENS_CORNER,
     content:   @Composable ColumnScope.() -> Unit,
 ) {
     val rect = lens.rect
@@ -90,12 +88,10 @@ fun LensColumn(
         if (lens.bottom.value == 0f) {
             lens.top.snapTo(rect.top)
             lens.bottom.snapTo(rect.bottom)
-            lens.right.snapTo(rect.right)
         } else {
             val down = rect.top > lens.top.value
             launch { lens.top.animateTo(rect.top, if (down) Trailing else Leading) }
             launch { lens.bottom.animateTo(rect.bottom, if (down) Leading else Trailing) }
-            launch { lens.right.animateTo(rect.right, Leading) }
         }
     }
     LaunchedEffect(lens.focused) {
@@ -105,8 +101,8 @@ fun LensColumn(
         modifier            = modifier
             .drawBehind {
                 val resting = lens.rect ?: return@drawBehind
-                val drop = Rect(resting.left, lens.top.value, lens.right.value, lens.bottom.value)
-                drawLens(drop, resting.height, lens.light.value, keepsMark, lerp(markCorner, LENS_CORNER, lens.light.value))
+                val drop = Rect(resting.left, lens.top.value, resting.right, lens.bottom.value)
+                drawLens(drop, resting.height, lens.light.value, keepsMark, corner)
             }
             .focusGroup(),
         verticalArrangement = Arrangement.spacedBy(ROW_GAP),
@@ -119,7 +115,7 @@ fun Modifier.lensRow(lens: LiquidLens, row: Any): Modifier = this
     .onPlaced { lens.place(row, it.boundsInParent()) }
     .lensFocus(lens, row)
 
-/** Como [lensRow], pero la gota abraza solo al hijo que lleve [lensShape]. */
+/** Como [lensRow], pero la gota va solo al hijo que lleve [lensShape]. */
 fun Modifier.lensFocus(lens: LiquidLens, row: Any): Modifier = onFocusChanged { lens.focus(row, it.hasFocus) }
 
 /** Hijo directo de la fila con [lensFocus]: su tamaño es el de la gota. */

@@ -202,13 +202,15 @@ val LocalTrailerHost = compositionLocalOf<TrailerHost> {
  * real de la ficha (o, si el item no tiene tráiler, se oculta como antes).
  */
 @androidx.compose.runtime.Composable
-fun HoldTrailerWhileLoading(loading: Boolean) {
+fun HoldTrailerWhileLoading(itemId: String, loading: Boolean) {
     val host = LocalTrailerHost.current
     androidx.compose.runtime.DisposableEffect(loading) {
         val playing = host.current.value
-        val token = if (loading && playing != null) {
+        val token = if (loading && playing?.itemId == itemId) {
             host.activate(playing.itemId, playing.videoKey, playing.site)
         } else {
+            // El de otro título se quedaba a la vista, sin nada encima, hasta cargar este.
+            if (loading) host.hideNow()
             null
         }
         onDispose { token?.let { host.deactivate(it) } }

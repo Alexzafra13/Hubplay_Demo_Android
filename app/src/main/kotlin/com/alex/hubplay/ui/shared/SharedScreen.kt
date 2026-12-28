@@ -1,7 +1,6 @@
 package com.alex.hubplay.ui.shared
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +38,7 @@ import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.home.components.CardStyle
 import com.alex.hubplay.ui.home.components.HomeRail
 import com.alex.hubplay.ui.home.components.LocalSharedBadge
+import com.alex.hubplay.ui.home.components.NoBringIntoView
 import com.alex.hubplay.ui.home.components.Tab
 
 /**
@@ -127,7 +127,7 @@ private fun SharedRails(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // Recorrido extra al final para que también el último rail llegue arriba.
         val bottomPad = (maxHeight - SharedRailHeight).coerceAtLeast(0.dp)
-        CompositionLocalProvider(LocalBringIntoViewSpec provides NoVerticalBringIntoView) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides NoBringIntoView) {
             LazyColumn(
                 state               = listState,
                 contentPadding      = PaddingValues(start = 8.dp, top = 4.dp, bottom = bottomPad),
@@ -180,12 +180,6 @@ private sealed interface SharedRow {
  * 250 dp): así el último rail siempre puede subir hasta arriba.
  */
 private val SharedRailHeight = 200.dp
-
-/** Sin desplazamiento automático: lo hace [SharedRails] al rail enfocado. */
-@OptIn(ExperimentalFoundationApi::class)
-private val NoVerticalBringIntoView = object : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
-}
 
 @Composable
 private fun LibraryRail(

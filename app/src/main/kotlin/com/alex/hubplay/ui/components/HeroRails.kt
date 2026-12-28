@@ -1,17 +1,14 @@
-@file:OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
-
 package com.alex.hubplay.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +18,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,20 +27,25 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -60,9 +61,12 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.alex.hubplay.R
 import com.alex.hubplay.data.Content
-import com.alex.hubplay.data.MediaKind
 import com.alex.hubplay.data.Person
-import com.alex.hubplay.ui.catalog.PortraitCatalogCard
+import com.alex.hubplay.ui.home.components.BaseRail
+import com.alex.hubplay.ui.home.components.CardStyle
+import com.alex.hubplay.ui.home.components.MediaCard
+import com.alex.hubplay.ui.home.components.RailExtras
+import com.alex.hubplay.ui.home.components.railCardWidth
 import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.BgBase
 import com.alex.hubplay.ui.theme.BgElevated
@@ -82,6 +86,7 @@ internal fun RailsSection(
     nav:       HeroNav,
     playFocus: FocusRequester,
     minHeight: Dp,
+    back:      RailReturn,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
@@ -116,24 +121,46 @@ internal fun RailsSection(
                 return upToPlay
             }
             if (rails.people.isNotEmpty()) {
-                CastCrewRail(people = rails.people, onOpenPerson = nav.onOpenPerson, modifier = railModifier())
+                val slot = back.slot("cast")
+                BaseRail(
+                    title                = stringResource(R.string.detail_section_cast),
+                    items                = rails.people,
+                    onFocused            = {},
+                    modifier             = railModifier().leftOpensMenu(),
+                    initialFocusedItemId = slot.cardId,
+                    railFocusRequester   = slot.focus,
+                ) { person, onFocused, modifier ->
+                    CastCard(
+                        person    = person,
+                        onFocused = { onFocused(person) },
+                        onClick   = {
+                            slot.leave(person.id)
+                            nav.onOpenPerson(person.id)
+                        },
+                        modifier  = modifier,
+                    )
+                }
             }
             // Saga: sus otras películas + tarjeta final que abre la colección.
             rails.collection?.let { collection ->
                 PosterRail(
-                    title      = stringResource(R.string.detail_section_collection, collectionDisplayName(collection.name)),
-                    items      = collection.items.filter { it.id != currentId },
-                    onOpenItem = nav.onOpenItem,
-                    modifier   = railModifier(),
-                    trailing   = { OpenCollectionCard(onClick = { nav.onOpenCollection(collection.id) }) },
+                    title    = stringResource(R.string.detail_section_collection, collectionDisplayName(collection.name)),
+                    items    = remember(collection, currentId) { collection.items.filter { it.id != currentId } },
+                    slot     = back.slot("collection"),
+                    nav      = nav,
+                    modifier = railModifier(),
+                    extras   = remember(collection.id) {
+                        RailExtras(trailing = { OpenCollectionCard(onClick = { nav.onOpenCollection(collection.id) }) })
+                    },
                 )
             }
             if (rails.related.isNotEmpty()) {
                 PosterRail(
-                    title      = stringResource(R.string.detail_section_related),
-                    items      = rails.related,
-                    onOpenItem = nav.onOpenItem,
-                    modifier   = railModifier(),
+                    title    = stringResource(R.string.detail_section_related),
+                    items    = rails.related,
+                    slot     = back.slot("related"),
+                    nav      = nav,
+                    modifier = railModifier(),
                 )
             }
             Spacer(Modifier.height(32.dp))
@@ -150,45 +177,63 @@ private fun collectionDisplayName(name: String): String =
 
 private val COLLECTION_SUFFIX = Regex("""\s*[-–:]?\s*(colecci[oó]n|collection)\s*$""", RegexOption.IGNORE_CASE)
 
-/**
- * Rail de pósters con título. Reutiliza la card del catálogo, así que abrir
- * una lleva al Detalle real. [trailing] cierra el rail con una tarjeta extra.
- */
+/** Rail de pósters, el mismo de Inicio; abrir uno lleva a su ficha. */
 @Composable
 private fun PosterRail(
-    title:      String,
-    items:      List<Content>,
-    onOpenItem: (String, MediaKind) -> Unit,
-    modifier:   Modifier = Modifier,
-    trailing:   (@Composable () -> Unit)? = null,
+    title:    String,
+    items:    List<Content>,
+    slot:     RailReturn.Slot,
+    nav:      HeroNav,
+    modifier: Modifier = Modifier,
+    extras:   RailExtras = RailExtras(),
 ) {
-    Column(
-        modifier            = modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            modifier   = Modifier.padding(start = RAIL_START_PADDING),
-            text       = title,
-            style      = MaterialTheme.typography.titleMedium,
-            color      = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.SemiBold,
+    BaseRail(
+        title                = title,
+        items                = items,
+        onFocused            = {},
+        modifier             = modifier.leftOpensMenu(),
+        initialFocusedItemId = slot.cardId,
+        railFocusRequester   = slot.focus,
+        extras               = extras,
+    ) { item, onFocused, cardModifier ->
+        MediaCard(
+            item      = item,
+            style     = CardStyle.Portrait,
+            slotWidth = railCardWidth(CardStyle.Portrait),
+            onFocused = { onFocused(item) },
+            onClick   = {
+                slot.leave(item.id)
+                nav.onOpenItem(item.id, item.kind)
+            },
+            modifier  = cardModifier,
         )
-        // El margen va DENTRO del LazyRow (contentPadding): la card enfocada
-        // crece un 8 % y con el padding fuera se recortaba la primera.
-        LazyRow(
-            modifier              = Modifier.leftOpensMenu(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding        = PaddingValues(start = RAIL_START_PADDING, end = RAIL_END_PADDING),
-        ) {
-            items(items, key = { it.id }) { entry ->
-                PortraitCatalogCard(entry, onOpenItem)
-            }
-            if (trailing != null) {
-                item(key = "trailing") { trailing() }
-            }
-        }
+    }
+}
+
+/**
+ * De qué tarjeta se salió hacia otra pantalla. Al volver, el foco va a ella y
+ * no a Reproducir: antes la ficha subía arriba y se perdía el sitio.
+ */
+internal class RailReturn(private val opened: MutableState<String?>) {
+    private val from = opened.value
+    private val focus = FocusRequester()
+
+    /** Se está volviendo: los rails tienen que estar desde el primer frame. */
+    val pending: Boolean get() = from != null
+
+    fun slot(rail: String) = Slot(rail, from?.takeIf { it.startsWith("$rail/") }?.substringAfter('/'))
+
+    /** Devuelve el foco a la tarjeta; false si no había o ya no está. */
+    suspend fun restore(): Boolean {
+        if (from == null) return false
+        opened.value = null
+        withFrameNanos { }
+        return runCatching { focus.requestFocus() }.isSuccess
+    }
+
+    inner class Slot(private val rail: String, val cardId: String?) {
+        val focus: FocusRequester? get() = this@RailReturn.focus.takeIf { cardId != null }
+        fun leave(id: String) { opened.value = "$rail/$id" }
     }
 }
 
@@ -198,7 +243,7 @@ private fun OpenCollectionCard(onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Column(
         modifier            = Modifier
-            .width(OPEN_COLLECTION_CARD_WIDTH)
+            .width(railCardWidth(CardStyle.Portrait))
             .aspectRatio(POSTER_ASPECT_RATIO)
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (focused) OPEN_CARD_ALPHA_FOCUSED else OPEN_CARD_ALPHA))
@@ -225,53 +270,34 @@ private fun OpenCollectionCard(onClick: () -> Unit) {
     }
 }
 
-/** "Reparto y equipo": avatares circulares; cada uno abre la ficha de la persona. */
 @Composable
-private fun CastCrewRail(
-    people:       List<Person>,
-    onOpenPerson: (String) -> Unit,
-    modifier:     Modifier = Modifier,
-) {
-    Column(
-        modifier            = modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            modifier   = Modifier.padding(start = RAIL_START_PADDING),
-            text       = stringResource(R.string.detail_section_cast),
-            style      = MaterialTheme.typography.titleMedium,
-            color      = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.SemiBold,
-        )
-        LazyRow(
-            modifier              = Modifier.leftOpensMenu(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding        = PaddingValues(start = RAIL_START_PADDING, end = RAIL_END_PADDING),
-        ) {
-            items(people, key = { it.id }) { person ->
-                CastCard(person = person, onClick = { onOpenPerson(person.id) })
-            }
-        }
-    }
+internal fun rememberRailReturn(itemId: String): RailReturn {
+    val opened = rememberSaveable(itemId) { mutableStateOf<String?>(null) }
+    return remember(itemId) { RailReturn(opened) }
 }
 
+/** Avatar circular; abre la ficha de la persona. El foco se anima solo al dibujar. */
 @Composable
-private fun CastCard(person: Person, onClick: () -> Unit) {
+private fun CastCard(person: Person, onFocused: () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue   = if (focused) CAST_FOCUS_SCALE else 1f,
+    val progress = animateFloatAsState(
+        targetValue   = if (focused) 1f else 0f,
         animationSpec = tween(durationMillis = 180),
-        label         = "cast-scale",
+        label         = "cast-focus",
     )
     Column(
-        modifier            = Modifier
+        modifier            = modifier
             .width(96.dp)
-            .scale(scale)
-            .clip(RoundedCornerShape(10.dp))
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
+            .graphicsLayer {
+                val scale = 1f + (CAST_FOCUS_SCALE - 1f) * progress.value
+                scaleX = scale
+                scaleY = scale
+            }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -279,9 +305,13 @@ private fun CastCard(person: Person, onClick: () -> Unit) {
         Box(
             modifier         = Modifier
                 .size(84.dp)
+                .drawWithContent {
+                    drawContent()
+                    val stroke = 2.dp.toPx()
+                    drawCircle(Accent, (size.minDimension - stroke) / 2, alpha = progress.value, style = Stroke(stroke))
+                }
                 .clip(CircleShape)
-                .background(BgElevated)
-                .then(if (focused) Modifier.border(2.dp, Accent, CircleShape) else Modifier),
+                .background(BgElevated),
             contentAlignment = Alignment.Center,
         ) {
             if (person.imageUrl != null) {
@@ -340,13 +370,6 @@ private const val OPEN_CARD_ALPHA = 0.5f
 
 /** Franja de fundido backdrop → velo al bajar a los rails (con la sección pegada arriba, que quepan dos rails). */
 private val RAILS_FADE_HEIGHT = 96.dp
-
-/** Ancho de la tarjeta "Ver colección" (igual que un póster del catálogo). */
-private val OPEN_COLLECTION_CARD_WIDTH = 120.dp
-
-/** Márgenes de los rails, dentro del LazyRow (ver PosterRail). Igual que el bloque del hero: rails y póster alineados. */
-private val RAIL_START_PADDING = HERO_CONTENT_START
-private val RAIL_END_PADDING = 24.dp
 
 /** Opacidad del velo de los rails sobre el tráiler / backdrop fijo. */
 private const val RAILS_SCRIM_ALPHA = 0.72f

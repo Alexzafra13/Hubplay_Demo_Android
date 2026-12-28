@@ -41,7 +41,7 @@ subpantallas comparten `SettingsSubscreen`. Dos piezas para reutilizar:
   `AuroraBackground`: deforma esa función de color, no lo que haya detrás.
 - `LensColumn` (`LiquidLens.kt`): una sola pastilla de foco que viaja entre
   filas y se estira. El color del texto se lee al dibujar.
-  El menú lateral usa la misma: ahí abraza la etiqueta (`lensFocus` +
+  El menú lateral usa la misma: ahí va solo sobre el icono (`lensFocus` +
   `lensShape`) y plegada marca la sección abierta con un cuadrado redondeado. En la Mi TV, moverse por
   el menú pasó de ~10 % a ~4 % de frames con tirón (GPU 16 -> 11 ms).
 

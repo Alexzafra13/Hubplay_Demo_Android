@@ -1,10 +1,8 @@
 package com.alex.hubplay.ui.studio
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,8 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +32,7 @@ import coil3.compose.AsyncImage
 import com.alex.hubplay.R
 import com.alex.hubplay.data.MediaKind
 import com.alex.hubplay.data.StudioDetail
-import com.alex.hubplay.ui.catalog.PortraitCatalogCard
+import com.alex.hubplay.ui.catalog.PosterGrid
 import com.alex.hubplay.ui.components.BackPill
 import com.alex.hubplay.ui.components.CenteredSpinner
 import com.alex.hubplay.ui.components.ErrorState
@@ -78,17 +74,7 @@ private fun StudioContent(
         if (studio.items.isEmpty()) {
             EmptyCatalogue()
         } else {
-            LazyVerticalGrid(
-                columns               = GridCells.Adaptive(minSize = 150.dp),
-                contentPadding        = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 40.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement   = Arrangement.spacedBy(14.dp),
-                modifier              = Modifier.fillMaxSize(),
-            ) {
-                items(studio.items, key = { it.id }) { item ->
-                    PortraitCatalogCard(item, onOpenItem)
-                }
-            }
+            PosterGrid(items = studio.items, onOpenItem = onOpenItem)
         }
     }
 }

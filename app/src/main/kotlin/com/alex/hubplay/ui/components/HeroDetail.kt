@@ -168,9 +168,8 @@ fun HeroDetailScaffold(
     BoxWithConstraints(modifier = Modifier.fillMaxSize().onPreviewKeyEvent(preview.onKey)) {
         val heroHeight = maxHeight
         val playFocus  = remember { FocusRequester() }
-        LaunchedEffect(item.id) {
-            runCatching { playFocus.requestFocus() }
-        }
+        val back       = rememberRailReturn(item.id)
+        LaunchedEffect(item.id) { if (!back.restore()) runCatching { playFocus.requestFocus() } }
 
         // Al cerrar Identificar el foco vuelve al lápiz que lo abrió. Sin
         // esto la ficha se quedaba sin foco y la primera tecla se perdía.
@@ -178,7 +177,7 @@ fun HeroDetailScaffold(
         val moreFocus = remember { FocusRequester() }
         ReturnFocusOnClose(open = dialogOpen, focus = identifyFocus)
 
-        var railsReady by remember(item.id) { mutableStateOf(false) }
+        var railsReady by remember(item.id) { mutableStateOf(back.pending) }
         LaunchedEffect(item.id) {
             withFrameNanos { }
             withFrameNanos { }
@@ -231,6 +230,7 @@ fun HeroDetailScaffold(
                             nav       = config.nav,
                             playFocus = playFocus,
                             minHeight = heroHeight,
+                            back      = back,
                         )
                     }
                 }

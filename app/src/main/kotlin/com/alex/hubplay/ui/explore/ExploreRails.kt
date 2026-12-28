@@ -11,7 +11,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -68,6 +67,7 @@ import com.alex.hubplay.ui.home.components.BaseRail
 import com.alex.hubplay.ui.home.components.CardStyle
 import com.alex.hubplay.ui.home.components.HomeRail
 import com.alex.hubplay.ui.home.components.MediaCard
+import com.alex.hubplay.ui.home.components.NoBringIntoView
 import com.alex.hubplay.ui.home.components.RAIL_CARD_HEIGHT
 import com.alex.hubplay.ui.home.components.RailExtras
 import com.alex.hubplay.ui.home.components.railCardWidth
@@ -114,7 +114,7 @@ internal fun ExploreRows(
         // También la última fila sube arriba del todo: si no, se quedaba a
         // medias con la anterior cortada asomando encima.
         val bottomPad = (maxHeight - RailSlotHeight).coerceAtLeast(16.dp)
-        CompositionLocalProvider(LocalBringIntoViewSpec provides NoVerticalBringIntoView) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides NoBringIntoView) {
             LazyColumn(
                 state          = listState,
                 contentPadding = PaddingValues(bottom = bottomPad),
@@ -390,9 +390,3 @@ private const val SKELETON_CARDS = 9
 private const val SKELETON_PULSE_MS = 900
 private const val SKELETON_ALPHA_MIN = 0.04f
 private const val SKELETON_ALPHA_MAX = 0.10f
-
-/** Sin desplazamiento automático: lo hace [ExploreRows] al rail enfocado. */
-@OptIn(ExperimentalFoundationApi::class)
-private val NoVerticalBringIntoView = object : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
-}

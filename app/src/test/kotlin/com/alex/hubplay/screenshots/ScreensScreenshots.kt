@@ -7,6 +7,10 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onRoot
 import com.alex.hubplay.ui.catalog.CatalogScreen
@@ -97,6 +101,37 @@ class ScreensScreenshots : ScreenshotTest() {
         assertEquals(home, logoBounds())
         snap("detail_07_preview_woken")
     }
+
+    /** Al volver de otra película, el foco sigue en la tarjeta que se abrió. */
+    @Test
+    fun detailReturnsToOpenedCard() {
+        val vm = DetailViewModel(repo, "m2")
+        var away by mutableStateOf(false)
+        setTvContent {
+            val states = rememberSaveableStateHolder()
+            if (!away) {
+                states.SaveableStateProvider("ficha") {
+                    inShell(Tab.Movies) {
+                        DetailScreen(viewModel = vm, onPlay = { _, _ -> }, onBack = {}, onOpenPerson = { away = true })
+                    }
+                }
+            }
+        }
+        settle(2000)
+        focusText("Reproducir")
+        press(KEYCODE_DPAD_DOWN, settleMs = 1500)
+        press(KEYCODE_DPAD_RIGHT, settleMs = 800)
+        press(KEYCODE_DPAD_RIGHT, settleMs = 800)
+        val before = focusedBounds()
+        press(KEYCODE_DPAD_CENTER, settleMs = 800)
+        assertTrue(away)
+        compose.runOnUiThread { away = false }
+        settle(1500)
+        snap("detail_15_back_to_card")
+        assertEquals(before, focusedBounds())
+    }
+
+    private fun focusedBounds() = compose.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
 
     /** Mismo nombre que el fondo, que va antes, y que carteles sin asomar. */
     private fun logoBounds() = compose.onAllNodesWithContentDescription("Arena roja", ignoreCase = true)

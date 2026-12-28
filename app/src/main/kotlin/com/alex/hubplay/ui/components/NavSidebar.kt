@@ -74,11 +74,10 @@ private const val LABEL_FADE_OUT_MS = 120
 private const val BG_EXPAND_MS      = 180
 private const val BG_COLLAPSE_MS    = 140
 
-/** Plegado, la marca es un cuadrado redondeado con solo el icono; abierto, la gota abraza la etiqueta. */
-private val MarkCorner = 10.dp
-private val LensHeight = 38.dp
+/** La gota es un cuadrado redondeado sobre el icono, igual en todas las filas, abierto o plegado. */
+private val LensCorner = 10.dp
+private val LensSize   = 38.dp
 private val RowInset   = 9.dp
-private val IconInset  = 9.dp
 private val LabelSlide = 10.dp
 
 /** Hasta dónde llega el fondo abierto: más allá de las filas, para apagarse despacio. */
@@ -161,7 +160,7 @@ fun NavSidebar(
         LensColumn(
             lens      = lens,
             keepsMark = true,
-            markCorner = MarkCorner,
+            corner    = LensCorner,
             modifier  = Modifier
                 .width(layoutWidth)
                 .fillMaxHeight()
@@ -281,8 +280,9 @@ private fun SidebarRow(
         expanded || LocalShellChrome.current?.clearRail == true -> TextPrimary.copy(alpha = 0.72f)
         else -> TextMuted
     }
-    // Se lee al dibujar: oscurece justo cuando la gota pasa por encima.
-    val color = remember(lens, label, resting) { { lerp(resting, BgBase, lens.cover(label)) } }
+    // Se leen al dibujar: con la gota encima el icono oscurece y la etiqueta se enciende.
+    val iconColor = remember(lens, label, resting) { { lerp(resting, BgBase, lens.cover(label)) } }
+    val labelColor = remember(lens, label, resting) { { lerp(resting, TextPrimary, lens.cover(label)) } }
 
     // fillMaxWidth: todas las filas comparten el mismo rectángulo. Con ancho
     // "wrap" (etiquetas de distinto largo) la búsqueda de foco a la DERECHA
@@ -296,18 +296,15 @@ private fun SidebarRow(
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier          = Modifier.lensShape(lens, label).height(LensHeight).padding(horizontal = IconInset),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Box(modifier = Modifier.lensShape(lens, label).size(LensSize), contentAlignment = Alignment.Center) {
             Icon(
                 painter            = rememberVectorPainter(icon),
-                tint               = color,
+                tint               = iconColor,
                 contentDescription = label,
                 modifier           = Modifier.size(20.dp),
             )
-            SidebarLabel(label = label, color = color, bold = active, visible = expanded)
         }
+        SidebarLabel(label = label, color = labelColor, bold = active, visible = expanded)
     }
 }
 
@@ -329,14 +326,13 @@ private fun SidebarLabel(label: String, color: () -> Color, bold: Boolean, visib
             compositingStrategy = CompositingStrategy.ModulateAlpha
         },
     ) {
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(8.dp))
         BasicText(
             text     = label,
             color    = color,
             style    = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(end = 9.dp),
         )
     }
 }

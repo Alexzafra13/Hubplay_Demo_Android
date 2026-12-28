@@ -25,7 +25,7 @@ import kotlinx.coroutines.supervisorScope
  */
 class SeriesViewModel(
     private val repository: HomeRepository,
-    private val seriesId:   String,
+    val seriesId:   String,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(SeriesUiState(isLoading = true))

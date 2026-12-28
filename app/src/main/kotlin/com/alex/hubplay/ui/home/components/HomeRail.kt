@@ -2,8 +2,11 @@ package com.alex.hubplay.ui.home.components
 
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.data.Content
+import com.alex.hubplay.data.RailItem
 import com.alex.hubplay.ui.theme.TextSecondary
 
 private val RailContentPadding = 24.dp
@@ -121,9 +126,9 @@ private val NoExtras = RailExtras()
 // Ocho parámetros, todos con valor por defecto salvo los de siempre: partirlo
 // solo movería la lista a otra clase.
 @Suppress("LongParameterList")
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
-internal fun <T : Content> BaseRail(
+internal fun <T : RailItem> BaseRail(
     title:                String,
     items:                List<T>,
     onFocused:            (T) -> Unit,
@@ -185,41 +190,50 @@ internal fun <T : Content> BaseRail(
     Column(modifier = modifier.fillMaxWidth()) {
         RailTitle(title = title, badge = extras.badge)
 
-        LazyRow(
-            state                 = listState,
-            contentPadding        = PaddingValues(horizontal = RailContentPadding),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier              = Modifier.fillMaxWidth()
-                .let { m -> if (railFocusRequester != null) m.focusRequester(railFocusRequester) else m }
-                .focusProperties {
-                    enter = {
-                        val id = lastFocusedId
-                        val composed = id != null &&
-                            listState.layoutInfo.visibleItemsInfo.any { info -> info.key == id }
-                        (if (composed) cardRequesters[id] else null) ?: FocusRequester.Default
+        // El desplazamiento lo lleva el efecto de arriba, no el foco de cada tarjeta.
+        CompositionLocalProvider(LocalBringIntoViewSpec provides NoBringIntoView) {
+            LazyRow(
+                state                 = listState,
+                contentPadding        = PaddingValues(horizontal = RailContentPadding),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier              = Modifier.fillMaxWidth()
+                    .let { m -> if (railFocusRequester != null) m.focusRequester(railFocusRequester) else m }
+                    .focusProperties {
+                        enter = {
+                            val id = lastFocusedId
+                            val composed = id != null &&
+                                listState.layoutInfo.visibleItemsInfo.any { info -> info.key == id }
+                            (if (composed) cardRequesters[id] else null) ?: FocusRequester.Default
+                        }
                     }
+                    .focusGroup(),
+            ) {
+                items(
+                    count = items.size,
+                    key   = { index -> items[index].id },
+                ) { index ->
+                    val item = items[index]
+                    val requester = cardRequesters.getOrPut(item.id) { FocusRequester() }
+                    card(
+                        item,
+                        { focusedItem ->
+                            focusedIndex = index
+                            lastFocusedId = focusedItem.id
+                            onFocused(focusedItem)
+                        },
+                        Modifier.focusRequester(requester),
+                    )
                 }
-                .focusGroup(),
-        ) {
-            items(
-                count = items.size,
-                key   = { index -> items[index].id },
-            ) { index ->
-                val item = items[index]
-                val requester = cardRequesters.getOrPut(item.id) { FocusRequester() }
-                card(
-                    item,
-                    { focusedItem ->
-                        focusedIndex = index
-                        lastFocusedId = focusedItem.id
-                        onFocused(focusedItem)
-                    },
-                    Modifier.focusRequester(requester),
-                )
+                extras.trailing?.let { trailing -> item(key = TRAILING_KEY) { trailing() } }
             }
-            extras.trailing?.let { trailing -> item(key = TRAILING_KEY) { trailing() } }
         }
     }
+}
+
+/** Para lo que ya se desplaza por su cuenta al mover el foco. */
+@OptIn(ExperimentalFoundationApi::class)
+internal val NoBringIntoView = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
 }
 
 private const val TRAILING_KEY = "rail:trailing"

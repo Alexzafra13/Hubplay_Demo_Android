@@ -20,8 +20,8 @@ import androidx.compose.runtime.Immutable
  * variant for it.
  */
 @Immutable
-sealed interface Content {
-    val id:          String
+sealed interface Content : RailItem {
+    override val id: String
     val kind:        MediaKind
     val title:       String
     val subtitle:    String?
@@ -289,12 +289,12 @@ enum class MediaKind {
  */
 @Immutable
 data class Person(
-    val id:        String,
+    override val id: String,
     val name:      String,
     val role:      String? = null,
     val character: String? = null,
     val imageUrl:  String? = null,
-)
+) : RailItem
 
 /**
  * A person profile + their filmography. Filmography entries reuse
@@ -323,3 +323,8 @@ data class StudioDetail(
     val logoUrl: String?       = null,
     val items:   List<Content> = emptyList(),
 )
+
+/** Lo que cabe en un rail: títulos, canales y personas. */
+interface RailItem {
+    val id: String
+}

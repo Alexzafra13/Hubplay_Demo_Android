@@ -6,7 +6,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.HomeRailContent
+import com.alex.hubplay.ui.home.components.NoBringIntoView
 import com.alex.hubplay.ui.theme.BgBase
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
@@ -60,12 +60,6 @@ private val RAILS_BOTTOM_FADE = 26.dp
 private val LAST_RAIL_BOTTOM_PAD = 16.dp
 
 private val BottomFade = Brush.verticalGradient(0f to Color.Transparent, 1f to BgBase)
-
-/** El desplazamiento vertical lo lleva [FollowActiveRail], no el foco de cada tarjeta. */
-@OptIn(ExperimentalFoundationApi::class)
-private val NoVerticalBringIntoView = object : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
-}
 
 /**
  * Los rails de Inicio. Columna con scroll y no perezosa: son pocos y así
@@ -98,7 +92,7 @@ internal fun HomeRailsColumn(
     KeepFocusInRails(rails, state)
 
     Box(modifier.onFocusChanged { state.hasFocus = it.hasFocus }) {
-        CompositionLocalProvider(LocalBringIntoViewSpec provides NoVerticalBringIntoView) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides NoBringIntoView) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()

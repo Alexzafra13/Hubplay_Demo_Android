@@ -67,7 +67,7 @@ fun DetailScreen(
         viewModel.tools.clearNotice()
     }
 
-    HoldTrailerWhileLoading(loading = ui.item == null && ui.error == null)
+    HoldTrailerWhileLoading(viewModel.itemId, loading = ui.item == null && ui.error == null)
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         val item = ui.item

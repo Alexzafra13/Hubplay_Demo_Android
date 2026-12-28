@@ -78,7 +78,7 @@ fun SeriesScreen(
         viewModel.tools.clearNotice()
     }
 
-    HoldTrailerWhileLoading(loading = ui.data?.series == null && ui.error == null)
+    HoldTrailerWhileLoading(viewModel.seriesId, loading = ui.data?.series == null && ui.error == null)
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         val data = ui.data
