@@ -46,18 +46,17 @@ private fun NavGraphBuilder.settingsRoute(nav: AppNav) {
                 popUpTo(Route.Home.path) { inclusive = true }
             }
         }
-        nav.Shell(null, settings = true) {
-            SettingsScreen(
-                viewModel = vm,
-                actions   = SettingsActions(
-                    onLogOut          = nav::logOut,
-                    onForgetServer    = forgetServer,
-                    onChangeProfile   = changeProfile,
-                    onReorderChannels = nav::openChannelOrder,
-                    onOpen            = { target -> nav.navController.navigate(target.route.path) },
-                ),
-            )
-        }
+        SettingsScreen(
+            viewModel = vm,
+            actions   = SettingsActions(
+                onBack            = nav::back,
+                onLogOut          = nav::logOut,
+                onForgetServer    = forgetServer,
+                onChangeProfile   = changeProfile,
+                onReorderChannels = nav::openChannelOrder,
+                onOpen            = { target -> nav.navController.navigate(target.route.path) },
+            ),
+        )
     }
 }
 
@@ -67,12 +66,10 @@ private fun NavGraphBuilder.homeLayoutRoute(nav: AppNav) {
         val vm = viewModel<HomeLayoutViewModel>(
             factory = HomeLayoutViewModel.factory(nav.container.homeRepository, nav.container.homeRailsStore),
         )
-        nav.Shell(null, settings = true) {
-            HomeLayoutScreen(
-                viewModel = vm,
-                onBack    = nav::back,
-            )
-        }
+        HomeLayoutScreen(
+            viewModel = vm,
+            onBack    = nav::back,
+        )
     }
 }
 
@@ -82,9 +79,7 @@ private fun NavGraphBuilder.devicesRoute(nav: AppNav) {
         val vm = viewModel<DevicesViewModel>(
             factory = DevicesViewModel.factory(nav.container.hubplayApi, nav.container.tokenStore),
         )
-        nav.Shell(null, settings = true) {
-            DevicesScreen(viewModel = vm, onBack = nav::back)
-        }
+        DevicesScreen(viewModel = vm, onBack = nav::back)
     }
 }
 
@@ -94,12 +89,10 @@ private fun NavGraphBuilder.trustedServersRoute(nav: AppNav) {
         val vm = viewModel<TrustedServersViewModel>(
             factory = TrustedServersViewModel.factory(nav.container.certPinStore),
         )
-        nav.Shell(null, settings = true) {
-            TrustedServersScreen(
-                viewModel = vm,
-                onBack    = nav::back,
-            )
-        }
+        TrustedServersScreen(
+            viewModel = vm,
+            onBack    = nav::back,
+        )
     }
 }
 

@@ -68,15 +68,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.R
 import com.alex.hubplay.ui.components.AuroraBackground
+import com.alex.hubplay.ui.components.BackPill
 import com.alex.hubplay.ui.components.GlassPane
 import com.alex.hubplay.ui.components.LensColumn
 import com.alex.hubplay.ui.components.LiquidLens
-import com.alex.hubplay.ui.components.ShellContentEntry
 import com.alex.hubplay.ui.components.TvButton
 import com.alex.hubplay.ui.whoiswatching.avatarColorFor
 import com.alex.hubplay.ui.whoiswatching.initialsOf
 
-/** Ajustes: los apartados a la izquierda y, a la derecha, lo del que está señalado. */
+/**
+ * Ajustes, a pantalla completa y sin el menú de la app: los apartados a la
+ * izquierda y, a la derecha, lo del que está señalado.
+ */
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, actions: SettingsActions) {
     val ui by viewModel.ui.collectAsState()
@@ -101,22 +104,27 @@ internal fun SettingsContent(ui: SettingsUiState, actions: SettingsActions, log:
     var inDetail by remember { mutableStateOf(false) }
 
     BackHandler(enabled = inDetail) { menu.requestFocus() }
-    ShellContentEntry { menu }
     LaunchedEffect(Unit) {
         withFrameNanos { }
         if (openedRow == null) runCatching { menu.requestFocus() }
     }
 
     AuroraBackground {
-        Text(
-            text       = stringResource(R.string.settings_title),
-            style      = MaterialTheme.typography.displaySmall,
-            color      = Color.White,
-            fontWeight = FontWeight.Bold,
-            modifier   = Modifier.padding(start = 50.dp, top = 36.dp),
-        )
         Row(
-            modifier              = Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 104.dp, bottom = 36.dp),
+            modifier              = Modifier.padding(start = 48.dp, top = 32.dp),
+            verticalAlignment     = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            BackPill(onBack = actions.onBack)
+            Text(
+                text       = stringResource(R.string.settings_title),
+                style      = MaterialTheme.typography.displaySmall,
+                color      = Color.White,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Row(
+            modifier              = Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 108.dp, bottom = 36.dp),
             horizontalArrangement = Arrangement.spacedBy(28.dp),
         ) {
             SectionMenu(selected = section, onSelect = { section = it }, entry = menu, detail = detail)
@@ -176,9 +184,9 @@ private fun SectionMenu(
                 onEnter = { entry.requestFocus() }
                 onExit = {
                     when (requestedFocusDirection) {
-                        FocusDirection.Right                   -> detail.requestFocus()
-                        FocusDirection.Up, FocusDirection.Down -> cancelFocusChange()
-                        else                                   -> Unit
+                        FocusDirection.Right -> detail.requestFocus()
+                        FocusDirection.Down  -> cancelFocusChange()
+                        else                 -> Unit
                     }
                 }
             },
@@ -385,6 +393,7 @@ internal class RowText(val label: String, val detail: String? = null, val icon: 
 /** Salidas de la pantalla de Ajustes hacia la navegación. */
 @Immutable
 class SettingsActions(
+    val onBack:            () -> Unit,
     val onLogOut:          () -> Unit,
     val onForgetServer:    () -> Unit,
     val onChangeProfile:   () -> Unit,
@@ -415,7 +424,7 @@ private fun CrashLogDialog(log: String, onDismiss: () -> Unit) {
     )
 }
 
-private val MENU_WIDTH = 240.dp
+private val MENU_WIDTH = 260.dp
 private val PANE_PADDING = 12.dp
 private val DETAIL_SLIDE = 18.dp
 private const val DETAIL_ENTER_MS = 220

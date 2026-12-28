@@ -21,7 +21,8 @@ subtítulos y un tráiler.
 
 ## Ajustes nuevos, de cristal (2026-12-27)
 
-Apartados a la izquierda y sus filas a la derecha (`SettingsScreen`); las
+A pantalla completa y sin el menú de la app (dos menús a la vez se pisaban):
+apartados a la izquierda y sus filas a la derecha (`SettingsScreen`); las
 subpantallas comparten `SettingsSubscreen`. Dos piezas para reutilizar:
 - `GlassPane` (`ui/components/Glass.kt`): la refracción se calcula una vez,
   fuera del hilo principal, y queda en una textura. Solo sirve sobre
@@ -29,8 +30,13 @@ subpantallas comparten `SettingsSubscreen`. Dos piezas para reutilizar:
 - `LensColumn` (`LiquidLens.kt`): una sola pastilla de foco que viaja entre
   filas y se estira. El color del texto se lee al dibujar.
 
-**Falta en la Mi TV**: fluidez al bajar por las filas y al cambiar de
-apartado. Siguiente candidato para el cristal: los botones de la ficha.
+Medido en la Mi TV: ~4 % de frames con tirón y 9-10 ms de GPU. **Pendiente**:
+el parón de ~450 ms al abrir Ajustes la primera vez; falta probar vídeo,
+sonido y subtítulos con las versiones nuevas. Siguiente candidato para el
+cristal: los botones de la ficha.
+
+A Inicio se vuelve con `popBackStack`, no con `navigate` + `restoreState`:
+restauraba lo que había encima y "Inicio" no se movía de Ajustes.
 
 ## Rendimiento, caché y mando (2026-12-25)
 

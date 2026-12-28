@@ -35,7 +35,7 @@ import com.alex.hubplay.ui.components.LiquidLens
 internal fun SettingsSubscreen(title: String, help: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     AuroraBackground {
         Column(
-            modifier            = Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 32.dp),
+            modifier            = Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
