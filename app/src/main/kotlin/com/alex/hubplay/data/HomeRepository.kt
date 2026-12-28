@@ -313,7 +313,7 @@ class HomeRepositoryImpl(
             name    = data.name,
             slug    = data.slug,
             logoUrl = absolutize(data.logoUrl, server),
-            items   = data.items.map { it.toContent(server) },
+            items   = data.items.map { it.toTitle(server) },
         )
     }
 

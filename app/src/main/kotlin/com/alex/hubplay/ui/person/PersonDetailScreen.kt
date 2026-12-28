@@ -1,19 +1,14 @@
 package com.alex.hubplay.ui.person
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -23,130 +18,57 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.alex.hubplay.R
 import com.alex.hubplay.data.MediaKind
 import com.alex.hubplay.data.PersonDetail
-import com.alex.hubplay.ui.catalog.PosterGrid
-import com.alex.hubplay.ui.components.BackPill
+import com.alex.hubplay.ui.catalog.TitleStage
 import com.alex.hubplay.ui.components.CenteredSpinner
 import com.alex.hubplay.ui.components.ErrorState
-import com.alex.hubplay.ui.theme.BgBase
+import com.alex.hubplay.ui.components.StageName
 import com.alex.hubplay.ui.theme.BgElevated
+import com.alex.hubplay.ui.theme.TextSecondary
 
-/**
- * Person profile + filmography. Reached by tapping a cast/crew card on
- * the Detail screen. Header is a circular avatar + name + role; the body
- * is the same poster grid the catalogue uses, so tapping a film jumps to
- * its real Detail / Series screen via [onOpenItem].
- */
+/** Alguien del reparto o del equipo y sus títulos en la biblioteca. */
 @Composable
-fun PersonDetailScreen(
-    viewModel:  PersonDetailViewModel,
-    onOpenItem: (String, MediaKind) -> Unit,
-    onBack:     () -> Unit,
-) {
+fun PersonDetailScreen(viewModel: PersonDetailViewModel, onOpenItem: (String, MediaKind) -> Unit) {
     val ui by viewModel.ui.collectAsState()
-
-    Surface(modifier = Modifier.fillMaxSize(), color = BgBase) {
-        when {
-            ui.isLoading     -> CenteredSpinner()
-            ui.error != null -> ErrorState(message = ui.error!!, onRetry = viewModel::load)
-            ui.person != null -> PersonContent(
-                person     = ui.person!!,
-                onOpenItem = onOpenItem,
-                onBack     = onBack,
-            )
+    val person = ui.person
+    val error = ui.error
+    when {
+        person != null -> TitleStage(person.filmography, stringResource(R.string.person_no_filmography), onOpenItem) {
+            PersonMark(person)
         }
+        error != null  -> ErrorState(message = error, onRetry = viewModel::load)
+        else           -> CenteredSpinner()
     }
 }
 
 @Composable
-private fun PersonContent(
-    person:     PersonDetail,
-    onOpenItem: (String, MediaKind) -> Unit,
-    onBack:     () -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        PersonHeader(person = person, onBack = onBack)
-
-        if (person.filmography.isEmpty()) {
-            EmptyFilmography()
-        } else {
-            PosterGrid(items = person.filmography, onOpenItem = onOpenItem)
-        }
-    }
-}
-
-@Composable
-private fun PersonHeader(person: PersonDetail, onBack: () -> Unit) {
-    Row(
-        modifier          = Modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp, top = 20.dp, end = 24.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BackPill(onBack = onBack)
-        Spacer(Modifier.width(20.dp))
-        Box(
-            modifier         = Modifier
-                .size(72.dp)
-                .clip(CircleShape)
-                .background(BgElevated),
-            contentAlignment = Alignment.Center,
-        ) {
+private fun PersonMark(person: PersonDetail) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(BgElevated), contentAlignment = Alignment.Center) {
             if (person.imageUrl != null) {
                 AsyncImage(
                     model              = person.imageUrl,
-                    contentDescription = person.name,
+                    contentDescription = null,
                     contentScale       = ContentScale.Crop,
                     modifier           = Modifier.fillMaxSize(),
                 )
             } else {
-                Text(
-                    text  = person.name.take(1).uppercase(),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(person.name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = TextSecondary)
             }
         }
-        Spacer(Modifier.width(16.dp))
         Column {
-            Text(
-                text       = person.name,
-                style      = MaterialTheme.typography.headlineMedium,
-                color      = MaterialTheme.colorScheme.onBackground,
-                fontWeight = FontWeight.Bold,
-                maxLines   = 1,
-                overflow   = TextOverflow.Ellipsis,
-            )
-            val typeLabel = when (person.type?.lowercase()) {
+            StageName(person.name, logoUrl = null)
+            val role = when (person.type?.lowercase()) {
                 "actor"    -> stringResource(R.string.person_role_actor)
                 "director" -> stringResource(R.string.person_role_director)
                 "writer"   -> stringResource(R.string.person_role_writer)
                 else       -> person.type
             }
-            typeLabel?.takeIf { it.isNotBlank() }?.let {
-                Text(
-                    text  = it,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            if (!role.isNullOrBlank()) Text(role, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
         }
-    }
-}
-
-@Composable
-private fun EmptyFilmography() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(
-            text  = stringResource(R.string.person_no_filmography),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }

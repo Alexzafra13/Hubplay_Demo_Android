@@ -98,11 +98,7 @@ private fun NavGraphBuilder.personRoute(nav: AppNav) {
             factory = PersonDetailViewModel.factory(nav.container.homeRepository, personId),
         )
         nav.Shell(null) {
-            PersonDetailScreen(
-                viewModel  = vm,
-                onOpenItem = nav::openItem,
-                onBack     = nav::back,
-            )
+            PersonDetailScreen(viewModel = vm, onOpenItem = nav::openItem)
         }
     }
 }
@@ -121,11 +117,7 @@ private fun NavGraphBuilder.studioRoute(nav: AppNav) {
             factory = StudioDetailViewModel.factory(nav.container.homeRepository, slug),
         )
         nav.Shell(null) {
-            StudioDetailScreen(
-                viewModel  = vm,
-                onOpenItem = nav::openItem,
-                onBack     = nav::back,
-            )
+            StudioDetailScreen(viewModel = vm, onOpenItem = nav::openItem)
         }
     }
 }

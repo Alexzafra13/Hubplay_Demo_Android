@@ -11,6 +11,14 @@
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
 
+## Estudio y persona a pantalla completa (2026-12-29)
+
+- `TitleStage`: la escena de las sagas con una rejilla de ocho por fila debajo.
+  Sin botón de volver: basta el del mando.
+- Fondo, sinopsis, nota y progreso los manda el servidor desde HubPlay_demo #630;
+  con uno anterior sale solo el título y el año, sin imagen.
+- **Falta en la Mi TV** con el servidor actualizado.
+
 ## Un solo buscador (2026-12-28)
 
 - `SearchScreen` busca a la vez en biblioteca, online, amigos y canales

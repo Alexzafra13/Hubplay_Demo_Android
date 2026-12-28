@@ -20,16 +20,19 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.alex.hubplay.R
+import com.alex.hubplay.data.Content
 import com.alex.hubplay.ui.home.components.HomeBackdrop
 import com.alex.hubplay.ui.home.heroScrim
 import com.alex.hubplay.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
 
-// Episodios de una serie y películas de una saga se ven igual: lo que tiene el
+// Episodios de una serie, sagas, estudios y personas se ven igual: lo que tiene el
 // foco llena la pantalla y la fila para moverse va debajo.
 
 /** El fondo; se cambia al parar, no por cada tarjeta que se pasa de largo. */
@@ -69,9 +72,27 @@ internal fun StageName(title: String, logoUrl: String?, modifier: Modifier = Mod
 
 internal class StageText(val id: String, val title: String, val meta: List<HeroMeta>, val overview: String?)
 
+/** Título, "1977 · 121 min · ★ 8,2" y su sinopsis (o [fallback], si no tiene). */
 @Composable
-internal fun StageInfo(text: StageText?, modifier: Modifier = Modifier) {
-    Box(modifier.widthIn(max = 500.dp), contentAlignment = Alignment.BottomStart) {
+internal fun stageText(item: Content, fallback: String? = null): StageText {
+    val movie = item as? Content.Movie
+    val minutes = (movie?.durationSec ?: 0L) / SECONDS_PER_MINUTE
+    return StageText(
+        id       = item.id,
+        title    = item.title,
+        meta     = listOfNotNull(
+            item.year?.let { HeroMeta(it.toString()) },
+            minutes.takeIf { it > 0 }?.let { HeroMeta(stringResource(R.string.series_episode_duration_short, it)) },
+            item.rating?.let { HeroMeta("★ ${"%.1f".format(it)}", accent = true) },
+            if (movie?.watched == true) HeroMeta(stringResource(R.string.series_episode_watched)) else null,
+        ),
+        overview = item.overview?.takeIf { it.isNotBlank() } ?: fallback,
+    )
+}
+
+@Composable
+internal fun StageInfo(text: StageText?, modifier: Modifier = Modifier, alignment: Alignment = Alignment.BottomStart) {
+    Box(modifier.widthIn(max = 500.dp), contentAlignment = alignment) {
         if (text == null) return@Box
         AnimatedContent(
             targetState    = text,
@@ -106,5 +127,6 @@ internal fun StageInfo(text: StageText?, modifier: Modifier = Modifier) {
 
 /** Se lee sobre cualquier imagen; el gris de siempre se perdía en las claras. */
 private const val OVERVIEW_ALPHA = 0.82f
+private const val SECONDS_PER_MINUTE = 60
 private const val INFO_FADE_MS = 220
 private const val BACKDROP_REST_MS = 180L
