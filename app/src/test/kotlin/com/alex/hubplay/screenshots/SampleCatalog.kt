@@ -109,7 +109,7 @@ object SampleCatalog {
     val continueWatching: List<Content.Resumable> = listOf(
         movies[1].copy(progressPct = 0.42f, resumePosSec = 2646),
         Content.Episode(
-            id = "e1",
+            id = "s1-season2-e4",
             title = "Distrito Siete",
             subtitle = "S2 · E4 · La llave",
             posterUrl = still("e1"),
@@ -232,9 +232,10 @@ open class SampleHomeRepository : HomeRepository {
                     episodeNumber = e,
                     durationSec = 2700L + e * 60,
                     seriesId = parentId.substringBefore("-season"),
+                    watched = season == 1 || season == 2 && e < 4,
+                    progressPct = if (season == 2 && e == 4) 0.7f else 0f,
+                    resumePosSec = if (season == 2 && e == 4) 2100 else 0,
                     parentId = parentId,
-                    progressPct = if (season == 1 && e <= 2) 1f else if (season == 1 && e == 3) 0.4f else 0f,
-                    watched = season == 1 && e <= 2,
                 )
             }
         }

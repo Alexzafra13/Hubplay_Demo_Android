@@ -111,6 +111,7 @@ class OnlineScreenshots : ScreenshotTest() {
         settle(2500)
         focusText("Episodios")
         snap("online_03_detail")
+        press(KEYCODE_DPAD_RIGHT)
         press(KEYCODE_DPAD_CENTER, settleMs = 1500)
         snap("online_04_episodes")
     }

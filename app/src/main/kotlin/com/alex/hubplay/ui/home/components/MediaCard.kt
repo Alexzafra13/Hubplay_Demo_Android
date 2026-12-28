@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -50,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
+import com.alex.hubplay.R
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.BgCard
@@ -113,7 +118,7 @@ fun MediaCard(
     onClick:      (Content) -> Unit,
     style:        CardStyle = CardStyle.Landscape,
     slotWidth:    Dp        = style.defaultWidth,
-    showCaption:  Boolean   = true,
+    caption:      String?   = null,
     modifier:     Modifier  = Modifier,
 ) {
     // Solo Movie + Episode (Resumable) llevan progreso; series y canales no.
@@ -188,24 +193,18 @@ fun MediaCard(
                     modifier           = Modifier.fillMaxSize(),
                 )
             }
-            if (progressPct > 0f) ProgressStripe(progressPct = progressPct)
+            WatchState(watched = (item as? Content.Episode)?.watched == true, progressPct = progressPct)
             (item as? Content.Collection)?.subtitle?.let { CountBadge(text = it) }
             if (LocalSharedBadge.current) {
                 (item as? Content.Shared)?.peerName?.takeIf { it.isNotBlank() }?.let { SharedBadge(peerName = it) }
             }
         }
 
-        if (showCaption) {
-            CardCaption(
-                title = item.displayTitle,
-                code = when (item) {
-                    is Content.Episode -> episodeCode(item)
-                    is Content.Shared  -> sharedEpisodeCode(item)
-                    else               -> null
-                },
-                focused = focused,
-            )
-        }
+        CardCaption(
+            title   = caption ?: item.displayTitle,
+            code    = if (caption == null) captionCode(item) else null,
+            focused = focused,
+        )
     }
 }
 
@@ -305,6 +304,38 @@ private fun BoxScope.ProgressStripe(progressPct: Float) {
             drawStopIndicator = {},
         )
     }
+}
+
+@Composable
+private fun captionCode(item: Content): String? = when (item) {
+    is Content.Episode -> episodeCode(item)
+    is Content.Shared  -> sharedEpisodeCode(item)
+    else               -> null
+}
+
+/** Visto, o por dónde vas. */
+@Composable
+private fun BoxScope.WatchState(watched: Boolean, progressPct: Float) {
+    if (watched) {
+        WatchedBadge()
+    } else if (progressPct > 0f) {
+        ProgressStripe(progressPct = progressPct)
+    }
+}
+
+@Composable
+private fun BoxScope.WatchedBadge() {
+    Icon(
+        imageVector        = Icons.Default.Check,
+        contentDescription = stringResource(R.string.series_episode_watched),
+        tint               = Color.White,
+        modifier           = Modifier
+            .align(Alignment.TopEnd)
+            .padding(8.dp)
+            .size(20.dp)
+            .background(Color.Black.copy(alpha = SHARED_BADGE_ALPHA), CircleShape)
+            .padding(3.dp),
+    )
 }
 
 /** Píldora "5 películas" abajo a la derecha en las carátulas de colección. */

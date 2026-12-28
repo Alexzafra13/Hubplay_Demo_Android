@@ -126,7 +126,7 @@ private fun Content.LiveChannel.toLiveChannel() = LiveChannel(
 )
 
 /** Sombra a la izquierda (título) y abajo (rails), en una sola pasada. */
-private fun Modifier.heroScrim(heightFraction: () -> Float): Modifier = bakedScrim("home", heightFraction) {
+internal fun Modifier.heroScrim(heightFraction: () -> Float): Modifier = bakedScrim("home", heightFraction) {
     val leftWidth = size.width * LEFT_FRACTION
     val top = size.height * BOTTOM_FROM
     drawRect(

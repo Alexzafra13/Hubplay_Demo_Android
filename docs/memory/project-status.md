@@ -23,6 +23,16 @@ Al acabar, el fondo vuelve en 1,6 s (`TRAILER_END_FADE_MS`) sobre el vídeo
 entero, y el sonido baja a la vez; la página avisa 2 s antes del final.
 En la vista previa de la ficha el logo baja a la esquina y el velo se quita.
 
+## Episodios a pantalla completa (2026-12-28)
+
+- `SeriesEpisodesPanel` (propias, de amigos y online): el episodio enfocado
+  llena el fondo, temporadas en una barra de cristal y episodios en `BaseRail`.
+- Se abre en el que toca ver; al volver del reproductor, en el que se abrió.
+  Pasar por una temporada ya enseña los suyos.
+- `LiquidLens(horizontal = true)` + `LensRow` para pestañas. `glassBar` es el
+  cristal sobre fotos: velo y canto, sin refracción (no hay fondo conocido).
+- **Falta en la Mi TV**: verlo con fotogramas reales y medir la fluidez.
+
 ## Ficha: filas y vuelta atrás (2026-12-28)
 
 - Reparto, saga y "Más como esto" usan `BaseRail`, el de Inicio (antes
