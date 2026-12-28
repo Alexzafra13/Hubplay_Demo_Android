@@ -1,5 +1,6 @@
 package com.alex.hubplay.data
 
+import com.alex.hubplay.data.api.dto.CollectionDetailDto
 import com.alex.hubplay.data.api.dto.CollectionListEntryDto
 import com.alex.hubplay.data.api.dto.ContinueWatchingEntryDto
 import com.alex.hubplay.data.api.dto.ItemDetailDto
@@ -9,6 +10,7 @@ import com.alex.hubplay.data.api.dto.LiveNowChannelDto
 import com.alex.hubplay.data.api.dto.NextUpItemDto
 import com.alex.hubplay.data.api.dto.PersonFilmographyEntryDto
 import com.alex.hubplay.data.api.dto.PersonRefDto
+import com.alex.hubplay.data.api.dto.ProgressDto
 import com.alex.hubplay.data.api.dto.UserDataDto
 
 // De lo que manda el servidor a [Content], con las imágenes ya absolutas
@@ -382,6 +384,18 @@ internal fun CollectionListEntryDto.toDomain(server: String) = CollectionSummary
     itemCount   = itemCount,
     posterUrl   = absolutize(posterUrl, server),
     backdropUrl = absolutize(backdropUrl, server, IMG_W_BACKDROP),
+)
+
+internal fun CollectionDetailDto.toDomain(server: String) = CollectionDetail(
+    id          = id,
+    tmdbId      = tmdbId,
+    name        = name,
+    overview    = overview,
+    posterUrl   = absolutize(posterUrl, server),
+    backdropUrl = absolutize(backdropUrl, server, IMG_W_BACKDROP),
+    items       = items.map {
+        it.copy(userData = UserDataDto(played = it.played, progress = ProgressDto(it.positionTicks))).toContent(server)
+    },
 )
 
 private const val PERCENT = 100f

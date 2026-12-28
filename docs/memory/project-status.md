@@ -11,6 +11,18 @@
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
 
+## Reproductor, botones y sagas de cristal (2026-12-28)
+
+- Reproductor: al centro lo que mueve la película, a la derecha audio,
+  subtítulos y opciones, a la izquierda el tiempo. "Saltar intro", sobre la barra.
+- Piezas: `GlassCapsule` + `GlassIcon` (iconos con la gota), `HeroGlassButton`
+  (único botón de píldora; `primary`, teñido) y `liquidBar` (toda barra de lo visto).
+- Saga: `FocusStage`, la misma escena que los episodios. Antes pintaba una capa
+  y un degradado a pantalla completa en cada fotograma.
+- `/collections/{id}` manda `played` y `position_ticks` fuera de `user_data`.
+- **Falta en la Mi TV**: la saga, la barra con un vídeo de verdad (el salto
+  estirado) y su fluidez.
+
 ## Tráileres enteros y logo en la esquina (2026-12-28)
 
 Se cortaban a los ~42 s en todas partes: YouTube comprueba el navegador y,

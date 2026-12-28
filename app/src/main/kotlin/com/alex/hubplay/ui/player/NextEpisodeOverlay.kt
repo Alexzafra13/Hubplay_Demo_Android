@@ -31,7 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alex.hubplay.R
-import com.alex.hubplay.ui.components.HeroCtaButton
+import com.alex.hubplay.ui.components.HeroGlassButton
 import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.TextPrimary
 import com.alex.hubplay.ui.theme.TextSecondary
@@ -107,17 +107,16 @@ fun NextEpisodeOverlay(
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HeroCtaButton(
+            HeroGlassButton(
                 label          = stringResource(R.string.player_next_episode_play_now),
                 icon           = Icons.Filled.PlayArrow,
                 primary        = true,
                 onClick        = onPlayNow,
                 modifier       = Modifier.focusRequester(playFocus),
             )
-            HeroCtaButton(
+            HeroGlassButton(
                 label   = stringResource(R.string.player_next_episode_cancel),
                 icon    = Icons.Filled.Close,
-                primary = false,
                 onClick = onCancel,
             )
         }

@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -56,7 +56,8 @@ import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.alex.hubplay.R
 import com.alex.hubplay.data.Content
-import com.alex.hubplay.ui.theme.Accent
+import com.alex.hubplay.ui.components.liquidBar
+import com.alex.hubplay.ui.components.tubeAtBottom
 import com.alex.hubplay.ui.theme.BgCard
 import com.alex.hubplay.ui.theme.BgElevated
 import com.alex.hubplay.ui.theme.TextMuted
@@ -281,30 +282,18 @@ private fun BoxScope.ArtworkPlaceholder(title: String) {
     }
 }
 
-/** Barra fina de progreso, separada del canto: pegada a él la tapaba el borde de foco. */
+/** Barra de lo visto, separada del canto: pegada a él la tapaba el borde de foco. */
 @Composable
 private fun BoxScope.ProgressStripe(progressPct: Float) {
     Box(
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .padding(horizontal = 8.dp, vertical = 7.dp)
-            .fillMaxWidth()
-            .height(3.dp)
-            .background(Color.Black.copy(alpha = 0.5f)),
-    ) {
-        LinearProgressIndicator(
-            progress   = { progressPct },
-            modifier   = Modifier
-                .fillMaxWidth()
-                .height(3.dp),
-            color      = Accent,
-            trackColor = Color.Transparent,
-            gapSize    = 0.dp,
-            // El punto del final es de Material: aquí solo confunde.
-            drawStopIndicator = {},
-        )
-    }
+        modifier = Modifier.matchParentSize().drawBehind {
+            liquidBar(tubeAtBottom(4.dp.toPx(), 8.dp.toPx(), 8.dp.toPx()), progressPct, track = StripeTrack)
+        },
+    )
 }
+
+/** Oscura: sobre un fotograma claro, una pista blanca no se vería. */
+private val StripeTrack = Color.Black.copy(alpha = 0.5f)
 
 @Composable
 private fun captionCode(item: Content): String? = when (item) {
@@ -349,8 +338,7 @@ private fun BoxScope.CountBadge(text: String) {
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .padding(6.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = SHARED_BADGE_ALPHA))
+            .background(Color.Black.copy(alpha = SHARED_BADGE_ALPHA), CircleShape)
             .padding(horizontal = 7.dp, vertical = 2.dp),
     )
 }
@@ -366,8 +354,7 @@ private fun BoxScope.SharedBadge(peerName: String) {
         modifier = Modifier
             .align(Alignment.TopStart)
             .padding(6.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = SHARED_BADGE_ALPHA))
+            .background(Color.Black.copy(alpha = SHARED_BADGE_ALPHA), CircleShape)
             .padding(horizontal = 7.dp, vertical = 2.dp),
     ) {
         Box(

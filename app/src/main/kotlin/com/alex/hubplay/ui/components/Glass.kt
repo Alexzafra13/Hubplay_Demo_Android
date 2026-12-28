@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toIntSize
+import com.alex.hubplay.ui.theme.Accent
+import com.alex.hubplay.ui.theme.AccentLight
 import com.alex.hubplay.ui.theme.BgBase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,9 +83,9 @@ fun GlassPane(
  * Cristal sobre una foto: no hay fondo conocido que refractar, así que solo
  * velo y canto con luz. Una pasada pequeña; sin desenfoque.
  */
-fun Modifier.glassBar(shape: Shape): Modifier = this
+fun Modifier.glassBar(shape: Shape, fill: Brush = BarFill): Modifier = this
     .clip(shape)
-    .background(BarFill)
+    .background(fill)
     .border(1.dp, RimBrush, shape)
 
 /** Fondo con manchas de color muy apagadas: lo que el cristal deforma. */
@@ -204,7 +206,12 @@ private fun pack(r: Float, g: Float, b: Float): Int =
 val GLASS_PANE_CORNER = 28.dp
 
 private val PaneFallback = Color(0xFF111725)
-private val BarFill = Brush.verticalGradient(
+
+/** El mismo cristal teñido del acento: la acción principal. */
+internal val TintedGlass = Brush.verticalGradient(
+    listOf(AccentLight.copy(alpha = 0.62f), Accent.copy(alpha = 0.62f)),
+)
+internal val BarFill = Brush.verticalGradient(
     listOf(Color(0xFF3A4256).copy(alpha = 0.62f), Color(0xFF141926).copy(alpha = 0.62f)),
 )
 private val RimBrush = Brush.linearGradient(

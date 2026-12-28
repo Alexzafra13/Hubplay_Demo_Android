@@ -47,6 +47,9 @@ data class ItemSummaryDto(
     @Json(name = "season_number")    val seasonNumber:    Int?    = null,
     @Json(name = "episode_number")   val episodeNumber:   Int?    = null,
     @Json(name = "user_data")        val userData:        UserDataDto? = null,
+    // Solo en /collections/{id}, fuera de user_data.
+    val played:                                            Boolean? = null,
+    @Json(name = "position_ticks")   val positionTicks:   Long?   = null,
 )
 
 /**
