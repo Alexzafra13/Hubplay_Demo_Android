@@ -26,11 +26,23 @@ data class IdentifyState(
 data class MetadataToolsState(
     /** El usuario puede editar metadatos (admin o `can_edit_metadata`). */
     val canEditMetadata: Boolean        = false,
+    /** El usuario puede cambiar carátula, fondo y logo. */
+    val canChangeArtwork: Boolean       = false,
+    /** Menú ⋮ de la ficha. */
+    val menuOpen:        Boolean        = false,
+    /** "Cambiar imágenes" abierto. `null` = cerrado. */
+    val artwork:         ArtworkState?  = null,
     /** Diálogo "Identificar" abierto. `null` = cerrado. */
     val identify:        IdentifyState? = null,
     /** Aviso transitorio (Toast). La pantalla lo limpia al mostrarlo. */
     val notice:          String?        = null,
-)
+) {
+    /** Hay algo que ofrecer en ⋮. */
+    val hasMenu: Boolean get() = canEditMetadata || canChangeArtwork
+
+    /** Hay algo abierto encima de la ficha. */
+    val isOpen: Boolean get() = menuOpen || identify != null || artwork != null
+}
 
 /**
  * Permiso de metadatos + "Actualizar metadatos" + "Identificar" contra
@@ -47,15 +59,26 @@ class ItemMetadataController(
     private val _state = MutableStateFlow(MetadataToolsState())
     val state: StateFlow<MetadataToolsState> = _state.asStateFlow()
 
-    /** Falla en silencio: sin permiso confirmado, el lápiz no se enseña. */
+    val artwork: ArtworkController? =
+        repository.artwork?.let { ArtworkController(scope, it, itemId, _state, onItemChanged) }
+
+    fun openMenu() = _state.update { it.copy(menuOpen = true) }
+
+    fun closeMenu() = _state.update { it.copy(menuOpen = false) }
+
+    /** Falla en silencio: sin permiso confirmado, ⋮ no se enseña. */
     fun loadPermissions() {
         scope.launch {
             runCatching { repository.fetchCanEditMetadata() }
                 .onSuccess { can -> _state.update { it.copy(canEditMetadata = can) } }
+            if (artwork == null) return@launch
+            runCatching { repository.fetchCanChangeArtwork() }
+                .onSuccess { can -> _state.update { it.copy(canChangeArtwork = can) } }
         }
     }
 
     fun refreshMetadata() {
+        closeMenu()
         scope.launch {
             runCatching { repository.refreshItemMetadata(itemId) }
                 .onSuccess {
@@ -72,7 +95,7 @@ class ItemMetadataController(
     fun openIdentify(title: String, year: Int?) = searchCandidates(query = identifyQuery(title), year = year)
 
     fun searchCandidates(query: String, year: Int?) {
-        _state.update { it.copy(identify = IdentifyState(query = query, year = year, loading = true)) }
+        _state.update { it.copy(menuOpen = false, identify = IdentifyState(query = query, year = year, loading = true)) }
         scope.launch {
             runCatching { repository.fetchIdentifyCandidates(itemId, query, year) }
                 .onSuccess { list -> updateIdentify { it.copy(candidates = list, loading = false) } }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -81,13 +82,14 @@ class PanelLevel(
     val initialFocus: FocusRequester? = null,
 )
 
-/** Panel con [title] y el contenido del nivel [level]. */
+/** Panel con [title] y el contenido del nivel [level]. [tall]: de arriba abajo; sobre un vídeo, solo lo que ocupe. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun BoxScope.SidePanel(
     title:     String,
     onDismiss: () -> Unit,
     level:     PanelLevel = PanelLevel(),
+    tall:      Boolean = false,
     content:   @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = level.onBack ?: onDismiss)
@@ -110,7 +112,7 @@ fun BoxScope.SidePanel(
             }
             .padding(PANEL_MARGIN)
             .width(PANEL_WIDTH)
-            .heightIn(min = minHeight)
+            .then(if (tall) Modifier.fillMaxHeight() else Modifier.heightIn(min = minHeight))
             .onSizeChanged { tallest = maxOf(tallest, it.height) },
         behind   = rememberVideoTint(),
     ) {

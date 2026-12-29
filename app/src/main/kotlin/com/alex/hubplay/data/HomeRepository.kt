@@ -57,6 +57,10 @@ interface HomeRepository {
 
     /** `true` si el usuario del token puede editar metadatos (admin o permiso explícito). */
     suspend fun fetchCanEditMetadata(): Boolean
+
+    /** Cambiar carátula, fondo y logo; `null` = no se puede desde aquí. */
+    val artwork: ArtworkSource? get() = null
+    suspend fun fetchCanChangeArtwork(): Boolean = false
     suspend fun refreshItemMetadata(itemId: String)
     suspend fun fetchIdentifyCandidates(itemId: String, query: String?, year: Int?): List<IdentifyCandidate>
     suspend fun identifyItem(itemId: String, externalId: String)
@@ -71,6 +75,7 @@ class HomeRepositoryImpl(
     private val api:        HubplayApi,
     private val tokenStore: TokenStore,
     override val saved:     HomeRepository? = null,
+    override val artwork:   ArtworkSource?  = null,
 ) : HomeRepository {
 
     override suspend fun fetchContinueWatching(): List<Content.Resumable> {
@@ -275,6 +280,7 @@ class HomeRepositoryImpl(
     }
 
     override suspend fun fetchCanEditMetadata(): Boolean = metadataTools.fetchCanEditMetadata()
+    override suspend fun fetchCanChangeArtwork(): Boolean = metadataTools.fetchCanChangeArtwork()
     override suspend fun refreshItemMetadata(itemId: String) = metadataTools.refreshItemMetadata(itemId)
     override suspend fun fetchIdentifyCandidates(itemId: String, query: String?, year: Int?): List<IdentifyCandidate> =
         metadataTools.fetchIdentifyCandidates(itemId, query, year)

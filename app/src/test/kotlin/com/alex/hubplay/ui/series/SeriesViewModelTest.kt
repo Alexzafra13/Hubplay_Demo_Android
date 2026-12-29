@@ -123,5 +123,6 @@ class SeriesViewModelTest {
         override suspend fun fetchNextUp() = emptyList<Content.Episode>()
         override suspend fun fetchRecommendations(itemId: String) = emptyList<Content>()
         override suspend fun fetchCanEditMetadata() = false
+        override val artwork = null
     }
 }

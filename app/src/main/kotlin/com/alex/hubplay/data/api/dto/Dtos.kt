@@ -704,6 +704,7 @@ data class MeDto(
     val id:                                              String? = null,
     val role:                                            String? = null,
     @Json(name = "can_edit_metadata") val canEditMetadata: Boolean? = null,
+    @Json(name = "can_change_artwork") val canChangeArtwork: Boolean? = null,
 )
 
 // ─── Identify (rematch contra TMDb) ─────────────────────────────────────────

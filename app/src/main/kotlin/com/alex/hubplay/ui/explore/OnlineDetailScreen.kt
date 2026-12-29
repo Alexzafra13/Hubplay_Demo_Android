@@ -137,12 +137,12 @@ private fun OnlineHero(
         item    = item,
         header  = HeroHeader(sectionLabel = stringResource(R.string.online_section), meta = { OnlineMetaRow(meta) }),
         ctas    = ctas,
-        toggles = HeroToggles(showWatched = false, canEditMetadata = false, showFavorite = false),
+        toggles = HeroToggles(showWatched = false, showMenu = false, showFavorite = false),
         actions = HeroActions(
             onBack           = onBack,
             onToggleFavorite = {},
             onToggleWatched  = null,
-            onIdentify       = {},
+            onMenu           = {},
         ),
         nav     = HeroNav(
             onOpenCollection = {},

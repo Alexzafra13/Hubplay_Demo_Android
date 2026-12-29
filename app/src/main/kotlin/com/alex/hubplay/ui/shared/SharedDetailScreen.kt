@@ -171,12 +171,12 @@ private fun SharedHero(
         item    = item.copy(subtitle = null),
         header  = HeroHeader(meta = { SharedMetaRow(item) }),
         ctas    = ctas,
-        toggles = HeroToggles(showWatched = false, canEditMetadata = false, showFavorite = false),
+        toggles = HeroToggles(showWatched = false, showMenu = false, showFavorite = false),
         actions = HeroActions(
             onBack           = onBack,
             onToggleFavorite = {},
             onToggleWatched  = null,
-            onIdentify       = {},
+            onMenu           = {},
         ),
         nav     = NoNav,
     )

@@ -72,7 +72,7 @@ internal fun StageName(title: String, logoUrl: String?, modifier: Modifier = Mod
 
 internal class StageText(val id: String, val title: String, val meta: List<HeroMeta>, val overview: String?)
 
-/** Título, "1977 · 121 min · ★ 8,2" y su sinopsis (o [fallback], si no tiene). */
+/** Título, "1977 · 121 min · TMDB 8,2" y su sinopsis (o [fallback], si no tiene). */
 @Composable
 internal fun stageText(item: Content, fallback: String? = null): StageText {
     val movie = item as? Content.Movie
@@ -83,7 +83,7 @@ internal fun stageText(item: Content, fallback: String? = null): StageText {
         meta     = listOfNotNull(
             item.year?.let { HeroMeta(it.toString()) },
             minutes.takeIf { it > 0 }?.let { HeroMeta(stringResource(R.string.series_episode_duration_short, it)) },
-            item.rating?.let { HeroMeta("★ ${"%.1f".format(it)}", accent = true) },
+            item.rating?.let(::tmdbRating),
             if (movie?.watched == true) HeroMeta(stringResource(R.string.series_episode_watched)) else null,
         ),
         overview = item.overview?.takeIf { it.isNotBlank() } ?: fallback,
@@ -91,7 +91,12 @@ internal fun stageText(item: Content, fallback: String? = null): StageText {
 }
 
 @Composable
-internal fun StageInfo(text: StageText?, modifier: Modifier = Modifier, alignment: Alignment = Alignment.BottomStart) {
+internal fun StageInfo(
+    text:          StageText?,
+    modifier:      Modifier = Modifier,
+    alignment:     Alignment = Alignment.BottomStart,
+    overviewLines: Int = 3,
+) {
     Box(modifier.widthIn(max = 500.dp), contentAlignment = alignment) {
         if (text == null) return@Box
         AnimatedContent(
@@ -116,7 +121,7 @@ internal fun StageInfo(text: StageText?, modifier: Modifier = Modifier, alignmen
                         text     = shown.overview,
                         style    = MaterialTheme.typography.bodyMedium,
                         color    = TextPrimary.copy(alpha = OVERVIEW_ALPHA),
-                        maxLines = 3,
+                        maxLines = overviewLines,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

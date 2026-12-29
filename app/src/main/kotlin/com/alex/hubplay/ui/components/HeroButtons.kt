@@ -23,8 +23,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Business
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,7 +76,7 @@ internal fun ActionsRow(config: HeroDetailConfig, focus: HeroFocus, modifier: Mo
         config.ctas.secondary?.let { cta ->
             HeroGlassButton(label = cta.label, icon = cta.icon, enabled = cta.enabled, onClick = cta.onClick)
         }
-        QuickActions(config = config, identifyFocus = focus.identify)
+        QuickActions(config = config, menuFocus = focus.menu)
     }
 }
 
@@ -119,11 +119,11 @@ internal fun MoreLink(expanded: Boolean, onClick: () -> Unit, modifier: Modifier
 
 /**
  * El resto, solo con icono: favorito, visto (si procede), el estudio (abre su
- * página) y, con permiso de metadatos en películas y series, el lápiz que abre
+ * página) y, con permiso en películas y series, ⋮ con las imágenes e
  * Identificar. Debajo, el nombre del que tiene el foco.
  */
 @Composable
-private fun QuickActions(config: HeroDetailConfig, identifyFocus: FocusRequester) {
+private fun QuickActions(config: HeroDetailConfig, menuFocus: FocusRequester) {
     val actions = quickActions(config)
     var focusedId by remember { mutableStateOf<String?>(null) }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -132,7 +132,7 @@ private fun QuickActions(config: HeroDetailConfig, identifyFocus: FocusRequester
                 GlassButton(
                     onClick  = action.onClick,
                     modifier = Modifier
-                        .then(if (action.id == IDENTIFY) Modifier.focusRequester(identifyFocus) else Modifier)
+                        .then(if (action.id == MENU) Modifier.focusRequester(menuFocus) else Modifier)
                         .onFocusChanged {
                             if (it.isFocused) focusedId = action.id else if (focusedId == action.id) focusedId = null
                         },
@@ -160,7 +160,7 @@ private fun QuickActions(config: HeroDetailConfig, identifyFocus: FocusRequester
 @Composable
 private fun quickActions(config: HeroDetailConfig): List<GlassAction> {
     val item = config.item
-    val canIdentify = item is Content.Movie || item is Content.Series
+    val hasMenu = item is Content.Movie || item is Content.Series
     return listOfNotNull(
         if (config.toggles.showFavorite) favoriteAction(item.favoriteFlag(), config.actions.onToggleFavorite) else null,
         config.actions.onToggleWatched?.takeIf { config.toggles.showWatched }?.let { toggle ->
@@ -168,11 +168,11 @@ private fun quickActions(config: HeroDetailConfig): List<GlassAction> {
         },
         studioAction(item, config.nav.onOpenStudio),
         GlassAction(
-            id      = IDENTIFY,
-            icon    = Icons.Outlined.Edit,
-            label   = stringResource(R.string.detail_action_metadata),
-            onClick = config.actions.onIdentify,
-        ).takeIf { config.toggles.canEditMetadata && canIdentify },
+            id      = MENU,
+            icon    = Icons.Default.MoreVert,
+            label   = stringResource(R.string.detail_action_menu),
+            onClick = config.actions.onMenu,
+        ).takeIf { config.toggles.showMenu && hasMenu },
     )
 }
 
@@ -225,6 +225,6 @@ private fun Content.watchedFlag(): Boolean? = when (this) {
 
 private val PLAY_MIN_WIDTH = 200.dp
 private val ACTION_LABEL_HEIGHT = 26.dp
-private const val IDENTIFY = "identify"
+private const val MENU = "menu"
 
 private val MORE_FOCUSED_CONTENT = Color(0xFF0B0F17)

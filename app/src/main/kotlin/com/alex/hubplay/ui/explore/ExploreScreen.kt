@@ -139,7 +139,8 @@ private fun ExploreBackdrop(hero: State<Content?>) {
 
 @Composable
 private fun ExploreHero(hero: State<Content?>, modifier: Modifier = Modifier) {
-    HeroInfo(item = hero.value, modifier = modifier)
+    // Aquí la nota es la de IMDb.
+    HeroInfo(item = hero.value, modifier = modifier, tmdbRating = false)
 }
 
 @Composable
