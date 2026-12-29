@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,12 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
+import com.alex.hubplay.R
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.ui.theme.Accent
 import com.alex.hubplay.ui.theme.TextPrimary
@@ -47,7 +50,7 @@ private const val SECONDS_PER_MINUTE = 60
  * aquí manda el fondo (o el tráiler).
  */
 @Composable
-fun HeroInfo(item: Content?, modifier: Modifier = Modifier) {
+fun HeroInfo(item: Content?, modifier: Modifier = Modifier, tmdbRating: Boolean = true) {
     if (item == null) return
     Box(
         modifier         = modifier.padding(start = 24.dp, end = 32.dp, bottom = 8.dp),
@@ -66,7 +69,7 @@ fun HeroInfo(item: Content?, modifier: Modifier = Modifier) {
             Column {
                 HeroTitle(shown)
                 Spacer(Modifier.height(10.dp))
-                HeroMetaRow(shown)
+                HeroMetaRow(shown, tmdbRating)
             }
         }
     }
@@ -102,9 +105,9 @@ private fun HeroTitle(item: Content) {
     }
 }
 
-/** "T2 · E4 Título · Drama · 48 min · 2021 · ★ 8.1", con lo que haya. */
+/** "T2 · E4 Título · Drama · 48 min · 2021 · TMDB 8.1", con lo que haya. Sin [tmdbRating] la nota va con ★. */
 @Composable
-private fun HeroMetaRow(item: Content) {
+private fun HeroMetaRow(item: Content, tmdbRating: Boolean) {
     // Episodio: el título del hero es la serie; sin esta línea no se sabía
     // qué capítulo se iba a reproducir.
     val episode = when (item) {
@@ -119,7 +122,10 @@ private fun HeroMetaRow(item: Content) {
         item.genres.firstOrNull()?.let { MetaPart(it) },
         minutes.takeIf { it > 0 }?.let { MetaPart("$it min") },
         item.year?.let { MetaPart(it.toString()) },
-        item.rating?.let { MetaPart("★ ${"%.1f".format(it)}", Accent, FontWeight.SemiBold) },
+        item.rating?.let {
+            val rating = "%.1f".format(it)
+            MetaPart(if (tmdbRating) rating else "★ $rating", Accent, FontWeight.SemiBold, tmdb = tmdbRating)
+        },
     )
     Row(
         verticalAlignment     = Alignment.CenterVertically,
@@ -127,12 +133,19 @@ private fun HeroMetaRow(item: Content) {
     ) {
         parts.forEachIndexed { index, part ->
             if (index > 0) MetaText(MetaPart("·"), Modifier.padding(horizontal = 2.dp))
+            if (part.tmdb) Image(painterResource(R.drawable.tmdb_logo), contentDescription = "TMDB", modifier = Modifier.height(18.dp))
             MetaText(part)
         }
     }
 }
 
-private class MetaPart(val text: String, val color: Color = TextSecondary, val weight: FontWeight? = null)
+private class MetaPart(
+    val text:   String,
+    val color:  Color = TextSecondary,
+    val weight: FontWeight? = null,
+    /** Con el logo de TMDb delante. */
+    val tmdb:   Boolean = false,
+)
 
 @Composable
 private fun MetaText(part: MetaPart, modifier: Modifier = Modifier) {

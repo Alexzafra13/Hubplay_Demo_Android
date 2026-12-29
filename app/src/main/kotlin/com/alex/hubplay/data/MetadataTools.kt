@@ -2,6 +2,7 @@ package com.alex.hubplay.data
 
 import com.alex.hubplay.data.api.HubplayApi
 import com.alex.hubplay.data.api.dto.IdentifyRequest
+import com.alex.hubplay.data.api.dto.MeDto
 
 /**
  * Herramientas de metadatos de la ficha (Detalle): permiso del usuario,
@@ -14,19 +15,22 @@ class MetadataTools(
     private val api:        HubplayApi,
     private val tokenStore: TokenStore,
 ) {
-    // Cache por (servidor, perfil): el permiso no cambia dentro de una
+    // Cache por (servidor, perfil): los permisos no cambian dentro de una
     // sesión y Detalle se abre muchas veces. Se invalida solo al cambiar
     // de perfil o de servidor.
-    @Volatile private var canEditCache: Pair<String, Boolean>? = null
+    @Volatile private var meCache: Pair<String, MeDto>? = null
 
-    suspend fun fetchCanEditMetadata(): Boolean {
+    suspend fun fetchCanEditMetadata(): Boolean = me().run { canEditMetadata ?: (role == "admin") }
+
+    suspend fun fetchCanChangeArtwork(): Boolean = me().run { canChangeArtwork ?: (role == "admin") }
+
+    private suspend fun me(): MeDto {
         val auth = tokenStore.authStateFlow.value
         val key = "${auth.serverUrl}|${auth.activeProfileId}"
-        canEditCache?.takeIf { it.first == key }?.let { return it.second }
-        val me = api.getMe().data
-        val can = me?.canEditMetadata ?: (me?.role == "admin")
-        canEditCache = key to can
-        return can
+        meCache?.takeIf { it.first == key }?.let { return it.second }
+        val me = api.getMe().data ?: MeDto()
+        meCache = key to me
+        return me
     }
 
     suspend fun refreshItemMetadata(itemId: String) {

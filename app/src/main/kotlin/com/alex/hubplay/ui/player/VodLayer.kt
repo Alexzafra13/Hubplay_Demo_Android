@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.alex.hubplay.data.withImageWidth
 import com.alex.hubplay.player.HubplayPlayer
 import com.alex.hubplay.player.PlayerState
+import com.alex.hubplay.ui.components.PanelTransition
 import okhttp3.OkHttpClient
 
 /**
@@ -59,8 +60,10 @@ internal fun BoxScope.VodLayer(
             onOpenOptions   = { optionsOpen = true },
         ),
     )
-    if (optionsOpen) VodOptions(viewModel, ui, exo, picture, onDismiss = { optionsOpen = false })
-    trackSection?.let { VodTracks(viewModel, ui, exo, section = it, onDismiss = { trackSection = null }) }
+    PanelTransition(Unit.takeIf { optionsOpen }) {
+        VodOptions(viewModel, ui, exo, picture, onDismiss = { optionsOpen = false })
+    }
+    PanelTransition(trackSection) { VodTracks(viewModel, ui, exo, section = it, onDismiss = { trackSection = null }) }
 
     ApplySubtitleChoice(ui, exo, state.isReady)
     ApplyAudioChoice(ui.directAudioOrdinal, exo, state.isReady)
@@ -72,7 +75,7 @@ internal class VodSource(val server: String?, val http: OkHttpClient)
 
 /** Opciones: encuadre, subtítulos, fuente y calidad. */
 @Composable
-private fun VodOptions(
+private fun BoxScope.VodOptions(
     viewModel: PlayerViewModel,
     ui:        PlayerUiState,
     exo:       ExoPlayer,
@@ -108,7 +111,7 @@ private fun VodOptions(
 
 /** Elegir audio o subtítulos. */
 @Composable
-private fun VodTracks(
+private fun BoxScope.VodTracks(
     viewModel: PlayerViewModel,
     ui:        PlayerUiState,
     exo:       ExoPlayer,

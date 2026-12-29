@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
 
 /** Diálogo "Identificar" abierto, con su búsqueda. */
 @androidx.compose.runtime.Immutable
@@ -26,11 +27,27 @@ data class IdentifyState(
 data class MetadataToolsState(
     /** El usuario puede editar metadatos (admin o `can_edit_metadata`). */
     val canEditMetadata: Boolean        = false,
+    /** El usuario puede cambiar carátula, fondo y logo. */
+    val canChangeArtwork: Boolean       = false,
+    /** El usuario puede mandar películas a la papelera. */
+    val canDelete:       Boolean        = false,
+    /** Se ha borrado: la ficha se cierra. */
+    val deleted:         Boolean        = false,
+    /** Menú ⋮ de la ficha. */
+    val menuOpen:        Boolean        = false,
+    /** "Cambiar imágenes" abierto. `null` = cerrado. */
+    val artwork:         ArtworkState?  = null,
     /** Diálogo "Identificar" abierto. `null` = cerrado. */
     val identify:        IdentifyState? = null,
     /** Aviso transitorio (Toast). La pantalla lo limpia al mostrarlo. */
     val notice:          String?        = null,
-)
+) {
+    /** Hay algo que ofrecer en ⋮. */
+    val hasMenu: Boolean get() = canEditMetadata || canChangeArtwork
+
+    /** Hay algo abierto encima de la ficha. */
+    val isOpen: Boolean get() = menuOpen || identify != null || artwork != null
+}
 
 /**
  * Permiso de metadatos + "Actualizar metadatos" + "Identificar" contra
@@ -47,15 +64,29 @@ class ItemMetadataController(
     private val _state = MutableStateFlow(MetadataToolsState())
     val state: StateFlow<MetadataToolsState> = _state.asStateFlow()
 
-    /** Falla en silencio: sin permiso confirmado, el lápiz no se enseña. */
+    val artwork: ArtworkController? =
+        repository.artwork?.let { ArtworkController(scope, it, itemId, _state, onItemChanged) }
+
+    fun openMenu() = _state.update { it.copy(menuOpen = true) }
+
+    fun closeMenu() = _state.update { it.copy(menuOpen = false) }
+
+    /** Falla en silencio: sin permiso confirmado, ⋮ no se enseña. */
     fun loadPermissions() {
         scope.launch {
             runCatching { repository.fetchCanEditMetadata() }
                 .onSuccess { can -> _state.update { it.copy(canEditMetadata = can) } }
+            repository.trash?.let { trash ->
+                runCatching { trash.available() }.onSuccess { can -> _state.update { it.copy(canDelete = can) } }
+            }
+            if (artwork == null) return@launch
+            runCatching { repository.fetchCanChangeArtwork() }
+                .onSuccess { can -> _state.update { it.copy(canChangeArtwork = can) } }
         }
     }
 
     fun refreshMetadata() {
+        closeMenu()
         scope.launch {
             runCatching { repository.refreshItemMetadata(itemId) }
                 .onSuccess {
@@ -68,11 +99,34 @@ class ItemMetadataController(
         }
     }
 
+    /** Manda la película a la papelera del servidor. La pantalla ya lo ha preguntado dos veces. */
+    fun delete() {
+        val trash = repository.trash ?: return
+        if (!_state.value.menuOpen) return // ya se ha pedido
+        closeMenu()
+        scope.launch {
+            runCatching { trash.delete(itemId) }
+                .onSuccess { _state.update { it.copy(deleted = true, notice = "Película enviada a la papelera") } }
+                .onFailure { err ->
+                    val readOnly = (err as? HttpException)?.code() == HTTP_CONFLICT
+                    _state.update {
+                        it.copy(
+                            notice = if (readOnly) {
+                                "El servidor no puede mover el archivo: su carpeta es de solo lectura o se está usando"
+                            } else {
+                                friendlyError(err, "No se pudo borrar la película")
+                            },
+                        )
+                    }
+                }
+        }
+    }
+
     /** Abre el diálogo sembrado con el título y año actuales del item. */
     fun openIdentify(title: String, year: Int?) = searchCandidates(query = identifyQuery(title), year = year)
 
     fun searchCandidates(query: String, year: Int?) {
-        _state.update { it.copy(identify = IdentifyState(query = query, year = year, loading = true)) }
+        _state.update { it.copy(menuOpen = false, identify = IdentifyState(query = query, year = year, loading = true)) }
         scope.launch {
             runCatching { repository.fetchIdentifyCandidates(itemId, query, year) }
                 .onSuccess { list -> updateIdentify { it.copy(candidates = list, loading = false) } }
@@ -115,5 +169,7 @@ class ItemMetadataController(
  */
 fun identifyQuery(title: String): String =
     title.replace(TRAILING_YEAR, "").trim().ifEmpty { title.trim() }
+
+private const val HTTP_CONFLICT = 409
 
 private val TRAILING_YEAR = Regex("""\s*(\((19|20)\d{2}\)|\[(19|20)\d{2}]|[\-–:]\s*(19|20)\d{2})\s*$""")

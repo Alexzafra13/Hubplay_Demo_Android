@@ -92,7 +92,13 @@ class AppContainer(context: Context) {
     private val savedHubplayApi: HubplayApi = http.savedApi.create(HubplayApi::class.java)
 
     val homeRepository: HomeRepository =
-        HomeRepositoryImpl(hubplayApi, tokenStore, saved = HomeRepositoryImpl(savedHubplayApi, tokenStore))
+        HomeRepositoryImpl(
+            api        = hubplayApi,
+            tokenStore = tokenStore,
+            saved      = HomeRepositoryImpl(savedHubplayApi, tokenStore),
+            artwork    = ArtworkRepository(http.api.create(ArtworkApi::class.java), serverUrl),
+            trash      = TrashRepository(http.api.create(TrashApi::class.java), tokenStore),
+        )
 
     /**
      * Cierra la sesión también en el servidor: revoca el refresh token (y la

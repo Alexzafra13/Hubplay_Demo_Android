@@ -92,7 +92,8 @@ class HeroHeader(
 @androidx.compose.runtime.Immutable
 class HeroToggles(
     val showWatched:     Boolean,
-    val canEditMetadata: Boolean,
+    /** ⋮: imágenes, identificar… para quien tenga permiso. */
+    val showMenu:        Boolean,
     /** Items de un amigo: sin favorito (no hay dónde guardarlo). */
     val showFavorite:    Boolean = true,
 )
@@ -103,7 +104,7 @@ class HeroActions(
     val onBack:           () -> Unit,
     val onToggleFavorite: () -> Unit,
     val onToggleWatched:  (() -> Unit)?,
-    val onIdentify:       () -> Unit,
+    val onMenu:           () -> Unit,
 )
 
 /** Navegación a otras pantallas desde la ficha (chip, reparto, rails). */
@@ -171,11 +172,11 @@ fun HeroDetailScaffold(
         val back       = rememberRailReturn(item.id)
         LaunchedEffect(item.id) { if (!back.restore()) runCatching { playFocus.requestFocus() } }
 
-        // Al cerrar Identificar el foco vuelve al lápiz que lo abrió. Sin
+        // Al cerrar el menú o Identificar el foco vuelve a ⋮. Sin
         // esto la ficha se quedaba sin foco y la primera tecla se perdía.
-        val identifyFocus = remember { FocusRequester() }
-        val moreFocus = remember { FocusRequester() }
-        ReturnFocusOnClose(open = dialogOpen, focus = identifyFocus)
+        val focus = remember { HeroFocus(play = playFocus, menu = FocusRequester(), more = FocusRequester()) }
+        val entry = remember { HeroEntry(playFocus) }
+        ReturnFocusOnClose(open = dialogOpen, onClosed = { entry.returnTo(focus.menu) })
 
         var railsReady by remember(item.id) { mutableStateOf(back.pending) }
         LaunchedEffect(item.id) {
@@ -211,12 +212,12 @@ fun HeroDetailScaffold(
                 Box(
                     modifier = Modifier
                         .height(heroHeight)
-                        .focusProperties { enter = { playFocus } }
+                        .focusProperties { enter = { entry.target } }
                         .onFocusChanged { heroHasFocus = it.hasFocus },
                 ) {
                     HeroPanel(
                         config          = config,
-                        focus           = HeroFocus(play = playFocus, identify = identifyFocus, more = moreFocus),
+                        focus           = focus,
                         previewProgress = { previewProgress },
                         expanded        = infoOpen,
                         onExpand        = { infoOpen = it },
@@ -236,18 +237,30 @@ fun HeroDetailScaffold(
                 }
             }
         }
-        ReturnFocusOnClose(open = infoOpen, focus = moreFocus)
+        ReturnFocusOnClose(open = infoOpen, onClosed = { entry.returnTo(focus.more) })
     }
 }
 
-/** Cuando [open] pasa a false, el foco vuelve a [focus] (el botón que abrió el overlay). */
+/** Por dónde entra el foco a los botones: por [play] o, al cerrar un panel, por el que lo abrió. */
+private class HeroEntry(private val play: FocusRequester) {
+    var target = play
+        private set
+
+    fun returnTo(button: FocusRequester) {
+        target = button
+        runCatching { button.requestFocus() }
+        target = play
+    }
+}
+
+/** Cuando [open] pasa a false, [onClosed] devuelve el foco al botón que lo abrió. */
 @Composable
-private fun ReturnFocusOnClose(open: Boolean, focus: FocusRequester) {
+private fun ReturnFocusOnClose(open: Boolean, onClosed: () -> Unit) {
     var wasOpen by remember { mutableStateOf(false) }
     LaunchedEffect(open) {
         if (!open && wasOpen) {
             withFrameNanos { }
-            runCatching { focus.requestFocus() }
+            onClosed()
         }
         wasOpen = open
     }

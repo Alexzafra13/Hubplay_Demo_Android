@@ -234,7 +234,7 @@ private fun BoxScope.OriginMark(mark: CardMark) {
 }
 
 /** Borde blanco de foco que entra con la escala (alpha = progreso 0..1). */
-private fun Modifier.focusBorder(progress: () -> Float): Modifier = drawWithContent {
+internal fun Modifier.focusBorder(progress: () -> Float): Modifier = drawWithContent {
     drawContent()
     val p = progress()
     if (p > 0f) {

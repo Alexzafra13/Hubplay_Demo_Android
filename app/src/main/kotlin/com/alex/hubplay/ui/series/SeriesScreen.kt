@@ -37,7 +37,8 @@ import com.alex.hubplay.ui.components.HeroMetaRow
 import com.alex.hubplay.ui.components.HeroNav
 import com.alex.hubplay.ui.components.HeroRails
 import com.alex.hubplay.ui.components.HeroToggles
-import com.alex.hubplay.ui.components.IdentifyOverlay
+import com.alex.hubplay.ui.components.ItemToolsOverlay
+import com.alex.hubplay.ui.components.tmdbRating
 import com.alex.hubplay.ui.metadata.MetadataToolsState
 
 /**
@@ -117,18 +118,7 @@ fun SeriesScreen(
                         },
                     )
                 }
-                tools.identify?.let { state ->
-                    IdentifyOverlay(
-                        state     = state,
-                        onSearch  = viewModel.tools::searchCandidates,
-                        onPick    = viewModel.tools::applyIdentify,
-                        onRefresh = {
-                            viewModel.tools.closeIdentify()
-                            viewModel.tools.refreshMetadata()
-                        },
-                        onDismiss = viewModel.tools::closeIdentify,
-                    )
-                }
+                ItemToolsOverlay(tools, viewModel.tools, data.series?.title.orEmpty(), data.series?.year)
             }
         }
     }
@@ -184,19 +174,19 @@ private fun SeriesHero(
                 onClick = callbacks.onShowEpisodes,
             ),
         ),
-        toggles = HeroToggles(showWatched = false, canEditMetadata = tools.canEditMetadata),
+        toggles = HeroToggles(showWatched = false, showMenu = tools.hasMenu),
         actions = HeroActions(
             onBack           = callbacks.onBack,
             onToggleFavorite = viewModel::toggleFavorite,
             onToggleWatched  = null,
-            onIdentify       = { viewModel.tools.openIdentify(series.title, series.year) },
+            onMenu           = viewModel.tools::openMenu,
         ),
         nav     = nav,
     )
     HeroDetailScaffold(
         config     = config,
         rails      = HeroRails(people = series.people, related = related),
-        dialogOpen = tools.identify != null,
+        dialogOpen = tools.isOpen,
     )
 }
 
@@ -226,7 +216,7 @@ private fun SeriesMetaRow(
     val parts = buildList {
         item.year?.let { add(HeroMeta(it.toString())) }
         countLabel?.let { add(HeroMeta(it)) }
-        item.rating?.let { add(HeroMeta("★ ${"%.1f".format(it)}", accent = true)) }
+        item.rating?.let { add(tmdbRating(it)) }
     }
     HeroMetaRow(parts)
 }

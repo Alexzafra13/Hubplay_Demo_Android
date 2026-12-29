@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -43,7 +45,10 @@ class CatalogViewModel(
     private var firstPageSize = 0
     private var hasMore = true
 
-    init { load() }
+    init {
+        load()
+        repository.trash?.deleted?.onEach(::removeDeleted)?.launchIn(viewModelScope)
+    }
 
     fun load() {
         currentOffset = 0
@@ -81,6 +86,13 @@ class CatalogViewModel(
                 isLoadingMore = ui.isLoadingMore,
             )
         }
+    }
+
+    private fun removeDeleted(id: String) {
+        if (_ui.value.items.none { it.id == id }) return
+        currentOffset-- // el servidor ya tampoco la cuenta
+        firstPageSize = minOf(firstPageSize, currentOffset)
+        _ui.update { ui -> ui.copy(items = ui.items.filterNot { it.id == id }) }
     }
 
     private suspend fun HomeRepository.page(offset: Int): List<Content> = fetchCatalogue(

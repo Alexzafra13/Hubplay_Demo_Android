@@ -75,6 +75,8 @@ sealed interface Content : RailItem {
         /** Idiomas de las pistas de audio y de subtítulos (tags tal cual: "spa", "en"…), sin repetir. */
         val audioLanguages:        List<String> = emptyList(),
         val subtitleLanguages:     List<String> = emptyList(),
+        /** Lo que ocupa el fichero; 0 = no se sabe (solo viene en la ficha). */
+        val sizeBytes:             Long         = 0L,
     ) : Resumable {
         override val kind: MediaKind get() = MediaKind.Movie
     }

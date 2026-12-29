@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +54,9 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -58,16 +64,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.alex.hubplay.R
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.ui.theme.Accent
 
 // ─── Hero ───────────────────────────────────────────────────────────────────
 
-/** Requesters del hero: Reproducir (foco inicial) y el lápiz de Identificar. */
+/** Requesters del hero: Reproducir (foco inicial) y ⋮. */
 internal class HeroFocus(
     val play:     FocusRequester,
-    val identify: FocusRequester,
+    val menu:     FocusRequester,
     /** "Ver más": el foco vuelve aquí al cerrar el panel de información. */
     val more:     FocusRequester,
 )
@@ -326,12 +334,22 @@ private fun OverviewText(text: String) {
 }
 
 /**
- * Línea de metadatos del hero ("★ 8,4 · 2019 · 99 min · Terror") en UN solo
+ * Línea de metadatos del hero ("TMDB 8,4 · 2019 · 99 min · Terror") en UN solo
  * `Text`: cada dato como composable propio eran hasta nueve nodos de texto
  * que medir y dibujar en el primer frame de la ficha en el TV box.
  * [HeroMeta.accent] pinta el dato en acento y seminegrita (la nota).
  */
-class HeroMeta(val text: String, val accent: Boolean = false)
+class HeroMeta(val text: String, val accent: Boolean = false, val tmdb: Boolean = false)
+
+/** La nota de TMDb, con su logo delante. */
+internal fun tmdbRating(rating: Float) = HeroMeta("%.1f".format(rating), accent = true, tmdb = true)
+
+private const val TMDB_LOGO = "tmdb"
+private val TmdbLogo = mapOf(
+    TMDB_LOGO to InlineTextContent(Placeholder(25.sp, 18.sp, PlaceholderVerticalAlign.TextCenter)) {
+        Image(painterResource(R.drawable.tmdb_logo), contentDescription = null, modifier = Modifier.fillMaxSize())
+    },
+)
 
 @Composable
 fun HeroMetaRow(parts: List<HeroMeta>, modifier: Modifier = Modifier) {
@@ -341,11 +359,16 @@ fun HeroMetaRow(parts: List<HeroMeta>, modifier: Modifier = Modifier) {
     val line = buildAnnotatedString {
         parts.forEachIndexed { index, part ->
             if (index > 0) withStyle(separator) { append(META_SEPARATOR) }
+            if (part.tmdb) {
+                appendInlineContent(TMDB_LOGO, "TMDB")
+                append("  ")
+            }
             if (part.accent) withStyle(accent) { append(part.text) } else append(part.text)
         }
     }
     Text(
         text     = line,
+        inlineContent = TmdbLogo,
         style    = MaterialTheme.typography.bodyMedium,
         color    = MaterialTheme.colorScheme.onBackground,
         maxLines = 1,

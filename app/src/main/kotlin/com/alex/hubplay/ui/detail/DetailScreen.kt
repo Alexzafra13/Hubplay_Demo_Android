@@ -33,8 +33,9 @@ import com.alex.hubplay.ui.components.HeroMetaRow
 import com.alex.hubplay.ui.components.HeroNav
 import com.alex.hubplay.ui.components.HeroRails
 import com.alex.hubplay.ui.components.HeroToggles
-import com.alex.hubplay.ui.components.IdentifyOverlay
+import com.alex.hubplay.ui.components.ItemToolsOverlay
 import com.alex.hubplay.ui.components.resumeLabel
+import com.alex.hubplay.ui.components.tmdbRating
 import java.util.Date
 
 /**
@@ -66,6 +67,8 @@ fun DetailScreen(
         Toast.makeText(context, notice, Toast.LENGTH_SHORT).show()
         viewModel.tools.clearNotice()
     }
+
+    LaunchedEffect(tools.deleted) { if (tools.deleted) onBack() }
 
     HoldTrailerWhileLoading(viewModel.itemId, loading = ui.item == null && ui.error == null)
 
@@ -101,12 +104,12 @@ fun DetailScreen(
                         ),
                         secondary = fromStart.takeIf { resumePosSec > 0 },
                     ),
-                    toggles = HeroToggles(showWatched = true, canEditMetadata = tools.canEditMetadata),
+                    toggles = HeroToggles(showWatched = true, showMenu = tools.hasMenu),
                     actions = HeroActions(
                         onBack           = onBack,
                         onToggleFavorite = viewModel::toggleFavorite,
                         onToggleWatched  = viewModel::toggleWatched,
-                        onIdentify       = { viewModel.tools.openIdentify(item.title, item.year) },
+                        onMenu           = viewModel.tools::openMenu,
                     ),
                     nav     = nav,
                 )
@@ -118,20 +121,9 @@ fun DetailScreen(
                         related    = ui.related,
                     ),
                     trailerResumeSec = trailerResumeSec,
-                    dialogOpen       = tools.identify != null,
+                    dialogOpen       = tools.isOpen,
                 )
-                tools.identify?.let { state ->
-                    IdentifyOverlay(
-                        state     = state,
-                        onSearch  = viewModel.tools::searchCandidates,
-                        onPick    = viewModel.tools::applyIdentify,
-                        onRefresh = {
-                            viewModel.tools.closeIdentify()
-                            viewModel.tools.refreshMetadata()
-                        },
-                        onDismiss = viewModel.tools::closeIdentify,
-                    )
-                }
+                ItemToolsOverlay(tools, viewModel.tools, item.title, item.year, deletable = item as? Content.Movie)
             }
         }
     }
@@ -150,7 +142,7 @@ private fun MovieMetaRow(item: Content) {
         else -> stringResource(R.string.detail_duration_hours, durationMin / MINUTES_PER_HOUR, durationMin % MINUTES_PER_HOUR)
     }
     val parts = buildList {
-        item.rating?.let { add(HeroMeta("★ ${"%.1f".format(it)}", accent = true)) }
+        item.rating?.let { add(tmdbRating(it)) }
         item.year?.let { add(HeroMeta(it.toString())) }
         duration?.let { add(HeroMeta(it)) }
         endsAt(item)?.let { add(HeroMeta(stringResource(R.string.detail_ends_at, it))) }

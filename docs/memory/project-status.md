@@ -11,6 +11,47 @@
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
 
+## Inicio se mueve como Plex (2026-12-29)
+
+- El título es de cada rail (`RailHero`), no de la pantalla: al bajar, el rail que se
+  va sube con el suyo y deja el hueco donde aparece el nuevo. Muelle de ~300 ms (Plex: ~320).
+- Sin scroll: cada rail es una capa (`travel` en `HomeRailsColumn`) que lee un `Animatable`.
+- El fondo espera a que los rails paren (`HomeRailsState.isMoving`).
+- Explorar sigue con el título fijo de antes.
+- Los `SidePanel` entran y salen con `PanelTransition`.
+
+## Menú ⋮ de la ficha, imágenes y nota de TMDb (2026-12-29)
+
+- En pantalla, lo de todos (reproducir, favorito, visto, estudio); en ⋮
+  (`ItemToolsOverlay`), lo de quien tiene permiso: `can_change_artwork` y
+  `can_edit_metadata`.
+- `ArtworkOverlay` (rejilla): carátula, fondo y logo, guardadas primero. La que se usa no se
+  puede borrar (el título se quedaría sin imagen). API en `data/Artwork.kt`.
+- La nota lleva el logo de TMDb (`tmdbRating`). En Explorar sigue la estrella: esa
+  nota es de IMDb.
+- **Borrar película** (`data/Trash.kt`): solo administradores y solo películas. Pregunta
+  dos veces con el foco en Cancelar. Va a la papelera del servidor (30 días; se recupera
+  desde la web). La opción solo sale si `GET /trash` contesta 200: el servidor tiene que
+  llevar la rama `claude/papelera`. Con las carpetas montadas en `:ro` contesta 409.
+  Sin probar con un servidor de verdad.
+- **Falta en la Mi TV**: cambiar y borrar una imagen de verdad.
+
+## Identificar a pantalla completa (2026-12-29)
+
+- `IdentifyOverlay`: el resultado con el foco se lee arriba y las carátulas van
+  debajo (`StageInfo` + `BaseRail`), con el año en cada una. Sin menú lateral ni
+  tráiler mientras está abierto; se cierra con Atrás.
+- `drawable/tmdb_logo.xml` es el logo oficial (de Wikimedia Commons: la web de TMDb
+  no deja descargarlo sin navegador). No cambiarle color ni forma.
+- **Falta en la Mi TV**: buscar y aplicar uno de verdad, y lo que tarda en abrirse.
+
+## Panel de opciones con el color de la escena (2026-12-29)
+
+- `SidePanel` flota y es un `GlassPane` con `behind`: cada 2 s se copia un
+  fotograma de 32×18 (`PlayerView.frame`, con `PixelCopy`), se difumina y se
+  oscurece (`VideoTint`). Si la tele no deja copiarlo, el cristal de Ajustes.
+- **Falta en la Mi TV**: que `PixelCopy` funcione con vídeo de verdad, HDR incluido.
+
 ## Estudio y persona a pantalla completa (2026-12-29)
 
 - `TitleStage`: la escena de las sagas con una rejilla de ocho por fila debajo.
@@ -620,8 +661,7 @@ enseñan cómo debería verse cada pantalla, para comparar con la tele.
   lleva géneros (van en su línea);
   al entrar el foco en los rails la sección se pega arriba con
   `animateScrollTo` (el bring-into-view de Compose no sirve para saltos
-  largos). Identificar es un overlay (no `Dialog`) con campos ligeros que
-  solo componen el `OutlinedTextField` al editar; la búsqueda quita
+  largos). Identificar es un overlay (no `Dialog`); la búsqueda quita
   "(2019)" del título (`identifyQuery`). `ItemMetadataController` lo
   comparten Detail y Series (declarar `tools` antes del `init`).
 - **Reproductor VOD** (`ui/player/VodPlayerChrome.kt`): pantalla de carga

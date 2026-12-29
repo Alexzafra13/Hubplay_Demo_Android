@@ -1,6 +1,7 @@
 package com.alex.hubplay.ui.player
 
 import androidx.annotation.OptIn
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -33,7 +34,7 @@ import java.util.Locale
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayerOptionsSheet(
+fun BoxScope.PlayerOptionsSheet(
     player:  ExoPlayer,
     state:   PlayerOptionsState,
     actions: PlayerOptionsActions,

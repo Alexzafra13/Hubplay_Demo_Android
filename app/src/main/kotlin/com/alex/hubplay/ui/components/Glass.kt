@@ -1,6 +1,8 @@
 package com.alex.hubplay.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -8,9 +10,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -44,33 +46,45 @@ import kotlin.math.min
  * Cristal para la tele. La refracción se calcula UNA vez, fuera del hilo
  * principal, y queda en una textura: a la GPU solo le toca estirar una
  * imagen. Hacerlo en vivo con un shader no cabe en los 16 ms de la Mi TV, y
- * así además vale para cualquier Android.
+ * así además vale para cualquier Android. [behind]: el vídeo que tiene detrás;
+ * sin él, el fondo de [AuroraBackground].
  */
 @Composable
 fun GlassPane(
     modifier: Modifier = Modifier,
     corner:   Dp = GLASS_PANE_CORNER,
+    behind:   VideoTint? = null,
     content:  @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current.density
     val window = LocalWindowInfo.current.containerSize
     val shape = remember(corner) { RoundedCornerShape(corner) }
-    var spec by remember { mutableStateOf<GlassSpec?>(null) }
-    val texture by produceState<ImageBitmap?>(null, spec) {
-        value = spec?.let { withContext(Dispatchers.Default) { it.bake() } }
+    var place by remember { mutableStateOf<GlassPlace?>(null) }
+    var texture by remember { mutableStateOf<ImageBitmap?>(null) }
+    var previous by remember { mutableStateOf<ImageBitmap?>(null) }
+    val fade = remember { Animatable(1f) }
+    LaunchedEffect(place, behind) {
+        val next = place?.let { withContext(Dispatchers.Default) { it.bake(behind) } } ?: return@LaunchedEffect
+        // Al cambiar la escena, de un color a otro sin salto.
+        previous = texture.takeIf { behind != null }
+        fade.snapTo(if (previous == null) 1f else 0f)
+        texture = next
+        fade.animateTo(1f, tween(SCENE_FADE_MS))
+        previous = null
     }
     Box(
         modifier = modifier
             .onGloballyPositioned {
                 val bounds = it.boundsInRoot()
-                spec = GlassSpec(
+                place = GlassPlace(
                     left = bounds.left, top = bounds.top, size = it.size, window = window,
                     corner = corner.value * density, density = density,
                 )
             }
             .clip(shape)
             .drawBehind {
-                texture?.let { drawImage(it, dstSize = size.toIntSize()) } ?: drawRect(PaneFallback)
+                previous?.let { drawImage(it, dstSize = size.toIntSize()) }
+                texture?.let { drawImage(it, dstSize = size.toIntSize(), alpha = fade.value) } ?: drawRect(PaneFallback)
             }
             .border(1.dp, RimBrush, shape),
         content = content,
@@ -137,7 +151,7 @@ private fun bakeAurora(size: Size, left: Float, window: IntSize): ImageBitmap {
     }
 }
 
-private data class GlassSpec(
+private data class GlassPlace(
     val left:    Float,
     val top:     Float,
     val size:    IntSize,
@@ -150,7 +164,7 @@ private data class GlassSpec(
      * hacia el canto, como en un vidrio con el borde redondeado. Rojo y azul se
      * desplazan distinto y dejan el filo irisado.
      */
-    fun bake(): ImageBitmap? {
+    fun bake(behind: VideoTint?): ImageBitmap? {
         if (size.width == 0 || size.height == 0) return null
         val bezel = BEZEL_DP * density
         val push = PUSH_DP * density
@@ -174,8 +188,8 @@ private data class GlassSpec(
 
             val curve = (1f - depth / bezel).coerceIn(0f, 1f).let { it * it }
             val shift = curve * push
-            aurora(left + x + sx * shift, top + y + sy * shift, window, near)
-            aurora(left + x + sx * shift * DISPERSION, top + y + sy * shift * DISPERSION, window, far)
+            seen(behind, left + x + sx * shift, top + y + sy * shift, near)
+            seen(behind, left + x + sx * shift * DISPERSION, top + y + sy * shift * DISPERSION, far)
 
             // Luz desde arriba a la izquierda; el canto contrario recoge un poco.
             val light = -(sx * LIGHT_X + sy * LIGHT_Y)
@@ -183,6 +197,9 @@ private data class GlassSpec(
             pack(lit(near[0], shine), lit(near[1], shine), lit(far[2], shine))
         }
     }
+
+    private fun seen(behind: VideoTint?, x: Float, y: Float, out: FloatArray) =
+        behind?.color(x / window.width, y / window.height, out) ?: aurora(x, y, window, out)
 
     private fun lit(channel: Float, shine: Float): Float = channel * GAIN + BODY + shine
 }
@@ -215,6 +232,7 @@ private val RimBrush = Brush.linearGradient(
     1f to Color.White.copy(alpha = 0.14f),
 )
 
+private const val SCENE_FADE_MS = 700
 private const val RGB = 3
 private const val HALF = 0.5f
 private const val ARGB_SHIFT = 32
