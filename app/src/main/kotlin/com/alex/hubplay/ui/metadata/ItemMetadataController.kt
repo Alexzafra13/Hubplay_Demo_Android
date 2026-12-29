@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
 
 /** Diálogo "Identificar" abierto, con su búsqueda. */
 @androidx.compose.runtime.Immutable
@@ -28,6 +29,10 @@ data class MetadataToolsState(
     val canEditMetadata: Boolean        = false,
     /** El usuario puede cambiar carátula, fondo y logo. */
     val canChangeArtwork: Boolean       = false,
+    /** El usuario puede mandar películas a la papelera. */
+    val canDelete:       Boolean        = false,
+    /** Se ha borrado: la ficha se cierra. */
+    val deleted:         Boolean        = false,
     /** Menú ⋮ de la ficha. */
     val menuOpen:        Boolean        = false,
     /** "Cambiar imágenes" abierto. `null` = cerrado. */
@@ -71,6 +76,9 @@ class ItemMetadataController(
         scope.launch {
             runCatching { repository.fetchCanEditMetadata() }
                 .onSuccess { can -> _state.update { it.copy(canEditMetadata = can) } }
+            repository.trash?.let { trash ->
+                runCatching { trash.available() }.onSuccess { can -> _state.update { it.copy(canDelete = can) } }
+            }
             if (artwork == null) return@launch
             runCatching { repository.fetchCanChangeArtwork() }
                 .onSuccess { can -> _state.update { it.copy(canChangeArtwork = can) } }
@@ -87,6 +95,29 @@ class ItemMetadataController(
                 }
                 .onFailure { err ->
                     _state.update { it.copy(notice = friendlyError(err, "No se pudieron actualizar los metadatos")) }
+                }
+        }
+    }
+
+    /** Manda la película a la papelera del servidor. La pantalla ya lo ha preguntado dos veces. */
+    fun delete() {
+        val trash = repository.trash ?: return
+        if (!_state.value.menuOpen) return // ya se ha pedido
+        closeMenu()
+        scope.launch {
+            runCatching { trash.delete(itemId) }
+                .onSuccess { _state.update { it.copy(deleted = true, notice = "Película enviada a la papelera") } }
+                .onFailure { err ->
+                    val readOnly = (err as? HttpException)?.code() == HTTP_CONFLICT
+                    _state.update {
+                        it.copy(
+                            notice = if (readOnly) {
+                                "El servidor no puede mover el archivo: su carpeta es de solo lectura o se está usando"
+                            } else {
+                                friendlyError(err, "No se pudo borrar la película")
+                            },
+                        )
+                    }
                 }
         }
     }
@@ -138,5 +169,7 @@ class ItemMetadataController(
  */
 fun identifyQuery(title: String): String =
     title.replace(TRAILING_YEAR, "").trim().ifEmpty { title.trim() }
+
+private const val HTTP_CONFLICT = 409
 
 private val TRAILING_YEAR = Regex("""\s*(\((19|20)\d{2}\)|\[(19|20)\d{2}]|[\-–:]\s*(19|20)\d{2})\s*$""")

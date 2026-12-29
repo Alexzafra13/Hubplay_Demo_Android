@@ -97,6 +97,7 @@ class AppContainer(context: Context) {
             tokenStore = tokenStore,
             saved      = HomeRepositoryImpl(savedHubplayApi, tokenStore),
             artwork    = ArtworkRepository(http.api.create(ArtworkApi::class.java), serverUrl),
+            trash      = TrashRepository(http.api.create(TrashApi::class.java), tokenStore),
         )
 
     /**

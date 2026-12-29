@@ -29,7 +29,11 @@
   puede borrar (el título se quedaría sin imagen). API en `data/Artwork.kt`.
 - La nota lleva el logo de TMDb (`tmdbRating`). En Explorar sigue la estrella: esa
   nota es de IMDb.
-- **Borrar una película no se puede**: el servidor no tiene endpoint. Falta hacerlo allí.
+- **Borrar película** (`data/Trash.kt`): solo administradores y solo películas. Pregunta
+  dos veces con el foco en Cancelar. Va a la papelera del servidor (30 días; se recupera
+  desde la web). La opción solo sale si `GET /trash` contesta 200: el servidor tiene que
+  llevar la rama `claude/papelera`. Con las carpetas montadas en `:ro` contesta 409.
+  Sin probar con un servidor de verdad.
 - **Falta en la Mi TV**: cambiar y borrar una imagen de verdad.
 
 ## Identificar a pantalla completa (2026-12-29)

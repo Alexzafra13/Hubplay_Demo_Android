@@ -61,6 +61,9 @@ interface HomeRepository {
     /** Cambiar carátula, fondo y logo; `null` = no se puede desde aquí. */
     val artwork: ArtworkSource? get() = null
     suspend fun fetchCanChangeArtwork(): Boolean = false
+
+    /** Borrar películas; `null` = no se puede desde aquí. */
+    val trash: TrashSource? get() = null
     suspend fun refreshItemMetadata(itemId: String)
     suspend fun fetchIdentifyCandidates(itemId: String, query: String?, year: Int?): List<IdentifyCandidate>
     suspend fun identifyItem(itemId: String, externalId: String)
@@ -76,6 +79,7 @@ class HomeRepositoryImpl(
     private val tokenStore: TokenStore,
     override val saved:     HomeRepository? = null,
     override val artwork:   ArtworkSource?  = null,
+    override val trash:     TrashSource?    = null,
 ) : HomeRepository {
 
     override suspend fun fetchContinueWatching(): List<Content.Resumable> {

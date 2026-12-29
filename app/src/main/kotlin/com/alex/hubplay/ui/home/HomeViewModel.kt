@@ -75,6 +75,9 @@ class HomeViewModel(
         observeSettings(optionalRails)
         observeFocus()
         observeServerEvents()
+        repository.trash?.deleted
+            ?.onEach { id -> _ui.update { it.copy(data = it.data.without(id)) } }
+            ?.launchIn(viewModelScope)
     }
 
     /** Carga al entrar y cada vez que Ajustes → Inicio cambia el orden o los rails activados. */

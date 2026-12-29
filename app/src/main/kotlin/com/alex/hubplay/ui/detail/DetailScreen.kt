@@ -68,6 +68,8 @@ fun DetailScreen(
         viewModel.tools.clearNotice()
     }
 
+    LaunchedEffect(tools.deleted) { if (tools.deleted) onBack() }
+
     HoldTrailerWhileLoading(viewModel.itemId, loading = ui.item == null && ui.error == null)
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
@@ -121,7 +123,7 @@ fun DetailScreen(
                     trailerResumeSec = trailerResumeSec,
                     dialogOpen       = tools.isOpen,
                 )
-                ItemToolsOverlay(tools, viewModel.tools, item.title, item.year)
+                ItemToolsOverlay(tools, viewModel.tools, item.title, item.year, deletable = item as? Content.Movie)
             }
         }
     }

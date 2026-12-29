@@ -281,6 +281,12 @@
     <string name="detail_action_favorite_add">Add to favourites</string>
     <string name="detail_action_favorite_remove">Remove from favourites</string>
     <string name="detail_action_menu">More options</string>
+    <string name="delete_movie">Delete movie</string>
+    <string name="delete_movie_ask">Delete “%1$s”?</string>
+    <string name="delete_movie_size">It takes up %1$s.</string>
+    <string name="delete_movie_explain">The file goes to the server\'s trash. You can restore it for 30 days from the web, in Administration → Libraries. After that it is removed from the disk.</string>
+    <string name="delete_movie_continue">Continue</string>
+    <string name="delete_movie_everyone">It will no longer be available to anyone who uses this server.</string>
     <string name="artwork_title">Change images</string>
     <string name="artwork_poster">Poster</string>
     <string name="artwork_backdrop">Background</string>

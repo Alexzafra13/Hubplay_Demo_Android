@@ -145,6 +145,8 @@ data class ItemDetailDto(
     @Json(name = "season_number")    val seasonNumber:    Int?    = null,
     @Json(name = "episode_number")   val episodeNumber:   Int?    = null,
     @Json(name = "user_data")        val userData:        UserDataDto? = null,
+    /** Bytes del fichero. */
+    val size:                                              Long?   = null,
     /** Pistas del fichero (vídeo/audio/subtítulos). El reproductor lista las de audio. */
     @Json(name = "media_streams")    val mediaStreams:    List<MediaStreamDto> = emptyList(),
     /** Capítulos del fichero (items.go::chapterResponse). Ausente = sin capítulos. */

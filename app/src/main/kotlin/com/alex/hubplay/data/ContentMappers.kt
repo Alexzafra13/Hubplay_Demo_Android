@@ -88,6 +88,7 @@ private fun ItemDetailDto.toMovie(server: String, watch: Watch) = Content.Movie(
     mediaBadges       = mediaBadges(mediaStreams),
     audioLanguages    = streamLanguages(mediaStreams, "audio"),
     subtitleLanguages = streamLanguages(mediaStreams, "subtitle"),
+    sizeBytes         = size ?: 0L,
 )
 
 private fun ItemDetailDto.toSeries(server: String, watch: Watch) = Content.Series(

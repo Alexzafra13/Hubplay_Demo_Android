@@ -174,6 +174,17 @@ fun PanelSection(text: String) {
     )
 }
 
+/** Explicación dentro del panel. No coge el foco. */
+@Composable
+fun PanelNote(text: String) {
+    Text(
+        text     = text,
+        style    = MaterialTheme.typography.bodyMedium,
+        color    = SoftText,
+        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 14.dp),
+    )
+}
+
 /**
  * Fila del panel. [value] sale a la derecha, apagado (lo elegido en un
  * submenú), y [chevron] indica que abre otro nivel. [selected] no nulo es

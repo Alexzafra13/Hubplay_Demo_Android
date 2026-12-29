@@ -20,7 +20,9 @@ import androidx.compose.ui.test.onRoot
 import com.alex.hubplay.data.Artwork
 import com.alex.hubplay.data.ArtworkKind
 import com.alex.hubplay.data.ArtworkSource
+import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.IdentifyCandidate
+import com.alex.hubplay.data.TrashSource
 import com.alex.hubplay.ui.catalog.CatalogScreen
 import com.alex.hubplay.ui.catalog.CatalogViewModel
 import com.alex.hubplay.ui.catalog.PortraitCatalogCard
@@ -36,6 +38,7 @@ import com.alex.hubplay.ui.series.SeriesScreen
 import com.alex.hubplay.ui.series.SeriesViewModel
 import com.alex.hubplay.ui.studio.StudioDetailScreen
 import com.alex.hubplay.ui.studio.StudioDetailViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -328,6 +331,52 @@ class ScreensScreenshots : ScreenshotTest() {
         snap("artwork_05_logos")
         press(KEYCODE_BACK, settleMs = 1000)
         compose.onNode(isFocused()).assert(hasContentDescription("Más opciones"))
+    }
+
+    /** Borrar pregunta dos veces, con el foco en Cancelar, y al terminar cierra la ficha. */
+    @Test
+    fun deleteMovie() {
+        val bin = FakeTrash()
+        val admin = object : SampleHomeRepository() {
+            override suspend fun fetchCanEditMetadata() = true
+            override val trash = bin
+            override suspend fun fetchItemDetail(itemId: String) =
+                (super.fetchItemDetail(itemId) as Content.Movie).copy(sizeBytes = 18_400_000_000)
+        }
+        var closed = false
+        val vm = DetailViewModel(admin, "m2")
+        setTvContent { inShell(Tab.Movies) { DetailScreen(viewModel = vm, onPlay = { _, _ -> }, onBack = { closed = true }) } }
+        settle(2000)
+        focusText("Reproducir")
+        press(KEYCODE_DPAD_RIGHT, times = 6, settleMs = 300)
+        press(KEYCODE_DPAD_CENTER, settleMs = 800)
+        press(KEYCODE_DPAD_DOWN, times = 2, settleMs = 300)
+        assertFocusedCard("Borrar película")
+        snap("delete_01_menu")
+        press(KEYCODE_DPAD_CENTER, settleMs = 800)
+        assertFocusedCard("Cancelar")
+        snap("delete_02_ask")
+        // OK repetido sin mirar: cancela, no borra.
+        press(KEYCODE_DPAD_CENTER, settleMs = 800)
+        assertFocusedCard("Identificar")
+        press(KEYCODE_DPAD_DOWN, times = 2, settleMs = 300)
+        press(KEYCODE_DPAD_CENTER, settleMs = 800)
+        press(KEYCODE_DPAD_DOWN, settleMs = 300)
+        press(KEYCODE_DPAD_CENTER, settleMs = 800)
+        assertFocusedCard("Cancelar")
+        snap("delete_03_really")
+        assertEquals(emptyList<String>(), bin.calls)
+        press(KEYCODE_DPAD_DOWN, settleMs = 300)
+        press(KEYCODE_DPAD_CENTER, settleMs = 800)
+        assertEquals(listOf("m2"), bin.calls)
+        assertTrue(closed)
+    }
+
+    private class FakeTrash : TrashSource {
+        val calls = mutableListOf<String>()
+        override val deleted = MutableSharedFlow<String>()
+        override suspend fun available() = true
+        override suspend fun delete(itemId: String) { calls += itemId }
     }
 
     private class FakeArtworkSource : ArtworkSource {

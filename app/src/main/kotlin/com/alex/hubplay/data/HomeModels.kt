@@ -84,6 +84,12 @@ data class HomeData(val rails: List<HomeRailContent> = emptyList()) {
         return HomeData(rails.map { old -> old.replacedBy(byId[old.config.id]) })
     }
 
+    fun without(itemId: String) = HomeData(
+        rails.map { rail ->
+            if (rail.items.none { it.id == itemId }) rail else rail.copy(items = rail.items.filterNot { it.id == itemId })
+        },
+    )
+
     /** Lo de antes tal cual si no ha cambiado: con la misma lista, Compose no repinta el rail. */
     private fun HomeRailContent.replacedBy(fresh: HomeRailContent?): HomeRailContent = when {
         fresh == null || fresh == this -> this
