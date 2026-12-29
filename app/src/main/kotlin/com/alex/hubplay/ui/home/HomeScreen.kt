@@ -2,10 +2,7 @@ package com.alex.hubplay.ui.home
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -17,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -32,11 +30,12 @@ import com.alex.hubplay.ui.components.ShellContentEntry
 import com.alex.hubplay.ui.components.TvShell
 import com.alex.hubplay.ui.home.components.RemoveFromContinueOverlay
 import com.alex.hubplay.ui.home.components.Tab
+import kotlinx.coroutines.flow.filterNotNull
 import okhttp3.OkHttpClient
 
 /**
  * Inicio. Las capas, de abajo arriba: el fondo de lo que tiene el foco
- * ([HomeHeroBackground]), su título ([HomeHeroInfo]) y los rails
+ * ([HomeHeroBackground]) y los rails, cada uno con su título encima
  * ([HomeRailsColumn]), con el menú lateral de [TvShell] por encima.
  */
 @Composable
@@ -85,8 +84,13 @@ private fun HomeContent(
     var pendingRemoval by remember { mutableStateOf<Content?>(null) }
     val currentRails by rememberUpdatedState(rails)
     val focused = viewModel.focusedItem.collectAsState()
-    // Hasta que el foco llegue a una tarjeta, el título es ya el de la primera.
+    // Hasta que el foco llegue a una tarjeta, el fondo es ya el de la primera.
     val hero = remember { derivedStateOf { focused.value ?: currentRails.firstOrNull()?.items?.firstOrNull() } }
+    // Con los rails en marcha no se cambia: cargarlo y fundirlo les quitaba fotogramas.
+    val backdrop = remember { mutableStateOf(hero.value) }
+    LaunchedEffect(state) {
+        snapshotFlow { hero.value.takeUnless { state.isMoving } }.filterNotNull().collect { backdrop.value = it }
+    }
 
     Box(Modifier.fillMaxSize()) {
         TvShell(
@@ -97,20 +101,16 @@ private fun HomeContent(
         ) {
             // → desde el menú lateral: al rail en el que estabas, sin mover el scroll.
             ShellContentEntry(remember(state) { { state.entry(currentRails) } })
-            HomeHeroBackground(hero, viewModel, idleController, live)
+            HomeHeroBackground(backdrop, viewModel, idleController, live)
             BoxWithConstraints(Modifier.fillMaxSize().padding(start = SIDEBAR_WIDTH)) {
-                val heroHeight = maxHeight - PosterRailHeight - NEXT_RAIL_PEEK
-                Column(Modifier.fillMaxSize()) {
-                    HomeHeroInfo(hero, Modifier.fillMaxWidth().height(heroHeight))
-                    HomeRailsColumn(
-                        rails         = rails,
-                        state         = state,
-                        actions       = actions,
-                        onItemFocused = viewModel::onCardFocused,
-                        onLongSelect  = { pendingRemoval = it },
-                        modifier      = Modifier.fillMaxWidth().weight(1f),
-                    )
-                }
+                HomeRailsColumn(
+                    rails         = rails,
+                    state         = state,
+                    heroHeight    = maxHeight - PosterRailHeight - NEXT_RAIL_PEEK,
+                    actions       = actions,
+                    onItemFocused = viewModel::onCardFocused,
+                    onLongSelect  = { pendingRemoval = it },
+                )
             }
         }
         pendingRemoval?.let { item ->

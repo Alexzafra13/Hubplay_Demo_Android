@@ -11,12 +11,21 @@
 > **¿Vienes a instalar y probar en la TV?** Ve directo a
 > "§0. Próxima sesión: instalar por adb y probar".
 
+## Inicio se mueve como Plex (2026-12-29)
+
+- El título es de cada rail (`RailHero`), no de la pantalla: al bajar, el rail que se
+  va sube con el suyo y deja el hueco donde aparece el nuevo. Muelle de ~300 ms (Plex: ~320).
+- Sin scroll: cada rail es una capa (`travel` en `HomeRailsColumn`) que lee un `Animatable`.
+- El fondo espera a que los rails paren (`HomeRailsState.isMoving`).
+- Explorar sigue con el título fijo de antes.
+- Los `SidePanel` entran y salen con `PanelTransition`.
+
 ## Menú ⋮ de la ficha, imágenes y nota de TMDb (2026-12-29)
 
 - En pantalla, lo de todos (reproducir, favorito, visto, estudio); en ⋮
   (`ItemToolsOverlay`), lo de quien tiene permiso: `can_change_artwork` y
   `can_edit_metadata`.
-- `ArtworkOverlay`: carátula, fondo y logo, guardadas primero. La que se usa no se
+- `ArtworkOverlay` (rejilla): carátula, fondo y logo, guardadas primero. La que se usa no se
   puede borrar (el título se quedaría sin imagen). API en `data/Artwork.kt`.
 - La nota lleva el logo de TMDb (`tmdbRating`). En Explorar sigue la estrella: esa
   nota es de IMDb.

@@ -4,26 +4,34 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -44,14 +52,12 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.alex.hubplay.R
 import com.alex.hubplay.data.Artwork
 import com.alex.hubplay.data.ArtworkKind
 import com.alex.hubplay.data.LocalTrailerHost
-import com.alex.hubplay.ui.home.components.BaseRail
 import com.alex.hubplay.ui.home.components.focusBorder
 import com.alex.hubplay.ui.metadata.ArtworkController
 import com.alex.hubplay.ui.metadata.ArtworkState
@@ -68,7 +74,7 @@ import com.alex.hubplay.ui.theme.TextSecondary
 @Composable
 internal fun ArtworkOverlay(state: ArtworkState, controller: ArtworkController) {
     val tabs = remember { FocusRequester() }
-    val rail = remember { FocusRequester() }
+    val grid = remember { FocusRequester() }
     val trailer = LocalTrailerHost.current
     var asking by remember { mutableStateOf<Artwork?>(null) }
     HideShellSidebar(hidden = true)
@@ -81,13 +87,13 @@ internal fun ArtworkOverlay(state: ArtworkState, controller: ArtworkController) 
     LaunchedEffect(asking == null) {
         if (asking != null || state.loading) return@LaunchedEffect
         withFrameNanos { }
-        runCatching { rail.requestFocus() }
+        runCatching { grid.requestFocus() }
     }
     AuroraBackground(Modifier.focusProperties { onExit = { cancelFocusChange() } }.focusGroup()) {
         Column(Modifier.fillMaxSize().padding(top = 28.dp)) {
             ArtworkHeader(busy = state.busy || state.loading)
-            KindTabs(state.kind, tabs, onShow = controller::show, onConfirm = { runCatching { rail.requestFocus() } })
-            Images(state, rail) { artwork ->
+            KindTabs(state.kind, tabs, onShow = controller::show, onConfirm = { runCatching { grid.requestFocus() } })
+            ImageGrid(state, grid) { artwork ->
                 when {
                     state.busy || artwork.inUse -> Unit
                     artwork.savedId != null     -> asking = artwork
@@ -95,7 +101,7 @@ internal fun ArtworkOverlay(state: ArtworkState, controller: ArtworkController) 
                 }
             }
         }
-        asking?.let { SavedImagePanel(it, controller, onDismiss = { asking = null }) }
+        PanelTransition(asking) { SavedImagePanel(it, controller, onDismiss = { asking = null }) }
     }
 }
 
@@ -124,7 +130,7 @@ private fun KindTabs(selected: ArtworkKind, focus: FocusRequester, onShow: (Artw
     LaunchedEffect(selected) { lens.point(selected) }
     Box(
         Modifier
-            .padding(start = EDGE, top = 16.dp, bottom = 20.dp)
+            .padding(start = EDGE, top = 16.dp, bottom = 8.dp)
             .glassBar(RoundedCornerShape(BAR_CORNER))
             .focusRequester(focus)
             .focusProperties { onEnter = { selectedTab.requestFocus() } }
@@ -150,8 +156,9 @@ private fun KindTabs(selected: ArtworkKind, focus: FocusRequester, onShow: (Artw
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Images(state: ArtworkState, focus: FocusRequester, onClick: (Artwork) -> Unit) {
+private fun ImageGrid(state: ArtworkState, focus: FocusRequester, onClick: (Artwork) -> Unit) {
     if (state.shown.isEmpty()) {
         if (!state.loading) {
             Text(
@@ -163,28 +170,55 @@ private fun Images(state: ArtworkState, focus: FocusRequester, onClick: (Artwork
         }
         return
     }
-    // Cada tipo, su fila: ni el desplazamiento ni el foco del anterior valen.
+    // Cada tipo, su rejilla: ni el desplazamiento ni el foco del anterior valen.
     key(state.kind) {
-        BaseRail(
-            title              = null,
-            items              = state.shown,
-            onFocused          = {},
-            railFocusRequester = focus,
-            modifier           = Modifier.padding(start = EDGE - RAIL_PADDING),
-        ) { artwork, onFocused, modifier ->
-            ImageCard(artwork, onFocused = { onFocused(artwork) }, onClick = { onClick(artwork) }, modifier = modifier)
+        var lastId by remember { mutableStateOf<String?>(null) }
+        val last = remember { FocusRequester() }
+        val first = remember { FocusRequester() }
+        CompositionLocalProvider(LocalBringIntoViewSpec provides RowOnTop) {
+            LazyVerticalGrid(
+                columns               = GridCells.Fixed(state.kind.columns),
+                contentPadding        = PaddingValues(start = EDGE, end = EDGE, top = GRID_TOP, bottom = EDGE),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement   = Arrangement.spacedBy(18.dp),
+                modifier              = Modifier
+                    .fillMaxSize()
+                    .focusRequester(focus)
+                    // A la última en la que se estuvo; si se ha borrado, a la primera.
+                    .focusProperties { onEnter = { if (!last.tryFocus()) first.tryFocus() } }
+                    .focusGroup(),
+            ) {
+                itemsIndexed(state.shown, key = { _, artwork -> artwork.id }) { index, artwork ->
+                    ImageCard(
+                        artwork   = artwork,
+                        onFocused = { lastId = artwork.id },
+                        onClick   = { onClick(artwork) },
+                        modifier  = Modifier
+                            .then(if (artwork.id == lastId) Modifier.focusRequester(last) else Modifier)
+                            .then(if (index == 0) Modifier.focusRequester(first) else Modifier),
+                    )
+                }
+            }
         }
     }
+}
+
+/** False si su tarjeta ya no está. */
+private fun FocusRequester.tryFocus(): Boolean = runCatching { requestFocus() }.getOrDefault(false)
+
+/** La fila con foco, siempre arriba: debajo se ve la siguiente y cada paso mueve lo mismo. */
+@OptIn(ExperimentalFoundationApi::class)
+private val RowOnTop = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+        offset - containerSize * ROW_TOP_FRACTION
 }
 
 @Composable
 private fun ImageCard(artwork: Artwork, onFocused: () -> Unit, onClick: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val focus = animateFloatAsState(if (focused) 1f else 0f, tween(FOCUS_MS), label = "artwork-focus")
-    val size = artwork.kind.card
     Column(
         modifier = modifier
-            .width(size.width)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
@@ -203,7 +237,7 @@ private fun ImageCard(artwork: Artwork, onFocused: () -> Unit, onClick: () -> Un
                     scaleY = scale
                 }
                 .fillMaxWidth()
-                .height(size.height)
+                .aspectRatio(artwork.kind.aspect)
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color.White.copy(alpha = 0.08f))
                 .focusBorder { focus.value }
@@ -232,7 +266,7 @@ private fun caption(artwork: Artwork): String = when {
 
 /** Usar o borrar una guardada; borrar pregunta otra vez, con el foco en no hacerlo. */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.SavedImagePanel(
+private fun BoxScope.SavedImagePanel(
     artwork:    Artwork,
     controller: ArtworkController,
     onDismiss:  () -> Unit,
@@ -266,14 +300,15 @@ private fun androidx.compose.foundation.layout.BoxScope.SavedImagePanel(
     }
 }
 
-private class CardSize(val width: Dp, val height: Dp)
-
-private val ArtworkKind.card: CardSize
+private val ArtworkKind.columns: Int
     get() = when (this) {
-        ArtworkKind.Poster   -> CardSize(200.dp, 300.dp)
-        ArtworkKind.Backdrop -> CardSize(400.dp, 225.dp)
-        ArtworkKind.Logo     -> CardSize(280.dp, 158.dp)
+        ArtworkKind.Poster   -> 5
+        ArtworkKind.Backdrop -> 3
+        ArtworkKind.Logo     -> 4
     }
+
+private val ArtworkKind.aspect: Float
+    get() = if (this == ArtworkKind.Poster) 2f / 3f else 16f / 9f
 
 @get:StringRes
 private val ArtworkKind.label: Int
@@ -285,8 +320,9 @@ private val ArtworkKind.label: Int
 
 private val EDGE = 48.dp
 
-/** Lo que [BaseRail] ya deja a los lados. */
-private val RAIL_PADDING = 24.dp
+/** Aire para que la tarjeta con foco, algo mayor, no se corte. */
+private val GRID_TOP = 12.dp
+private const val ROW_TOP_FRACTION = 0.03f
 private val BAR_CORNER = 21.dp
 private val BAR_INSET = 4.dp
 private const val FOCUS_MS = 180

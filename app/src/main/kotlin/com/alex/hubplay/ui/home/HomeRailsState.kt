@@ -2,6 +2,7 @@ package com.alex.hubplay.ui.home
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
@@ -22,7 +23,10 @@ internal class HomeRailsState(restored: HomeFocusSnapshot) {
     /** ¿Está el foco en los rails? (no en el menú ni en un aviso). No se observa. */
     var hasFocus = false
 
-    private val itemIdByRail = restored.itemIdByRail.toMutableMap()
+    /** Los rails se están moviendo: el fondo espera a que paren. */
+    var isMoving by mutableStateOf(false)
+
+    private val itemIdByRail = mutableStateMapOf<String, String>().apply { putAll(restored.itemIdByRail) }
     private val requesters   = mutableMapOf<String, FocusRequester>()
 
     fun requester(railId: String): FocusRequester = requesters.getOrPut(railId) { FocusRequester() }

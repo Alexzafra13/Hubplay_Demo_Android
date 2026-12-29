@@ -9,8 +9,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -19,6 +22,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import com.alex.hubplay.data.Content
+import com.alex.hubplay.data.HomeRailContent
 import com.alex.hubplay.data.IdleController
 import com.alex.hubplay.data.LiveChannel
 import com.alex.hubplay.data.LocalTrailerHost
@@ -29,13 +33,15 @@ import com.alex.hubplay.ui.home.components.HomeBackdrop
 import com.alex.hubplay.ui.home.components.LiveChannelHeroFallback
 import com.alex.hubplay.ui.livetv.ChannelPreviewPlayer
 import com.alex.hubplay.ui.theme.BgBase
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * El fondo de Inicio: la imagen de lo que tiene el foco, el canal en directo
  * o, cuando arranca, su tráiler (que vive en la raíz, debajo de todo esto).
  *
- * [hero] llega como State y solo se lee aquí y en [HomeHeroInfo]: mover el
- * foco no recompone los rails.
+ * [hero] llega como State y solo se lee aquí: mover el foco no recompone
+ * los rails.
  */
 @Composable
 internal fun HomeHeroBackground(
@@ -70,9 +76,18 @@ internal fun HomeHeroBackground(
     Box(Modifier.fillMaxSize().heroScrim { if (backdropAlpha.value < 1f || channel != null) 1f else OPAQUE_FROM })
 }
 
+/** El título de un rail: el de su última tarjeta con foco. Al pasar deprisa por varias, solo el de la que se queda. */
 @Composable
-internal fun HomeHeroInfo(hero: State<Content?>, modifier: Modifier = Modifier) {
-    HeroInfo(item = hero.value, modifier = modifier)
+internal fun RailHero(rail: HomeRailContent, state: HomeRailsState, modifier: Modifier = Modifier) {
+    val id = rail.config.id
+    var shownId by remember { mutableStateOf(Snapshot.withoutReadObservation { state.lastItemId(id) }) }
+    LaunchedEffect(state, id) {
+        snapshotFlow { state.lastItemId(id) }.collectLatest { focusedId ->
+            if (focusedId != shownId) delay(TITLE_DELAY_MS)
+            shownId = focusedId
+        }
+    }
+    HeroInfo(item = rail.items.firstOrNull { it.id == shownId } ?: rail.items.firstOrNull(), modifier = modifier)
 }
 
 /**
@@ -140,6 +155,7 @@ internal fun Modifier.heroScrim(heightFraction: () -> Float): Modifier = bakedSc
     )
 }
 
+private const val TITLE_DELAY_MS = 150L
 private const val LEFT_FRACTION   = 0.55f
 private const val BOTTOM_FROM     = 0.42f
 

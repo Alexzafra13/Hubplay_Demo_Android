@@ -13,19 +13,21 @@ import com.alex.hubplay.ui.metadata.MetadataToolsState
 /** Lo que abre ⋮ en una ficha: el menú y las pantallas a las que lleva. */
 @Composable
 internal fun ItemToolsOverlay(state: MetadataToolsState, tools: ItemMetadataController, title: String, year: Int?) {
-    if (!state.isOpen) return
     Box(Modifier.fillMaxSize().zIndex(TOOLS_Z_INDEX)) {
         val identify = state.identify
         val artwork = state.artwork
-        when {
-            identify != null -> IdentifyOverlay(
+        if (identify != null) {
+            IdentifyOverlay(
                 state     = identify,
                 onSearch  = tools::searchCandidates,
                 onPick    = tools::applyIdentify,
                 onDismiss = tools::closeIdentify,
             )
-            artwork != null  -> tools.artwork?.let { ArtworkOverlay(artwork, it) }
-            else             -> SidePanel(title = title, onDismiss = tools::closeMenu, tall = true) {
+        }
+        if (artwork != null) tools.artwork?.let { ArtworkOverlay(artwork, it) }
+        // El último: al elegir, se aparta y deja ver la pantalla que ha abierto.
+        PanelTransition(title.takeIf { state.menuOpen }) { shownTitle ->
+            SidePanel(title = shownTitle, onDismiss = tools::closeMenu, tall = true) {
                 if (state.canChangeArtwork) {
                     PanelRow(stringResource(R.string.artwork_title), onClick = { tools.artwork?.open() }, chevron = true)
                 }

@@ -1,26 +1,31 @@
 package com.alex.hubplay.ui.home
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
@@ -35,76 +40,70 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.alex.hubplay.data.Content
 import com.alex.hubplay.data.HomeRailContent
 import com.alex.hubplay.ui.home.components.NoBringIntoView
 import com.alex.hubplay.ui.theme.BgBase
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlin.math.roundToInt
 
-/**
- * Lo que asoma del rail SIGUIENTE bajo el rail con foco (estilo Netflix /
- * Prime): su encabezado entero (12 + 28 + 10 dp) y el borde de arriba de
- * sus tarjetas, que se funde con el fondo. El hero se queda con el resto.
- */
-internal val NEXT_RAIL_PEEK = 74.dp
+/** Lo que asoma del rail SIGUIENTE bajo el que tiene el foco: su encabezado y el borde de sus tarjetas. */
+internal val NEXT_RAIL_PEEK = 62.dp
 
 /** Fundido sobre el borde inferior: tapa las tarjetas que asoman, no el encabezado. */
-private val RAILS_BOTTOM_FADE = 26.dp
-
-/**
- * Aire bajo el último rail: el scroll topa con el final de la columna y se
- * queda pegado abajo, sin hueco negro, con el rail anterior asomando arriba.
- */
-private val LAST_RAIL_BOTTOM_PAD = 16.dp
+private val RAILS_BOTTOM_FADE = 18.dp
 
 private val BottomFade = Brush.verticalGradient(0f to Color.Transparent, 1f to BgBase)
 
 /**
- * Los rails de Inicio. Columna con scroll y no perezosa: son pocos y así
- * todos existen siempre en su sitio; subir o bajar no compone nada y el foco
- * siempre encuentra el rail de al lado.
+ * Los rails de Inicio, cada uno con su título encima, como en Plex: al bajar,
+ * el que se va sube con el suyo y deja el hueco en el que aparece el nuevo.
+ *
+ * Columna con todos los rails y no perezosa: son pocos y así subir o bajar no
+ * compone ni mide nada (cada rail es una capa que se mueve) y el foco siempre
+ * encuentra el de al lado.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun HomeRailsColumn(
     rails:         List<HomeRailContent>,
     state:         HomeRailsState,
+    heroHeight:    Dp,
     actions:       HomeActions,
     onItemFocused: (Content) -> Unit,
     onLongSelect:  (Content) -> Unit,
-    modifier:      Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     // Dónde empieza cada rail: la suma de los de encima.
     val tops = remember(rails, density) {
         rails.runningFold(0f) { top, rail -> top + with(density) { rail.config.height.toPx() } }
     }
-    // Solo para arrancar en él: leído dentro de `remember`, no se vuelve a componer al cambiar.
-    val startAt = remember {
+    // Lo que ha avanzado la columna: el rail que empieza ahí es el que está bajo el título.
+    val offset = remember {
         val index = Snapshot.withoutReadObservation { rails.indexOfFirst { it.config.id == state.activeRailId } }
-        tops.getOrElse(index) { 0f }.roundToInt()
+        Animatable(tops.getOrElse(index) { 0f }, visibilityThreshold = 1f)
     }
-    val scroll = remember { ScrollState(startAt) }
+    val heroPx = with(density) { heroHeight.toPx() }
 
-    FollowActiveRail(rails, tops, state, scroll)
+    FollowActiveRail(rails, tops, state, offset)
     KeepFocusInRails(rails, state)
 
-    Box(modifier.onFocusChanged { state.hasFocus = it.hasFocus }) {
+    Box(Modifier.fillMaxSize().onFocusChanged { state.hasFocus = it.hasFocus }) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoBringIntoView) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scroll),
-            ) {
+            Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).padding(top = heroHeight)) {
                 rails.forEachIndexed { index, rail ->
                     key(rail.config.id) {
-                        RailSlot(rail, state, isFirst = index == 0, Modifier.fadeAsItLeaves(scroll, tops[index])) {
+                        RailSlot(rail, state, isFirst = index == 0, Modifier.travel(offset, tops[index], heroPx)) {
+                            if (heroReady(rail.config.id, index, state)) {
+                                val before = tops[index] - tops.getOrElse(index - 1) { -1f }
+                                RailHero(rail, state, Modifier.above(heroHeight).appearInGap(offset, tops[index], before))
+                            }
                             HomeRailRow(
                                 rail          = rail,
                                 actions       = actions,
-                                initialItemId = remember { state.lastItemId(rail.config.id) },
+                                initialItemId = remember { Snapshot.withoutReadObservation { state.lastItemId(rail.config.id) } },
                                 requester     = state.requester(rail.config.id),
                                 onFocused     = { item ->
                                     state.onItemFocused(rail.config.id, item.id)
@@ -115,7 +114,6 @@ internal fun HomeRailsColumn(
                         }
                     }
                 }
-                Spacer(Modifier.height(LAST_RAIL_BOTTOM_PAD))
             }
         }
         Box(
@@ -153,27 +151,53 @@ private fun RailSlot(
 }
 
 /**
- * El rail con foco se coloca arriba del hueco. Se observa con snapshotFlow y
+ * El título del rail con foco está desde el principio; los demás se preparan
+ * de uno en uno con Inicio ya en pantalla, para que al llegar a su rail no
+ * haya que componerlos ni esperar a su logo.
+ */
+@Composable
+private fun heroReady(railId: String, index: Int, state: HomeRailsState): Boolean {
+    var prepared by remember { mutableStateOf(false) }
+    val active by remember(railId, index) {
+        derivedStateOf { state.activeRailId.let { if (it == null) index == 0 else it == railId } }
+    }
+    LaunchedEffect(Unit) {
+        delay(HEROES_AFTER_MS + index * HERO_EVERY_MS)
+        prepared = true
+    }
+    return prepared || active
+}
+
+/**
+ * El rail con foco se coloca bajo el título. Se observa con snapshotFlow y
  * no como clave de composición: leerlo en composición recomponía Inicio
  * entero justo en el fotograma de la pulsación.
  */
 @Composable
-private fun FollowActiveRail(rails: List<HomeRailContent>, tops: List<Float>, state: HomeRailsState, scroll: ScrollState) {
+private fun FollowActiveRail(
+    rails:  List<HomeRailContent>,
+    tops:   List<Float>,
+    state:  HomeRailsState,
+    offset: Animatable<Float, AnimationVector1D>,
+) {
     val currentTops by rememberUpdatedState(rails.mapIndexed { i, rail -> rail.config.id to tops[i] }.toMap())
-    LaunchedEffect(scroll) {
+    LaunchedEffect(offset) {
         var shownId = state.activeRailId
         snapshotFlow { state.activeRailId to currentTops[state.activeRailId] }.collectLatest { (id, top) ->
             if (top == null) return@collectLatest
             if (id == shownId) {
                 // Mismo rail en otro sitio (ha aparecido uno encima): sin animar, no se nota.
-                scroll.scrollTo(top.roundToInt())
+                offset.snapTo(top)
             } else {
                 shownId = id
-                scroll.animateScrollTo(
-                    value         = top.roundToInt(),
-                    // ~250 ms sin rebote; el de por defecto tardaba el doble y con la cruceta se notaba.
-                    animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium),
-                )
+                state.isMoving = true
+                try {
+                    // ~300 ms, como Plex. Muelle y no curva: con la cruceta mantenida
+                    // sigue a la velocidad que llevaba en vez de arrancar en cada rail.
+                    offset.animateTo(top, spring(Spring.DampingRatioNoBouncy, RAIL_STIFFNESS))
+                } finally {
+                    state.isMoving = false
+                }
             }
         }
     }
@@ -199,16 +223,32 @@ private fun KeepFocusInRails(rails: List<HomeRailContent>, state: HomeRailsState
 }
 
 /**
- * El rail que se va por arriba se apaga según se esconde, en vez de quedar
- * cortado en seco sobre el hero (se nota en el último rail, con el anterior
- * asomando). Capa propia: al desplazar la columna el rail solo se mueve, no
- * se vuelve a dibujar; el scroll se lee ahí y no recompone nada.
+ * Sube con la columna y, al dejar de ser el del foco, además lo que ocupa el
+ * título: se lleva el suyo y abre el hueco para el siguiente. Capa propia: el
+ * rail solo se mueve, no se vuelve a dibujar.
  */
-private fun Modifier.fadeAsItLeaves(scroll: ScrollState, top: Float): Modifier = graphicsLayer {
-    val hidden = (scroll.value - top) / size.height
-    alpha = (1f - hidden * FADE_SPEED).coerceIn(0f, 1f)
+private fun Modifier.travel(offset: Animatable<Float, *>, top: Float, heroPx: Float): Modifier = graphicsLayer {
+    val gone = ((offset.value - top) / size.height).coerceIn(0f, 1f)
+    translationY = -offset.value - gone * heroPx
+    alpha = if (gone < 1f) 1f else 0f
     compositingStrategy = CompositingStrategy.ModulateAlpha
 }
 
-/** Con medio rail escondido ya no se ve el resto. */
-private const val FADE_SPEED = 2f
+/** Aparece cuando el rail de encima, de alto [before], ya ha dejado sitio. */
+private fun Modifier.appearInGap(offset: Animatable<Float, *>, top: Float, before: Float): Modifier = graphicsLayer {
+    val left = (top - offset.value) / before
+    alpha = (1f - left / HERO_APPEARS_AT).coerceIn(0f, 1f)
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+}
+
+/** Ocupa los [height] que hay justo encima del rail, sin contar en su tamaño. */
+private fun Modifier.above(height: Dp): Modifier = this
+    .wrapContentHeight(Alignment.Top, unbounded = true)
+    .offset(y = -height)
+    .height(height)
+
+/** Con el rail anterior a falta de esta parte por salir, el título empieza a verse. */
+private const val HERO_APPEARS_AT = 0.35f
+private const val RAIL_STIFFNESS = 500f
+private const val HEROES_AFTER_MS = 1_000L
+private const val HERO_EVERY_MS = 80L

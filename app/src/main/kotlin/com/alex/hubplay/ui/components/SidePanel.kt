@@ -3,9 +3,6 @@
 package com.alex.hubplay.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -69,7 +66,7 @@ import kotlinx.coroutines.withContext
 // coge los colores de la escena, con la gota de los menús. Es un overlay, no
 // un `Dialog`/`ModalBottomSheet`: una ventana nueva costaba 0,5-0,9 s en el TV
 // box y el foco quedaba en modo táctil. Atrás vuelve un nivel ([PanelLevel])
-// o cierra; el foco no sale del panel.
+// o cierra; el foco no sale del panel. Entra y sale con [PanelTransition].
 
 /**
  * Nivel que enseña el panel. [key] cambia al entrar en un submenú: entonces
@@ -92,9 +89,8 @@ fun BoxScope.SidePanel(
     tall:      Boolean = false,
     content:   @Composable ColumnScope.() -> Unit,
 ) {
-    BackHandler(onBack = level.onBack ?: onDismiss)
-    val enter = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { enter.animateTo(1f, tween(PANEL_ENTER_MS, easing = FastOutSlowInEasing)) }
+    val motion = LocalPanelMotion.current
+    BackHandler(enabled = !motion.leaving, onBack = level.onBack ?: onDismiss)
     val group = remember { FocusRequester() }
     LaunchedEffect(level.key) {
         runCatching { (level.initialFocus ?: group).requestFocus() }
@@ -106,10 +102,7 @@ fun BoxScope.SidePanel(
     GlassPane(
         modifier = Modifier
             .align(Alignment.BottomEnd)
-            .graphicsLayer {
-                alpha = enter.value
-                translationX = (1f - enter.value) * PANEL_SLIDE.toPx()
-            }
+            .graphicsLayer { translationX = (1f - motion.shown()) * size.width }
             .padding(PANEL_MARGIN)
             .width(PANEL_WIDTH)
             .then(if (tall) Modifier.fillMaxHeight() else Modifier.heightIn(min = minHeight))
@@ -126,7 +119,7 @@ fun BoxScope.SidePanel(
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .focusRequester(group)
-                        .focusProperties { exit = { FocusRequester.Cancel } },
+                        .focusProperties { exit = { if (motion.leaving) FocusRequester.Default else FocusRequester.Cancel } },
                     content  = content,
                 )
             }
@@ -269,7 +262,6 @@ private val LocalPanelLens = compositionLocalOf { LiquidLens() }
 
 private val PANEL_WIDTH = 372.dp
 private val PANEL_MARGIN = 20.dp
-private val PANEL_SLIDE = 60.dp
 private val ROW_HEIGHT = 42.dp
 private val ROW_CORNER = 14.dp
 private val ICON_SIZE = 22.dp
@@ -277,7 +269,6 @@ private val ICON_SIZE = 22.dp
 /** Blanco rebajado y no gris: sobre un cristal con color, el gris se perdía. */
 private val SoftText = Color.White.copy(alpha = 0.72f)
 private val CoveredSoftText = Color(0xFF4A5163)
-private const val PANEL_ENTER_MS = 220
 private const val INFO_FOCUS_ALPHA = 0.12f
 
 /** Cada cuánto se vuelve a mirar la escena. */
